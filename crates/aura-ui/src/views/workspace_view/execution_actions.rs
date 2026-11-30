@@ -2,6 +2,27 @@ use super::AuraWorkspaceView;
 use gpui::*;
 
 impl AuraWorkspaceView {
+    /// Periodically refreshes the UI while a request is in flight so the response
+    /// pane displays a live elapsed timer.
+    fn start_flight_timer(&self, cx: &mut Context<Self>) {
+        let exec_svc = self.state.execution_service.clone();
+        cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let mut cx = cx.clone();
+            async move {
+                while exec_svc.is_in_flight() {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    if !exec_svc.is_in_flight() {
+                        break;
+                    }
+                    if this.update(&mut cx, |_this, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            }
+        })
+        .detach();
+    }
+
     /// Dispatches active HTTP request via execution service off the main thread.
     pub fn dispatch_send_request(&mut self, cx: &mut Context<Self>) {
         if self.state.execution_service.is_in_flight() {
@@ -49,7 +70,8 @@ impl AuraWorkspaceView {
             return;
         }
 
-        let cancel_token = execution_service.begin_flight();
+        let cancel_token = execution_service.begin_flight_for_tab(tab_id.clone());
+        self.start_flight_timer(cx);
 
         tracing::info!(
             target: "aura_ui::execution",
@@ -204,7 +226,8 @@ impl AuraWorkspaceView {
         context: aura_core::templating::TemplateContext,
         cx: &mut Context<Self>,
     ) {
-        let cancel_token = self.state.execution_service.begin_flight();
+        let cancel_token = self.state.execution_service.begin_flight_for_tab(tab_id.clone());
+        self.start_flight_timer(cx);
         self.state.status_message = Some(format!("Streaming SSE {}...", request.url));
         self.state.active_response_tab = crate::stores::ResponseTab::Stream;
         cx.notify();
@@ -269,7 +292,8 @@ impl AuraWorkspaceView {
         context: aura_core::templating::TemplateContext,
         cx: &mut Context<Self>,
     ) {
-        let cancel_token = self.state.execution_service.begin_flight();
+        let cancel_token = self.state.execution_service.begin_flight_for_tab(tab_id.clone());
+        self.start_flight_timer(cx);
         let schema = self.state.grpc_schemas.get(&tab_id).cloned();
         self.state.status_message = Some(format!("Calling gRPC {}...", request.url));
         self.state.active_response_tab = crate::stores::ResponseTab::Stream;

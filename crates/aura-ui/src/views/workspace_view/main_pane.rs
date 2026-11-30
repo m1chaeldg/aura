@@ -213,12 +213,15 @@ impl AuraWorkspaceView {
                     this.handle_request_editor_action(action, window, cx);
                 },
             ));
+        let in_flight_elapsed_ms = active_tab
+            .and_then(|t| self.state.execution_service.elapsed_ms_for_tab(&t.id));
         let response_panel = resizable_panel()
             .size_range(px(180.)..Pixels::MAX)
             .child(ResponsePaneView::render(
                 self.state.split_ratio,
                 is_horizontal,
                 active_tab.and_then(|t| t.response.as_ref()),
+                in_flight_elapsed_ms,
                 self.state.active_response_tab,
                 self.state.active_body_mode,
                 self.state.response_language_override,

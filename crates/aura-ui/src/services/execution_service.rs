@@ -13,6 +13,8 @@ use tokio_util::sync::CancellationToken;
 pub struct ExecutionService {
     is_in_flight: Arc<AtomicBool>,
     token: Arc<RwLock<CancellationToken>>,
+    started_at: Arc<RwLock<Option<std::time::Instant>>>,
+    in_flight_tab_id: Arc<RwLock<Option<String>>>,
 }
 
 impl Default for ExecutionService {
@@ -20,6 +22,8 @@ impl Default for ExecutionService {
         Self {
             is_in_flight: Arc::new(AtomicBool::new(false)),
             token: Arc::new(RwLock::new(CancellationToken::new())),
+            started_at: Arc::new(RwLock::new(None)),
+            in_flight_tab_id: Arc::new(RwLock::new(None)),
         }
     }
 }
@@ -40,10 +44,46 @@ impl ExecutionService {
     /// Marks execution as in-flight synchronously and returns a fresh cancellation token.
     /// Calling this before spawning ensures the UI immediately flips Send -> Cancel.
     pub fn begin_flight(&self) -> CancellationToken {
+        self.begin_flight_internal(None)
+    }
+
+    /// Marks execution as in-flight for a specific tab and returns a fresh cancellation token.
+    pub fn begin_flight_for_tab(&self, tab_id: impl Into<String>) -> CancellationToken {
+        self.begin_flight_internal(Some(tab_id.into()))
+    }
+
+    fn begin_flight_internal(&self, tab_id: Option<String>) -> CancellationToken {
         let mut guard = self.token.write();
         *guard = CancellationToken::new();
+        *self.started_at.write() = Some(std::time::Instant::now());
+        *self.in_flight_tab_id.write() = tab_id;
         self.is_in_flight.store(true, Ordering::SeqCst);
         guard.clone()
+    }
+
+    /// Returns elapsed milliseconds for the current in-flight request, if any.
+    pub fn elapsed_ms(&self) -> Option<u64> {
+        if !self.is_in_flight() {
+            return None;
+        }
+        self.started_at
+            .read()
+            .map(|t| t.elapsed().as_millis() as u64)
+    }
+
+    /// Returns elapsed milliseconds if a request is in-flight for `tab_id`.
+    pub fn elapsed_ms_for_tab(&self, tab_id: &str) -> Option<u64> {
+        if !self.is_in_flight() {
+            return None;
+        }
+        let active_tab = self.in_flight_tab_id.read();
+        if active_tab.as_deref() == Some(tab_id) {
+            self.started_at
+                .read()
+                .map(|t| t.elapsed().as_millis() as u64)
+        } else {
+            None
+        }
     }
 
     /// Execute request asynchronously off the main thread with cooperative cancellation.
@@ -88,11 +128,17 @@ impl ExecutionService {
             "Dispatching async request in execution service"
         );
         self.is_in_flight.store(true, Ordering::SeqCst);
+        {
+            let mut started_guard = self.started_at.write();
+            if started_guard.is_none() {
+                *started_guard = Some(std::time::Instant::now());
+            }
+        }
         let started_at = std::time::Instant::now();
 
         tokio::select! {
             res = execute_request_with_options(&mut request, &context, &options) => {
-                self.is_in_flight.store(false, Ordering::SeqCst);
+                self.end_flight();
                 match &res {
                     Ok(resp) => {
                         tracing::info!(
@@ -121,7 +167,7 @@ impl ExecutionService {
                 res.map(|resp| (request, resp))
             }
             _ = cancel_token.cancelled() => {
-                self.is_in_flight.store(false, Ordering::SeqCst);
+                self.end_flight();
                 tracing::warn!(
                     target: "aura_ui::execution",
                     method = %request.method,
@@ -138,12 +184,44 @@ impl ExecutionService {
     /// Marks execution as no longer in flight on normal completion.
     pub fn end_flight(&self) {
         self.is_in_flight.store(false, Ordering::SeqCst);
+        *self.started_at.write() = None;
+        *self.in_flight_tab_id.write() = None;
     }
 
     /// Cooperative abort via CancellationToken
     pub fn cancel(&self) {
         tracing::warn!(target: "aura_ui::execution", "Request cancellation requested");
         self.token.read().cancel();
-        self.is_in_flight.store(false, Ordering::SeqCst);
+        self.end_flight();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ExecutionService;
+
+    #[test]
+    fn flight_elapsed_tracks_active_tab_and_clears_on_end_or_cancel() {
+        let svc = ExecutionService::new();
+        assert_eq!(svc.elapsed_ms(), None);
+        assert_eq!(svc.elapsed_ms_for_tab("tab-1"), None);
+
+        let _token = svc.begin_flight_for_tab("tab-1");
+        assert!(svc.is_in_flight());
+        assert!(svc.elapsed_ms().is_some());
+        assert!(svc.elapsed_ms_for_tab("tab-1").is_some());
+        assert_eq!(svc.elapsed_ms_for_tab("tab-2"), None);
+
+        svc.end_flight();
+        assert!(!svc.is_in_flight());
+        assert_eq!(svc.elapsed_ms(), None);
+        assert_eq!(svc.elapsed_ms_for_tab("tab-1"), None);
+
+        let token = svc.begin_flight_for_tab("tab-2");
+        assert!(svc.elapsed_ms_for_tab("tab-2").is_some());
+        svc.cancel();
+        assert!(token.is_cancelled());
+        assert!(!svc.is_in_flight());
+        assert_eq!(svc.elapsed_ms_for_tab("tab-2"), None);
     }
 }

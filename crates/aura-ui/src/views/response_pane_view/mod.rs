@@ -124,11 +124,22 @@ impl ResponsePaneView {
         }
     }
 
+    pub fn format_elapsed(elapsed_ms: u64) -> String {
+        if elapsed_ms < 60_000 {
+            format!("{:.1} s", elapsed_ms as f64 / 1000.0)
+        } else {
+            let mins = elapsed_ms / 60_000;
+            let secs = (elapsed_ms % 60_000) as f64 / 1000.0;
+            format!("{mins}m {secs:04.1}s")
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn render<V: 'static>(
         _split_ratio: f32,
         _is_horizontal: bool,
         response: Option<&AuraResponse>,
+        in_flight_elapsed_ms: Option<u64>,
         active_tab: ResponseTab,
         body_mode: ResponseBodyMode,
         language_override: Option<ResponseLanguage>,
@@ -163,10 +174,44 @@ impl ResponsePaneView {
             .min_h_0()
             .overflow_hidden()
             .bg(cx.theme().background)
-            .child(match response {
-                None => Self::render_empty_state(border, text_muted, cx),
-                Some(resp) => Self::render_active_response(
+            .child(match (in_flight_elapsed_ms, response) {
+                (Some(elapsed_ms), Some(resp)) if active_tab == ResponseTab::Stream => {
+                    Self::render_active_response(
+                        resp,
+                        Some(elapsed_ms),
+                        active_tab,
+                        body_mode,
+                        language_override,
+                        is_lang_dropdown_open,
+                        soft_wrap,
+                        tree_collapsed,
+                        table_search,
+                        table_sort_col,
+                        table_sort_asc,
+                        bi_chart_type,
+                        bi_agg_op,
+                        bi_x_col,
+                        bi_y_col,
+                        bi_pivot_col,
+                        body_editor,
+                        raw_editor,
+                        tests_editor,
+                        console_editor,
+                        table_search_input,
+                        border,
+                        surface,
+                        text_muted,
+                        cx,
+                        on_action,
+                    )
+                }
+                (Some(elapsed_ms), _) => {
+                    Self::render_in_flight_state(elapsed_ms, border, surface, text_muted, cx)
+                }
+                (None, None) => Self::render_empty_state(border, text_muted, cx),
+                (None, Some(resp)) => Self::render_active_response(
                     resp,
+                    None,
                     active_tab,
                     body_mode,
                     language_override,
@@ -193,6 +238,81 @@ impl ResponsePaneView {
                     on_action,
                 ),
             })
+    }
+
+    fn render_in_flight_state(
+        elapsed_ms: u64,
+        border: Hsla,
+        surface: Hsla,
+        text_muted: Hsla,
+        cx: &App,
+    ) -> Div {
+        let elapsed_label = Self::format_elapsed(elapsed_ms);
+        v_flex()
+            .flex_1()
+            .size_full()
+            .child(
+                h_flex()
+                    .justify_between()
+                    .px_3()
+                    .py_2()
+                    .bg(surface)
+                    .border_b_1()
+                    .border_color(border)
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(Tag::info().small().child("In Progress"))
+                            .child(
+                                Tag::secondary()
+                                    .outline()
+                                    .small()
+                                    .child(
+                                        h_flex()
+                                            .gap_1()
+                                            .child(icon(IconName::Clock).xsmall())
+                                            .child(elapsed_label.clone()),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(text_muted)
+                            .child("Waiting for response..."),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .p_4()
+                    .child(
+                        Tag::info()
+                            .outline()
+                            .child(
+                                h_flex()
+                                    .gap_1()
+                                    .child(icon(IconName::Clock).small())
+                                    .child(elapsed_label),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(cx.theme().foreground)
+                            .child("Sending request..."),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(text_muted)
+                            .child("Request is ongoing. The response will be displayed once completed."),
+                    ),
+            )
     }
 
     fn render_empty_state(border: Hsla, text_muted: Hsla, cx: &App) -> Div {
@@ -233,6 +353,7 @@ impl ResponsePaneView {
     #[allow(clippy::too_many_arguments)]
     fn render_active_response<V: 'static>(
         resp: &AuraResponse,
+        in_flight_elapsed_ms: Option<u64>,
         active_tab: ResponseTab,
         body_mode: ResponseBodyMode,
         language_override: Option<ResponseLanguage>,
@@ -329,7 +450,10 @@ impl ResponsePaneView {
                                         h_flex()
                                             .gap_1()
                                             .child(icon(IconName::Clock).xsmall())
-                                            .child(format!("{} ms", resp.duration_ms)),
+                                            .child(match in_flight_elapsed_ms {
+                                                Some(ms) => Self::format_elapsed(ms),
+                                                None => format!("{} ms", resp.duration_ms),
+                                            }),
                                     ),
                             )
                             .child(
@@ -1338,5 +1462,18 @@ impl ResponsePaneView {
                     .child(formatted_text)
                     .into_any_element()
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ResponsePaneView;
+
+    #[test]
+    fn format_elapsed_renders_seconds_and_minutes() {
+        assert_eq!(ResponsePaneView::format_elapsed(0), "0.0 s");
+        assert_eq!(ResponsePaneView::format_elapsed(350), "0.3 s");
+        assert_eq!(ResponsePaneView::format_elapsed(1_240), "1.2 s");
+        assert_eq!(ResponsePaneView::format_elapsed(65_400), "1m 05.4s");
     }
 }
