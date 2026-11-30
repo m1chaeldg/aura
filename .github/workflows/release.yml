@@ -46,6 +46,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version (Nerdbank.GitVersioning)
+        id: nbgv
+        uses: dotnet/nbgv@v0
 
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
@@ -78,6 +84,12 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+
+      - name: Apply NBGV version to Cargo.toml
+        shell: bash
+        run: |
+          sed -i.bak -E "s/^version = \"[^\"]+\"/version = \"${{ steps.nbgv.outputs.SemVer2 }}\"/" Cargo.toml
+          rm -f Cargo.toml.bak
 
       - name: Build release binary
         run: cargo build --release --bin aura --target ${{ matrix.target }}
@@ -129,6 +141,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version (Nerdbank.GitVersioning)
+        id: nbgv
+        uses: dotnet/nbgv@v0
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -141,8 +159,8 @@ jobs:
         shell: bash
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
-          if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then
-            TAG="v$(grep -m1 '^version' Cargo.toml | sed -E 's/version = "(.*)"/\1/')"
+          if [ -z "$TAG" ] || [[ "$TAG" != v* ]]; then
+            TAG="v${{ steps.nbgv.outputs.SemVer2 }}"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
@@ -153,8 +171,6 @@ jobs:
             echo "## Downloads"
             echo "| Platform | Archive |"
             echo "|---|---|"
-            echo "| macOS (Apple Silicon) | \`aura-macos-aarch64.tar.gz\` |"
-            echo "| macOS (Intel) | \`aura-macos-x86_64.tar.gz\` |"
             echo "| Linux (x86_64) | \`aura-linux-x86_64.tar.gz\` |"
             echo "| Windows (x86_64) | \`aura-windows-x86_64.zip\` |"
             echo ""
