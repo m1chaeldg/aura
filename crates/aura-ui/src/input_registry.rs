@@ -651,6 +651,21 @@ impl InputRegistry {
         self.editors.get(key)
     }
 
+    /// Returns `true` if any registered input, textarea, or code editor currently holds window focus.
+    pub fn any_focused(&self, window: &Window, cx: &App) -> bool {
+        self.inputs
+            .values()
+            .any(|s| s.read(cx).focus_handle(cx).is_focused(window))
+            || self
+                .textareas
+                .values()
+                .any(|s| s.read(cx).focus_handle(cx).is_focused(window))
+            || self
+                .editors
+                .values()
+                .any(|s| s.read(cx).focus_handle(cx).is_focused(window))
+    }
+
     /// Focuses an existing single-line input if present.
     pub fn focus_input<V: 'static>(
         &self,

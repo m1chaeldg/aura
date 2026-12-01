@@ -1,6 +1,7 @@
 use super::AuraWorkspaceView;
 use crate::app_state::TopMenuKind;
 use crate::input_registry::InputKey;
+use crate::keybindings::{Action, KeybindingPreset};
 use crate::preferences::{AiHttpKind, UpdateCheckFrequency};
 use crate::services::{UpdateCheckOutcome, UpdateService, CURRENT_VERSION, GITHUB_REPO};
 use crate::theme::icon;
@@ -232,22 +233,56 @@ impl AuraWorkspaceView {
     }
 
     pub(super) fn render_top_menu_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        type TopMenuDef<'a> = (TopMenuKind, &'a str, &'a [(&'a str, &'a str)]);
-        let menus: &[TopMenuDef<'_>] = &[
+        let preset = self.state.keybinding_preset;
+        let file_items = vec![
             (
-                TopMenuKind::File,
-                "File",
-                &[
-                    ("cmd:new_request", "New Request (Ctrl+N)"),
-                    ("cmd:save_request", "Save Request (Ctrl+S)"),
-                    ("cmd:close_tab", "Close Active Tab (Ctrl+W)"),
-                    ("cmd:export_code", "Export Code..."),
-                ],
+                "cmd:new_request",
+                format!("New Request ({})", preset.primary_shortcut(Action::NewRequest)),
             ),
+            (
+                "cmd:save_request",
+                format!("Save Request ({})", preset.primary_shortcut(Action::SaveRequest)),
+            ),
+            (
+                "cmd:close_tab",
+                format!(
+                    "Close Active Tab ({})",
+                    preset.primary_shortcut(Action::CloseActiveTab)
+                ),
+            ),
+            ("cmd:export_code", "Export Code...".to_string()),
+        ];
+        let view_items = vec![
+            ("cmd:toggle_sidebar", "Toggle Sidebar".to_string()),
+            (
+                "cmd:toggle_layout",
+                format!(
+                    "Toggle Split Orientation ({})",
+                    preset.primary_shortcut(Action::ToggleLayout)
+                ),
+            ),
+            (
+                "cmd:reset_divider",
+                format!(
+                    "Reset Split 50/50 ({})",
+                    preset.primary_shortcut(Action::ResetDivider)
+                ),
+            ),
+            (
+                "cmd:toggle_logs",
+                format!(
+                    "Toggle Diagnostic Logs ({})",
+                    preset.primary_shortcut(Action::ToggleLogViewer)
+                ),
+            ),
+        ];
+
+        let menus: Vec<(TopMenuKind, &str, Vec<(&str, String)>)> = vec![
+            (TopMenuKind::File, "File", file_items),
             (
                 TopMenuKind::Workspace,
                 "Workspace",
-                &[
+                [
                     ("cmd:new_workspace", "New Managed Workspace"),
                     ("cmd:open_workspace_file", "Open Workspace File..."),
                     ("cmd:save_workspace_as", "Save Workspace As..."),
@@ -258,22 +293,16 @@ impl AuraWorkspaceView {
                     ("cmd:import", "Import Bruno / Postman / cURL..."),
                     ("cmd:import_wsdl", "Import WSDL..."),
                     ("cmd:git_sync", "Git Status & Sync"),
-                ],
+                ]
+                .into_iter()
+                .map(|(id, l)| (id, l.to_string()))
+                .collect(),
             ),
-            (
-                TopMenuKind::View,
-                "View",
-                &[
-                    ("cmd:toggle_sidebar", "Toggle Sidebar"),
-                    ("cmd:toggle_layout", "Toggle Split Orientation"),
-                    ("cmd:reset_divider", "Reset Split 50/50"),
-                    ("cmd:toggle_logs", "Toggle Diagnostic Logs"),
-                ],
-            ),
+            (TopMenuKind::View, "View", view_items),
             (
                 TopMenuKind::Tools,
                 "Tools",
-                &[
+                [
                     ("cmd:cookies", "Cookie Jar Manager"),
                     ("cmd:proxy", "Global Proxy Settings"),
                     ("cmd:capture_proxy", "Capture Proxy & Interceptor"),
@@ -281,32 +310,41 @@ impl AuraWorkspaceView {
                     ("cmd:security_vault", "Security Vaults & mTLS"),
                     ("cmd:load_tester", "Load Tester"),
                     ("cmd:settings", "Settings & Auto-Update..."),
-                ],
+                ]
+                .into_iter()
+                .map(|(id, l)| (id, l.to_string()))
+                .collect(),
             ),
             (
                 TopMenuKind::Ai,
                 "AI",
-                &[
+                [
                     ("cmd:ai_toggle", "Toggle AI Assistant"),
                     ("cmd:ai_discover", "Discover Local CLIs..."),
                     ("cmd:ai_settings", "AI & Agent Settings..."),
-                ],
+                ]
+                .into_iter()
+                .map(|(id, l)| (id, l.to_string()))
+                .collect(),
             ),
             (
                 TopMenuKind::Help,
                 "Help",
-                &[
+                [
                     ("cmd:help", "Help & Quick Reference"),
                     ("cmd:open_docs", "Documentation (GitHub)..."),
                     ("cmd:open_repo", "GitHub Repository..."),
                     ("cmd:check_updates", "Check for Updates..."),
                     ("cmd:about", "About Aura & Version"),
-                ],
+                ]
+                .into_iter()
+                .map(|(id, l)| (id, l.to_string()))
+                .collect(),
             ),
         ];
 
         let mut bar = h_flex().gap_0p5();
-        for &(kind, title, items) in menus {
+        for (kind, title, items) in menus {
             let is_open = self.state.open_top_menu == Some(kind);
             let btn_id = format!("top-menu-{title}");
             let menu_id = format!("top-menu-dropdown-{title}");
@@ -336,7 +374,7 @@ impl AuraWorkspaceView {
                             .top_full()
                             .left_0()
                             .mt_1()
-                            .w(px(230.))
+                            .w(px(260.))
                             .p_1()
                             .flex()
                             .flex_col()
@@ -345,8 +383,8 @@ impl AuraWorkspaceView {
                                 this.state.close_top_menu();
                                 cx.notify();
                             }))
-                            .children(items.iter().enumerate().map(|(idx, (cmd_id, label))| {
-                                let cmd = (*cmd_id).to_string();
+                            .children(items.into_iter().enumerate().map(|(idx, (cmd_id, label))| {
+                                let cmd = cmd_id.to_string();
                                 ListItem::new(ElementId::NamedInteger(
                                     format!("menu-item-{title}").into(),
                                     idx as u64,
@@ -361,7 +399,7 @@ impl AuraWorkspaceView {
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().foreground)
-                                        .child(*label),
+                                        .child(label),
                                 )
                             }));
                         el.child(deferred(dropdown).with_priority(2))
@@ -469,6 +507,46 @@ impl AuraWorkspaceView {
                                                     this.save_preferences_sync();
                                                     cx.notify();
                                                 });
+                                            }),
+                                    )
+                                    .child(
+                                        v_flex()
+                                            .gap_1()
+                                            .pt_1()
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(muted)
+                                                    .child("Keymap Preset"),
+                                            )
+                                            .child({
+                                                let active_preset = self.state.keybinding_preset;
+                                                let mut row = h_flex().flex_wrap().gap_1p5();
+                                                for (idx, preset) in
+                                                    KeybindingPreset::ALL.iter().copied().enumerate()
+                                                {
+                                                    let is_sel = active_preset == preset;
+                                                    let btn = Button::new(ElementId::NamedInteger(
+                                                        "keymap-preset-btn".into(),
+                                                        idx as u64,
+                                                    ))
+                                                    .label(preset.name())
+                                                    .xsmall()
+                                                    .rounded(ButtonRounded::Small)
+                                                    .on_click(cx.listener(
+                                                        move |this, _, _window, cx| {
+                                                            this.state.set_keybinding_preset(preset);
+                                                            this.save_preferences_sync();
+                                                            cx.notify();
+                                                        },
+                                                    ));
+                                                    row = row.child(if is_sel {
+                                                        btn.primary()
+                                                    } else {
+                                                        btn.outline()
+                                                    });
+                                                }
+                                                row
                                             }),
                                     ),
                             )
@@ -859,26 +937,45 @@ impl AuraWorkspaceView {
             let view_close = cx.entity().clone();
             let repo_url = format!("https://github.com/{GITHUB_REPO}");
             let docs_url = format!("https://github.com/{GITHUB_REPO}/tree/main/docs");
-            let help_sections: &[(&str, &str)] = &[
+            let preset = self.state.keybinding_preset;
+            let palette_hint = if preset == KeybindingPreset::VsCode {
+                "Ctrl+K / Ctrl+P".to_string()
+            } else {
+                preset.primary_shortcut(Action::OpenCommandPalette).to_string()
+            };
+            let shortcuts_summary = format!(
+                "{}: Command Palette · {}: New Request · {}: Save · {}: Close Tab · {}: Send Request · {}/{}: Switch Tabs · {}: Toggle Layout · {}: Reset Split 50/50 · {}: Logs · Sidebar: Arrows, Enter, F2 (Rename), Del, Ctrl+D/C/V",
+                palette_hint,
+                preset.primary_shortcut(Action::NewRequest),
+                preset.primary_shortcut(Action::SaveRequest),
+                preset.primary_shortcut(Action::CloseActiveTab),
+                preset.primary_shortcut(Action::SendRequest),
+                preset.primary_shortcut(Action::NextTab),
+                preset.primary_shortcut(Action::PrevTab),
+                preset.primary_shortcut(Action::ToggleLayout),
+                preset.primary_shortcut(Action::ResetDivider),
+                preset.primary_shortcut(Action::ToggleLogViewer),
+            );
+            let help_sections: Vec<(&str, String)> = vec![
                 (
                     "Full Documentation & Sample Collections",
-                    "Complete guides for using Aura, writing pre-request & post-response scripts, creating declarative [assert] & BDD tests, request chaining, and load testing â€” plus ready-to-run .aura examples â€” live in the GitHub repository (docs/ & docs/examples/).",
+                    "Complete guides for using Aura, writing pre-request & post-response scripts, creating declarative [assert] & BDD tests, request chaining, and load testing — plus ready-to-run .aura examples — live in the GitHub repository (docs/ & docs/examples/).".to_string(),
                 ),
                 (
                     "Keyboard Shortcuts",
-                    "Ctrl+K / Ctrl+P: Command Palette Â· Ctrl+N: New Request Â· Ctrl+S: Save Â· Ctrl+W: Close Tab Â· Ctrl+Enter: Send Request Â· Ctrl+R: Reset Split 50/50",
+                    shortcuts_summary,
                 ),
                 (
                     "Variables, Environments & Secrets",
-                    "Precedence: Request â†’ Active Environment â†’ Collection â†’ Built-in ({{$uuid}}, {{$timestamp}}, {{$randomEmail}}) â†’ OS Env ({{$VAR}}). Secrets: keyring://, vault://, aws-sm://, keepass://.",
+                    "Precedence: Request → Active Environment → Collection → Built-in ({{$uuid}}, {{$timestamp}}, {{$randomEmail}}) → OS Env ({{$VAR}}). Secrets: keyring://, vault://, aws-sm://, keepass://.".to_string(),
                 ),
                 (
                     "Pre-Request, Post-Response & BDD Tests",
-                    "Use aura.variables.get/set, fetch(), aura.sendRequest(), aura.setNextRequest(), describe/it/test/expect, and offline faker.* in the Scripts and Tests tabs.",
+                    "Use aura.variables.get/set, fetch(), aura.sendRequest(), aura.setNextRequest(), describe/it/test/expect, and offline faker.* in the Scripts and Tests tabs.".to_string(),
                 ),
                 (
                     "Declarative [assert] & [extractors]",
-                    "Zero-JS rules in .aura Spec or Tests tab: e.g. res.status = \"== 200\", res.body.id = \"isNumber\", or [extractors] token = \"jsonpath:$.token\".",
+                    "Zero-JS rules in .aura Spec or Tests tab: e.g. res.status = \"== 200\", res.body.id = \"isNumber\", or [extractors] token = \"jsonpath:$.token\".".to_string(),
                 ),
             ];
             el.child(
@@ -918,7 +1015,7 @@ impl AuraWorkspaceView {
                                         "Docs & Examples: {docs_url}"
                                     ))),
                             )
-                            .children(help_sections.iter().map(|(title, body)| {
+                            .children(help_sections.into_iter().map(|(title, body)| {
                                 v_flex()
                                     .gap_1()
                                     .p_2p5()
@@ -930,9 +1027,9 @@ impl AuraWorkspaceView {
                                             .text_xs()
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(fg)
-                                            .child(*title),
+                                            .child(title),
                                     )
-                                    .child(div().text_xs().text_color(muted).child(*body))
+                                    .child(div().text_xs().text_color(muted).child(body))
                             })),
                     )
                     .footer(

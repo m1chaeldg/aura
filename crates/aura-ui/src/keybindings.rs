@@ -79,6 +79,24 @@ impl Action {
             Self::RenameItem => "Rename Item",
         }
     }
+
+    /// Returns `true` if this shortcut should trigger even when a text input or editor is focused.
+    pub fn is_global(self) -> bool {
+        matches!(
+            self,
+            Self::SendRequest
+                | Self::OpenCommandPalette
+                | Self::CloseCommandPalette
+                | Self::ToggleLogViewer
+                | Self::NewRequest
+                | Self::CloseActiveTab
+                | Self::ToggleLayout
+                | Self::ResetDivider
+                | Self::SaveRequest
+                | Self::NextTab
+                | Self::PrevTab
+        )
+    }
 }
 
 /// Supported keymap presets for popular IDEs and code editors
@@ -91,6 +109,9 @@ pub enum KeybindingPreset {
 }
 
 impl KeybindingPreset {
+    /// All available keymap presets in display order.
+    pub const ALL: [Self; 3] = [Self::VsCode, Self::IntelliJ, Self::SublimeText];
+
     /// Display name of the keymap preset
     pub fn name(&self) -> &'static str {
         match self {
@@ -198,7 +219,7 @@ impl KeybindingPreset {
             Self::VsCode => {
                 if ctrl_or_cmd && !shift && !alt {
                     match k.as_str() {
-                        "p" => Some(Action::OpenCommandPalette),
+                        "p" | "k" => Some(Action::OpenCommandPalette),
                         "n" | "t" => Some(Action::NewRequest),
                         "w" => Some(Action::CloseActiveTab),
                         "tab" => Some(Action::NextTab),

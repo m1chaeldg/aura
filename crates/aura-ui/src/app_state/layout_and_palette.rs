@@ -172,22 +172,59 @@ impl AuraAppState {
             })
             .collect();
 
-        const APP_COMMANDS: &[(&str, &str, &str)] = &[
+        let preset = self.keybinding_preset;
+        let dynamic_commands: [(&str, &str, String); 6] = [
             (
                 "cmd:new_request",
                 "File: New Request",
-                "Create a new request tab (Ctrl+N)",
+                format!(
+                    "Create a new request tab ({})",
+                    preset.primary_shortcut(Action::NewRequest)
+                ),
             ),
             (
                 "cmd:save_request",
                 "File: Save Request",
-                "Save active request to disk (Ctrl+S)",
+                format!(
+                    "Save active request to disk ({})",
+                    preset.primary_shortcut(Action::SaveRequest)
+                ),
             ),
             (
                 "cmd:close_tab",
                 "File: Close Active Tab",
-                "Close current request tab (Ctrl+W)",
+                format!(
+                    "Close current request tab ({})",
+                    preset.primary_shortcut(Action::CloseActiveTab)
+                ),
             ),
+            (
+                "cmd:toggle_layout",
+                "View: Toggle Split Orientation",
+                format!(
+                    "Switch Side-by-Side / Stacked ({})",
+                    preset.primary_shortcut(Action::ToggleLayout)
+                ),
+            ),
+            (
+                "cmd:reset_divider",
+                "View: Reset Split 50/50",
+                format!(
+                    "Reset pane divider to 50% ({})",
+                    preset.primary_shortcut(Action::ResetDivider)
+                ),
+            ),
+            (
+                "cmd:toggle_logs",
+                "View: Toggle Diagnostic Logs",
+                format!(
+                    "Open or close system log viewer ({})",
+                    preset.primary_shortcut(Action::ToggleLogViewer)
+                ),
+            ),
+        ];
+
+        const APP_COMMANDS: &[(&str, &str, &str)] = &[
             (
                 "cmd:export_code",
                 "File: Export Request Code",
@@ -222,21 +259,6 @@ impl AuraAppState {
                 "cmd:toggle_sidebar",
                 "View: Toggle Sidebar",
                 "Show or hide workspace tree",
-            ),
-            (
-                "cmd:toggle_layout",
-                "View: Toggle Split Orientation",
-                "Switch Side-by-Side / Stacked",
-            ),
-            (
-                "cmd:reset_divider",
-                "View: Reset Split 50/50",
-                "Reset pane divider to 50%",
-            ),
-            (
-                "cmd:toggle_logs",
-                "View: Toggle Diagnostic Logs",
-                "Open or close system log viewer",
             ),
             (
                 "cmd:cookies",
@@ -314,6 +336,20 @@ impl AuraAppState {
                 "Show version, license, and build info",
             ),
         ];
+
+        for (id, title, subtitle) in dynamic_commands {
+            if q.is_empty()
+                || title.to_lowercase().contains(&q)
+                || subtitle.to_lowercase().contains(&q)
+            {
+                items.push(CommandPaletteItem {
+                    id: id.to_string(),
+                    title: title.to_string(),
+                    subtitle,
+                    method: None,
+                });
+            }
+        }
 
         for (id, title, subtitle) in APP_COMMANDS {
             if q.is_empty()

@@ -57,6 +57,8 @@ pub struct AuraPreferences {
     pub ai: AiPreferences,
     #[serde(default)]
     pub default_request_settings: aura_core::model::GlobalRequestSettings,
+    #[serde(default)]
+    pub keybinding_preset: crate::keybindings::KeybindingPreset,
 }
 
 /// Protocol kind for HTTP-based AI endpoints.
@@ -211,6 +213,7 @@ impl Default for AuraPreferences {
             last_update_check_epoch: None,
             ai: AiPreferences::default(),
             default_request_settings: aura_core::model::GlobalRequestSettings::default(),
+            keybinding_preset: crate::keybindings::KeybindingPreset::default(),
         }
     }
 }

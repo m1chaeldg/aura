@@ -64,19 +64,33 @@ impl AuraWorkspaceView {
             .content(
                 ToolbarGroup::new("workspace-toolbar-actions")
                     .small()
-                    .child(
+                    .child({
+                        let preset = self.state.keybinding_preset;
+                        let palette_shortcut = if preset == crate::keybindings::KeybindingPreset::VsCode {
+                            "Ctrl+K / Ctrl+P".to_string()
+                        } else {
+                            preset
+                                .primary_shortcut(crate::keybindings::Action::OpenCommandPalette)
+                                .to_string()
+                        };
                         Button::new("cmd-palette-btn")
                             .icon(icon(IconName::Search))
                             .label("Search")
                             .small()
                             .ghost()
                             .rounded(ButtonRounded::Medium)
-                            .tooltip("Command Palette â€” search requests & commands (Ctrl+K)")
-                            .on_click(cx.listener(|this, _, _window, cx| {
-                                this.state.toggle_command_palette();
+                            .tooltip(format!(
+                                "Command Palette — search requests & commands ({palette_shortcut})"
+                            ))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                if this.state.is_command_palette_open {
+                                    this.state.close_command_palette();
+                                } else {
+                                    this.open_command_palette_and_focus(window, cx);
+                                }
                                 cx.notify();
-                            })),
-                    )
+                            }))
+                    })
                     .child(
                         Button::new("toggle-layout-btn")
                             .icon(icon(if is_horizontal {
@@ -92,7 +106,12 @@ impl AuraWorkspaceView {
                             .small()
                             .ghost()
                             .rounded(ButtonRounded::Medium)
-                            .tooltip("Toggle split orientation")
+                            .tooltip(format!(
+                                "Toggle split orientation ({})",
+                                self.state
+                                    .keybinding_preset
+                                    .primary_shortcut(crate::keybindings::Action::ToggleLayout)
+                            ))
                             .on_click(cx.listener(|this, _, _window, cx| {
                                 this.state.toggle_orientation();
                                 this.save_preferences_sync();

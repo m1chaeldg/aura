@@ -58,6 +58,7 @@ impl RequestHeaderView {
         _is_url_focused: bool,
         is_dirty: bool,
         is_method_dropdown_open: bool,
+        save_shortcut: &str,
         cx: &mut Context<V>,
         on_toggle_protocol_dropdown: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static + Copy,
         on_select_protocol: impl Fn(&mut V, RequestProtocol, &mut Window, &mut Context<V>)
@@ -274,7 +275,7 @@ impl RequestHeaderView {
                 .small()
                 .outline()
                 .rounded(ButtonRounded::Medium)
-                .tooltip("Save Request (Ctrl+S)")
+                .tooltip(format!("Save Request ({save_shortcut})"))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     on_save(this, window, cx);
                 }));

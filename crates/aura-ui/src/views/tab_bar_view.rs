@@ -1,6 +1,7 @@
 //! TabBar View: Renders open request document tabs, badges, dirty dots, and close buttons using gpui_kit.
 
 use crate::app_state::AuraAppState;
+use crate::keybindings::Action;
 use crate::theme::{icon, method_tag_variant};
 use gpui::*;
 use gpui_kit::assets::IconName;
@@ -20,12 +21,16 @@ impl TabBarView {
         on_close_tab: impl Fn(&mut V, &str, &mut Window, &mut Context<V>) + 'static + Copy,
         on_new_request: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static + Copy,
     ) -> impl IntoElement {
+        let new_req_shortcut = state.keybinding_preset.primary_shortcut(Action::NewRequest);
+        let close_tab_shortcut = state
+            .keybinding_preset
+            .primary_shortcut(Action::CloseActiveTab);
         let mut tab_bar = TabBar::new("workspace-tab-bar").small().menu(true).suffix(
             Button::new("new-request-btn")
                 .icon(icon(IconName::Plus))
                 .xsmall()
                 .ghost()
-                .tooltip("New Request (Ctrl+N)")
+                .tooltip(format!("New Request ({new_req_shortcut})"))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     on_new_request(this, window, cx);
                 })),
@@ -59,7 +64,7 @@ impl TabBarView {
                     .icon(icon(IconName::X))
                     .xsmall()
                     .ghost()
-                    .tooltip("Close tab")
+                    .tooltip(format!("Close tab ({close_tab_shortcut})"))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         on_close_tab(this, &tab_id_close, window, cx);

@@ -49,10 +49,24 @@ pub struct AuraWorkspaceView {
     pub sidebar_tree_state: Entity<TreeState>,
     pub sidebar_tree_meta: Rc<HashMap<String, crate::views::sidebar_view::SidebarNodeMeta>>,
     pub sidebar_tree_sig: String,
+    _keystroke_interceptor: Subscription,
+    pub(super) last_shift_tap_at: Option<std::time::Instant>,
 }
 
 impl AuraWorkspaceView {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let weak_view = cx.entity().downgrade();
+        let keystroke_interceptor = cx.intercept_keystrokes(move |event, window, app| {
+            let handled = weak_view
+                .update(app, |this, cx| {
+                    this.handle_intercepted_keystroke(event, window, cx)
+                })
+                .unwrap_or(false);
+            if handled {
+                app.stop_propagation();
+            }
+        });
+
         let mut view = Self {
             state: AuraAppState::new(),
             inputs: InputRegistry::new(),
@@ -62,6 +76,8 @@ impl AuraWorkspaceView {
             sidebar_tree_state: cx.new(|cx| TreeState::new(cx)),
             sidebar_tree_meta: Rc::new(HashMap::new()),
             sidebar_tree_sig: String::new(),
+            _keystroke_interceptor: keystroke_interceptor,
+            last_shift_tap_at: None,
         };
         let prefs = crate::preferences::AuraPreferences::load();
         view.state.auto_save_enabled = prefs.auto_save_enabled;
@@ -74,6 +90,7 @@ impl AuraWorkspaceView {
         view.state.last_update_check_epoch = prefs.last_update_check_epoch;
         view.state.ai_prefs = prefs.ai.clone();
         view.state.global_request_settings = prefs.default_request_settings.clone();
+        view.state.keybinding_preset = prefs.keybinding_preset;
         if view.state.ai_prefs.cli_profiles.is_empty() {
             view.spawn_ai_discovery(cx);
         }
@@ -221,6 +238,7 @@ impl AuraWorkspaceView {
         prefs.update_check_frequency = self.state.update_check_frequency;
         prefs.last_update_check_epoch = self.state.last_update_check_epoch;
         prefs.default_request_settings = self.state.global_request_settings.clone();
+        prefs.keybinding_preset = self.state.keybinding_preset;
         if let Some(ref root) = self.state.workspace_store.workspace_root {
             prefs.last_workspace_path = Some(root.clone());
         }
@@ -245,6 +263,10 @@ impl Default for AuraWorkspaceView {
             ),
             sidebar_tree_meta: Rc::new(HashMap::new()),
             sidebar_tree_sig: String::new(),
+            _keystroke_interceptor: unreachable!(
+                "AuraWorkspaceView::default() requires App context; use AuraWorkspaceView::new(cx)"
+            ),
+            last_shift_tap_at: None,
         }
     }
 }
@@ -266,6 +288,9 @@ impl Render for AuraWorkspaceView {
             .focus_handle
             .get_or_insert_with(|| cx.focus_handle())
             .clone();
+        if window.focused(cx).is_none() {
+            window.focus(&focus, cx);
+        }
 
         let root = div()
             .relative()
@@ -275,8 +300,8 @@ impl Render for AuraWorkspaceView {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .track_focus(&focus)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
-                this.handle_key_down(event, cx);
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.handle_key_down(event, window, cx);
             }))
             .child(self.render_top_toolbar(is_horizontal, cx))
             .child(

@@ -74,13 +74,16 @@ impl AuraWorkspaceView {
         }
 
         bar.right(format!(
-            "Layout: {} ({}%) [Reset: Ctrl+R]",
+            "Layout: {} ({}%) [Reset: {}]",
             if is_horizontal {
                 "Side-by-Side"
             } else {
                 "Stacked"
             },
-            split_pct
+            split_pct,
+            self.state
+                .keybinding_preset
+                .primary_shortcut(crate::keybindings::Action::ResetDivider)
         ))
         .right(Separator::vertical().h(px(12.)))
         .right(format!("Keymap: {}", self.state.keybinding_preset.name()))

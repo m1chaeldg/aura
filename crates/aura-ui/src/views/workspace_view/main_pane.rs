@@ -121,13 +121,17 @@ impl AuraWorkspaceView {
         } else {
             "Folder Settings"
         };
+        let save_shortcut = self
+            .state
+            .keybinding_preset
+            .primary_shortcut(crate::keybindings::Action::SaveRequest);
         let save_btn = {
             let btn = Button::new("scope-save-btn")
                 .icon(crate::theme::icon(IconName::Save))
                 .label(if tab.is_dirty { "Save" } else { "Saved" })
                 .small()
                 .rounded(ButtonRounded::Medium)
-                .tooltip("Save settings.toml (Ctrl+S)")
+                .tooltip(format!("Save settings.toml ({save_shortcut})"))
                 .on_click(cx.listener(|this, _, _window, cx| {
                     this.dispatch_save_active_tab(false, cx);
                 }));
@@ -251,6 +255,10 @@ impl AuraWorkspaceView {
     ) -> impl IntoElement {
         let active_proto = self.state.active_protocol();
         let is_ws_connected = self.state.is_active_ws_connected();
+        let save_shortcut = self
+            .state
+            .keybinding_preset
+            .primary_shortcut(crate::keybindings::Action::SaveRequest);
         RequestHeaderView::render(
             active_proto,
             self.state.is_protocol_dropdown_open,
@@ -263,6 +271,7 @@ impl AuraWorkspaceView {
             self.state.active_input_target == Some(ActiveInputTarget::Url),
             self.state.is_active_tab_dirty(),
             self.state.is_method_dropdown_open,
+            save_shortcut,
             cx,
             |this, _window, cx| {
                 this.state.toggle_protocol_dropdown();
