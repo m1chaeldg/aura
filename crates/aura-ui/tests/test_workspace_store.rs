@@ -267,3 +267,41 @@ fn test_workspace_store_excludes_environment_folders_from_collections_and_tree()
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn test_relative_path_for_collection_folder_and_request() {
+    let mut store = WorkspaceStore::new();
+    let root1 = PathBuf::from("/tmp/workspaces/col1");
+    let root2 = PathBuf::from("/tmp/workspaces/col2");
+    store.linked_collections.push(aura_ui::stores::workspace_store::WorkspaceCollectionState {
+        id: "col1".to_string(),
+        name: "col1".to_string(),
+        root_path: root1.clone(),
+        metadata: aura_sync::workspace_meta::WorkspaceMetadata::new("col1"),
+        active_environment_id: None,
+        settings: None,
+    });
+    store.linked_collections.push(aura_ui::stores::workspace_store::WorkspaceCollectionState {
+        id: "col2".to_string(),
+        name: "col2".to_string(),
+        root_path: root2.clone(),
+        metadata: aura_sync::workspace_meta::WorkspaceMetadata::new("col2"),
+        active_environment_id: None,
+        settings: None,
+    });
+
+    // Collection root returns its folder name
+    assert_eq!(store.relative_path_for(&root1), "col1");
+    assert_eq!(store.relative_path_for(&root2), "col2");
+
+    // Folder inside collection returns forward-slash path relative to owning collection root
+    let folder = root2.join("Users & Accounts").join("Admin");
+    assert_eq!(store.relative_path_for(&folder), "Users & Accounts/Admin");
+
+    // Request inside nested folder returns forward-slash path relative to owning collection root
+    let req = folder.join("get-user.aura");
+    assert_eq!(
+        store.relative_path_for(&req),
+        "Users & Accounts/Admin/get-user.aura"
+    );
+}

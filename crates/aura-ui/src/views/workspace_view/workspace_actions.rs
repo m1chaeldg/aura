@@ -197,6 +197,30 @@ impl AuraWorkspaceView {
                     .detach();
                 }
             }
+            SidebarMenuAction::RevealInExplorer => {
+                let bg = cx.background_executor().clone();
+                cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                    let mut cx = cx.clone();
+                    async move {
+                        let result = bg
+                            .spawn(async move { reveal_in_os_explorer(&target, is_folder) })
+                            .await;
+                        if let Err(err) = result {
+                            let _ = this.update(&mut cx, |this, cx| {
+                                this.state.status_message = Some(err);
+                                cx.notify();
+                            });
+                        }
+                    }
+                })
+                .detach();
+            }
+            SidebarMenuAction::CopyRelativePath => {
+                let rel = self.state.workspace_store.relative_path_for(&target);
+                cx.write_to_clipboard(ClipboardItem::new_string(rel.clone()));
+                self.state.status_message = Some(format!("Copied: {rel}"));
+                cx.notify();
+            }
             SidebarMenuAction::Rename => {
                 let name = target
                     .file_name()
@@ -292,5 +316,56 @@ impl AuraWorkspaceView {
             .detach();
         }
     }
+}
 
+/// Opens the OS file manager at `target` (selecting the file when `is_folder` is false).
+fn reveal_in_os_explorer(target: &std::path::Path, is_folder: bool) -> Result<(), String> {
+    let abs_target = if target.is_relative() {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(target))
+            .unwrap_or_else(|_| target.to_path_buf())
+    } else {
+        target.to_path_buf()
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = std::process::Command::new("explorer");
+        if is_folder {
+            cmd.arg(&abs_target);
+        } else {
+            let mut select_arg = std::ffi::OsString::from("/select,");
+            select_arg.push(&abs_target);
+            cmd.arg(select_arg);
+        }
+        cmd.spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Failed to open File Explorer: {e}"))
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = std::process::Command::new("open");
+        if !is_folder {
+            cmd.arg("-R");
+        }
+        cmd.arg(&abs_target);
+        cmd.spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Failed to open Finder: {e}"))
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let dir = if is_folder {
+            abs_target.as_path()
+        } else {
+            abs_target.parent().unwrap_or(abs_target.as_path())
+        };
+        std::process::Command::new("xdg-open")
+            .arg(dir)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Failed to open containing folder: {e}"))
+    }
 }

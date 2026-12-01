@@ -16,10 +16,30 @@ pub enum SidebarMenuAction {
     Duplicate,
     Copy,
     Paste,
+    RevealInExplorer,
+    CopyRelativePath,
     Rename,
     MoveTo,
     RemoveCollection,
     Delete,
+}
+
+impl SidebarMenuAction {
+    /// Returns the platform-appropriate label for revealing an item in the OS file manager.
+    pub fn reveal_in_explorer_label() -> &'static str {
+        #[cfg(target_os = "windows")]
+        {
+            "Reveal in File Explorer"
+        }
+        #[cfg(target_os = "macos")]
+        {
+            "Reveal in Finder"
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        {
+            "Open Containing Folder"
+        }
+    }
 }
 
 pub struct ContextMenuView;
@@ -59,7 +79,7 @@ impl ContextMenuView {
                     .absolute()
                     .left(px(pos_x))
                     .top(px(pos_y))
-                    .w(px(200.0))
+                    .w(px(210.0))
                     .p_1()
                     .flex()
                     .flex_col()
@@ -134,6 +154,27 @@ impl ContextMenuView {
                         false,
                         !has_clipboard,
                         SidebarMenuAction::Paste,
+                        cx,
+                        on_action,
+                    ))
+                    .child(Separator::horizontal().my_1())
+                    .child(Self::render_menu_item(
+                        SidebarMenuAction::reveal_in_explorer_label(),
+                        IconName::FolderOpen,
+                        None,
+                        false,
+                        false,
+                        SidebarMenuAction::RevealInExplorer,
+                        cx,
+                        on_action,
+                    ))
+                    .child(Self::render_menu_item(
+                        "Copy Relative Path",
+                        IconName::Copy,
+                        None,
+                        false,
+                        false,
+                        SidebarMenuAction::CopyRelativePath,
                         cx,
                         on_action,
                     ))

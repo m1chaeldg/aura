@@ -290,6 +290,30 @@ impl WorkspaceStore {
             .or_else(|| self.workspace_root.clone())
     }
 
+    /// Formats a forward-slash-normalized path relative to the owning collection root.
+    /// For a collection root itself, returns the collection folder name.
+    pub fn relative_path_for(&self, path: &Path) -> String {
+        if let Some(root) = self.collection_root_for_path(path) {
+            if path == root {
+                return root
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| root.to_string_lossy().replace('\\', "/"));
+            }
+            if let Ok(rel) = path.strip_prefix(&root) {
+                let formatted = rel.to_string_lossy().replace('\\', "/");
+                if !formatted.is_empty() {
+                    return formatted;
+                }
+            }
+        }
+        path.file_name()
+            .and_then(|s| s.to_str())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| path.to_string_lossy().replace('\\', "/"))
+    }
+
     /// Returns the currently active linked collection.
     pub fn active_collection(&self) -> Option<&WorkspaceCollectionState> {
         if let Some(id) = &self.active_collection_id {

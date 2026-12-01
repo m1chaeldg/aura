@@ -34,3 +34,24 @@ fn test_sidebar_context_menu_includes_move_to() {
     let action = SidebarMenuAction::MoveTo;
     assert_eq!(format!("{:?}", action), "MoveTo");
 }
+
+#[test]
+fn test_sidebar_context_menu_includes_reveal_and_copy_relative_path() {
+    use aura_ui::views::context_menu_view::SidebarMenuAction;
+    assert_eq!(
+        format!("{:?}", SidebarMenuAction::RevealInExplorer),
+        "RevealInExplorer"
+    );
+    assert_eq!(
+        format!("{:?}", SidebarMenuAction::CopyRelativePath),
+        "CopyRelativePath"
+    );
+
+    let label = SidebarMenuAction::reveal_in_explorer_label();
+    #[cfg(target_os = "windows")]
+    assert_eq!(label, "Reveal in File Explorer");
+    #[cfg(target_os = "macos")]
+    assert_eq!(label, "Reveal in Finder");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    assert_eq!(label, "Open Containing Folder");
+}
