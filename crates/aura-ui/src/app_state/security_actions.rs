@@ -548,9 +548,7 @@ pub(super) fn edit_auth_scheme_field(auth: &mut AuthConfig, idx: usize, op: Fiel
             }
         },
         AuthConfig::Wsse {
-            username,
-            password,
-            ..
+            username, password, ..
         } => match idx {
             0 => apply_req_field(username, op),
             _ => apply_req_field(password, op),
@@ -630,9 +628,7 @@ pub(super) fn read_auth_scheme_field(auth: &AuthConfig, idx: usize) -> Option<St
             _ => max_body.to_string(),
         },
         AuthConfig::Wsse {
-            username,
-            password,
-            ..
+            username, password, ..
         } => match idx {
             0 => username.clone(),
             _ => password.clone(),
@@ -655,7 +651,10 @@ pub(super) fn edit_request_cert_field(
     }
 }
 
-pub(super) fn read_request_cert_field(cert_opt: Option<&ClientCertificateConfig>, idx: usize) -> String {
+pub(super) fn read_request_cert_field(
+    cert_opt: Option<&ClientCertificateConfig>,
+    idx: usize,
+) -> String {
     let Some(cert) = cert_opt else {
         return String::new();
     };

@@ -7,14 +7,14 @@ use crate::theme::icon;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::{Dialog, DialogFooter};
 use gpui_kit::component::input::{Editor, Input};
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex};
-use gpui_kit::base::Disableable as _;
+use gpui_kit::component::{h_flex, ActiveTheme as _, Sizable};
 
 impl AuraWorkspaceView {
     pub(super) fn apply_workspace_modals(&self, el: Div, cx: &mut Context<Self>) -> Div {

@@ -262,7 +262,8 @@ fn test_workspace_store_excludes_environment_folders_from_collections_and_tree()
     assert_eq!(items.len(), 1);
     assert!(!meta.values().any(|m| match m {
         aura_ui::views::sidebar_view::SidebarNodeMeta::Folder { name, .. } => name == "environment",
-        aura_ui::views::sidebar_view::SidebarNodeMeta::Request { name, .. } => name == "Production.toml",
+        aura_ui::views::sidebar_view::SidebarNodeMeta::Request { name, .. } =>
+            name == "Production.toml",
     }));
 
     let _ = std::fs::remove_dir_all(&temp_dir);
@@ -273,22 +274,26 @@ fn test_relative_path_for_collection_folder_and_request() {
     let mut store = WorkspaceStore::new();
     let root1 = PathBuf::from("/tmp/workspaces/col1");
     let root2 = PathBuf::from("/tmp/workspaces/col2");
-    store.linked_collections.push(aura_ui::stores::workspace_store::WorkspaceCollectionState {
-        id: "col1".to_string(),
-        name: "col1".to_string(),
-        root_path: root1.clone(),
-        metadata: aura_sync::workspace_meta::WorkspaceMetadata::new("col1"),
-        active_environment_id: None,
-        settings: None,
-    });
-    store.linked_collections.push(aura_ui::stores::workspace_store::WorkspaceCollectionState {
-        id: "col2".to_string(),
-        name: "col2".to_string(),
-        root_path: root2.clone(),
-        metadata: aura_sync::workspace_meta::WorkspaceMetadata::new("col2"),
-        active_environment_id: None,
-        settings: None,
-    });
+    store
+        .linked_collections
+        .push(aura_ui::stores::workspace_store::WorkspaceCollectionState {
+            id: "col1".to_string(),
+            name: "col1".to_string(),
+            root_path: root1.clone(),
+            metadata: aura_sync::workspace_meta::WorkspaceMetadata::new("col1"),
+            active_environment_id: None,
+            settings: None,
+        });
+    store
+        .linked_collections
+        .push(aura_ui::stores::workspace_store::WorkspaceCollectionState {
+            id: "col2".to_string(),
+            name: "col2".to_string(),
+            root_path: root2.clone(),
+            metadata: aura_sync::workspace_meta::WorkspaceMetadata::new("col2"),
+            active_environment_id: None,
+            settings: None,
+        });
 
     // Collection root returns its folder name
     assert_eq!(store.relative_path_for(&root1), "col1");

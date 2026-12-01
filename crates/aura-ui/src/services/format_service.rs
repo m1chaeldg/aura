@@ -73,7 +73,11 @@ impl FormatService {
         {
             return ResponseLanguage::Json;
         }
-        let lower_prefix: String = trimmed.chars().take(32).collect::<String>().to_ascii_lowercase();
+        let lower_prefix: String = trimmed
+            .chars()
+            .take(32)
+            .collect::<String>()
+            .to_ascii_lowercase();
         if lower_prefix.starts_with("<!doctype html") || lower_prefix.starts_with("<html") {
             return ResponseLanguage::Html;
         }
@@ -311,7 +315,8 @@ mod tests {
 
     #[test]
     fn test_format_and_compress_xml() {
-        let compact = "<?xml version=\"1.0\"?><users><user id=\"1\"><name>Ada</name><active/></user></users>";
+        let compact =
+            "<?xml version=\"1.0\"?><users><user id=\"1\"><name>Ada</name><active/></user></users>";
         let pretty = FormatService::format_xml(compact).expect("format xml");
         assert!(pretty.contains("<?xml version=\"1.0\"?>"));
         assert!(pretty.contains("  <user id=\"1\">"));

@@ -89,10 +89,20 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
             AuthConfig::Basic { username, password } => {
                 out.push_str("\n[auth]\n");
                 out.push_str("type = \"basic\"\n");
-                out.push_str(&format!("username = \"{}\"\n", username.replace('"', "\\\"")));
-                out.push_str(&format!("password = \"{}\"\n", password.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "username = \"{}\"\n",
+                    username.replace('"', "\\\"")
+                ));
+                out.push_str(&format!(
+                    "password = \"{}\"\n",
+                    password.replace('"', "\\\"")
+                ));
             }
-            AuthConfig::ApiKey { key, value, in_header } => {
+            AuthConfig::ApiKey {
+                key,
+                value,
+                in_header,
+            } => {
                 out.push_str("\n[auth]\n");
                 out.push_str("type = \"apikey\"\n");
                 out.push_str(&format!("key = \"{}\"\n", key.replace('"', "\\\"")));
@@ -114,14 +124,26 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
                 out.push_str(&format!("use_profile = {}\n", use_profile));
                 out.push_str(&format!("profile = \"{}\"\n", profile.replace('"', "\\\"")));
                 if let Some(cp) = credentials_path {
-                    out.push_str(&format!("credentials_path = \"{}\"\n", cp.replace('"', "\\\"")));
+                    out.push_str(&format!(
+                        "credentials_path = \"{}\"\n",
+                        cp.replace('"', "\\\"")
+                    ));
                 }
-                out.push_str(&format!("access_key = \"{}\"\n", access_key.replace('"', "\\\"")));
-                out.push_str(&format!("secret_key = \"{}\"\n", secret_key.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "access_key = \"{}\"\n",
+                    access_key.replace('"', "\\\"")
+                ));
+                out.push_str(&format!(
+                    "secret_key = \"{}\"\n",
+                    secret_key.replace('"', "\\\"")
+                ));
                 out.push_str(&format!("region = \"{}\"\n", region.replace('"', "\\\"")));
                 out.push_str(&format!("service = \"{}\"\n", service.replace('"', "\\\"")));
                 if let Some(st) = session_token {
-                    out.push_str(&format!("session_token = \"{}\"\n", st.replace('"', "\\\"")));
+                    out.push_str(&format!(
+                        "session_token = \"{}\"\n",
+                        st.replace('"', "\\\"")
+                    ));
                 }
             }
             AuthConfig::OAuth2 {
@@ -142,8 +164,14 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
             } => {
                 out.push_str("\n[auth]\n");
                 out.push_str("type = \"oauth2\"\n");
-                out.push_str(&format!("grant_type = \"{}\"\n", grant_type.replace('"', "\\\"")));
-                out.push_str(&format!("access_token = \"{}\"\n", access_token.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "grant_type = \"{}\"\n",
+                    grant_type.replace('"', "\\\"")
+                ));
+                out.push_str(&format!(
+                    "access_token = \"{}\"\n",
+                    access_token.replace('"', "\\\"")
+                ));
                 if let Some(tu) = token_url {
                     out.push_str(&format!("token_url = \"{}\"\n", tu.replace('"', "\\\"")));
                 }
@@ -151,7 +179,10 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
                     out.push_str(&format!("client_id = \"{}\"\n", ci.replace('"', "\\\"")));
                 }
                 if let Some(cs) = client_secret {
-                    out.push_str(&format!("client_secret = \"{}\"\n", cs.replace('"', "\\\"")));
+                    out.push_str(&format!(
+                        "client_secret = \"{}\"\n",
+                        cs.replace('"', "\\\"")
+                    ));
                 }
                 if let Some(au) = auth_url {
                     out.push_str(&format!("auth_url = \"{}\"\n", au.replace('"', "\\\"")));
@@ -169,7 +200,10 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
                     out.push_str(&format!("password = \"{}\"\n", p.replace('"', "\\\"")));
                 }
                 if let Some(rt) = refresh_token {
-                    out.push_str(&format!("refresh_token = \"{}\"\n", rt.replace('"', "\\\"")));
+                    out.push_str(&format!(
+                        "refresh_token = \"{}\"\n",
+                        rt.replace('"', "\\\"")
+                    ));
                 }
                 if let Some(exp) = expires_at {
                     out.push_str(&format!("expires_at = {}\n", exp));
@@ -187,8 +221,14 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
             } => {
                 out.push_str("\n[auth]\n");
                 out.push_str("type = \"digest\"\n");
-                out.push_str(&format!("username = \"{}\"\n", username.replace('"', "\\\"")));
-                out.push_str(&format!("password = \"{}\"\n", password.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "username = \"{}\"\n",
+                    username.replace('"', "\\\"")
+                ));
+                out.push_str(&format!(
+                    "password = \"{}\"\n",
+                    password.replace('"', "\\\"")
+                ));
                 if let Some(r) = realm {
                     out.push_str(&format!("realm = \"{}\"\n", r.replace('"', "\\\"")));
                 }
@@ -210,10 +250,19 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
             } => {
                 out.push_str("\n[auth]\n");
                 out.push_str("type = \"ntlm\"\n");
-                out.push_str(&format!("username = \"{}\"\n", username.replace('"', "\\\"")));
-                out.push_str(&format!("password = \"{}\"\n", password.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "username = \"{}\"\n",
+                    username.replace('"', "\\\"")
+                ));
+                out.push_str(&format!(
+                    "password = \"{}\"\n",
+                    password.replace('"', "\\\"")
+                ));
                 out.push_str(&format!("domain = \"{}\"\n", domain.replace('"', "\\\"")));
-                out.push_str(&format!("workstation = \"{}\"\n", workstation.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "workstation = \"{}\"\n",
+                    workstation.replace('"', "\\\"")
+                ));
             }
             AuthConfig::OAuth1 {
                 consumer_key,
@@ -227,11 +276,23 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
             } => {
                 out.push_str("\n[auth]\n");
                 out.push_str("type = \"oauth1\"\n");
-                out.push_str(&format!("consumer_key = \"{}\"\n", consumer_key.replace('"', "\\\"")));
-                out.push_str(&format!("consumer_secret = \"{}\"\n", consumer_secret.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "consumer_key = \"{}\"\n",
+                    consumer_key.replace('"', "\\\"")
+                ));
+                out.push_str(&format!(
+                    "consumer_secret = \"{}\"\n",
+                    consumer_secret.replace('"', "\\\"")
+                ));
                 out.push_str(&format!("token = \"{}\"\n", token.replace('"', "\\\"")));
-                out.push_str(&format!("token_secret = \"{}\"\n", token_secret.replace('"', "\\\"")));
-                out.push_str(&format!("signature_method = \"{}\"\n", signature_method.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "token_secret = \"{}\"\n",
+                    token_secret.replace('"', "\\\"")
+                ));
+                out.push_str(&format!(
+                    "signature_method = \"{}\"\n",
+                    signature_method.replace('"', "\\\"")
+                ));
                 if let Some(cb) = callback_url {
                     out.push_str(&format!("callback_url = \"{}\"\n", cb.replace('"', "\\\"")));
                 }
@@ -252,7 +313,10 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
                 out.push_str("type = \"hawk\"\n");
                 out.push_str(&format!("id = \"{}\"\n", id.replace('"', "\\\"")));
                 out.push_str(&format!("key = \"{}\"\n", key.replace('"', "\\\"")));
-                out.push_str(&format!("algorithm = \"{}\"\n", algorithm.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "algorithm = \"{}\"\n",
+                    algorithm.replace('"', "\\\"")
+                ));
                 if let Some(e) = ext {
                     out.push_str(&format!("ext = \"{}\"\n", e.replace('"', "\\\"")));
                 }
@@ -271,9 +335,18 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
             } => {
                 out.push_str("\n[auth]\n");
                 out.push_str("type = \"edgegrid\"\n");
-                out.push_str(&format!("client_token = \"{}\"\n", client_token.replace('"', "\\\"")));
-                out.push_str(&format!("client_secret = \"{}\"\n", client_secret.replace('"', "\\\"")));
-                out.push_str(&format!("access_token = \"{}\"\n", access_token.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "client_token = \"{}\"\n",
+                    client_token.replace('"', "\\\"")
+                ));
+                out.push_str(&format!(
+                    "client_secret = \"{}\"\n",
+                    client_secret.replace('"', "\\\"")
+                ));
+                out.push_str(&format!(
+                    "access_token = \"{}\"\n",
+                    access_token.replace('"', "\\\"")
+                ));
                 out.push_str(&format!("max_body = {}\n", max_body));
             }
             AuthConfig::Wsse {
@@ -283,8 +356,14 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
             } => {
                 out.push_str("\n[auth]\n");
                 out.push_str("type = \"wsse\"\n");
-                out.push_str(&format!("username = \"{}\"\n", username.replace('"', "\\\"")));
-                out.push_str(&format!("password = \"{}\"\n", password.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "username = \"{}\"\n",
+                    username.replace('"', "\\\"")
+                ));
+                out.push_str(&format!(
+                    "password = \"{}\"\n",
+                    password.replace('"', "\\\"")
+                ));
                 out.push_str(&format!("digest_password = {}\n", digest_password));
             }
             AuthConfig::Inherit | AuthConfig::None => {}
@@ -295,7 +374,10 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
         out.push_str("\n[flow]\n");
         out.push_str(&format!("once_per_run = {}\n", flow.once_per_run));
         if let Some(retry) = &flow.retry_until {
-            out.push_str(&format!("retry_until = \"{}\"\n", retry.replace('"', "\\\"")));
+            out.push_str(&format!(
+                "retry_until = \"{}\"\n",
+                retry.replace('"', "\\\"")
+            ));
         }
         out.push_str(&format!("retry_interval_ms = {}\n", flow.retry_interval_ms));
         out.push_str(&format!("max_retries = {}\n", flow.max_retries));
@@ -321,7 +403,10 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
             out.push_str(&format!("loop_count = {}\n", lc));
         }
         if let Some(cond) = &flow.condition_if {
-            out.push_str(&format!("condition_if = \"{}\"\n", cond.replace('"', "\\\"")));
+            out.push_str(&format!(
+                "condition_if = \"{}\"\n",
+                cond.replace('"', "\\\"")
+            ));
         }
         if let Some(lw) = &flow.loop_while {
             out.push_str(&format!("loop_while = \"{}\"\n", lw.replace('"', "\\\"")));
@@ -392,20 +477,31 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
                 } else {
                     format!("{}~", item.key)
                 };
-                out.push_str(&format!("{} = \"{}\"\n", key, item.value.replace('"', "\\\"")));
+                out.push_str(&format!(
+                    "{} = \"{}\"\n",
+                    key,
+                    item.value.replace('"', "\\\"")
+                ));
             }
         }
         BodyType::Multipart(parts) => {
             out.push_str("\n[body.multipart]\n");
             for p in parts {
                 if let Some(fpath) = &p.file_path {
-                    out.push_str(&format!("{} = \"@{}\"\n", p.name, fpath.replace('"', "\\\"")));
+                    out.push_str(&format!(
+                        "{} = \"@{}\"\n",
+                        p.name,
+                        fpath.replace('"', "\\\"")
+                    ));
                 } else if let Some(val) = &p.value {
                     out.push_str(&format!("{} = \"{}\"\n", p.name, val.replace('"', "\\\"")));
                 }
             }
         }
-        BodyType::Binary { file_path, content_type } => {
+        BodyType::Binary {
+            file_path,
+            content_type,
+        } => {
             out.push_str("\n[body.binary]\n");
             out.push_str(&format!("file = \"{}\"\n", file_path.replace('"', "\\\"")));
             if let Some(ct) = content_type {
@@ -436,8 +532,14 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
         if let Some(pp) = &grpc.proto_path {
             out.push_str(&format!("proto_path = \"{}\"\n", pp.replace('"', "\\\"")));
         }
-        out.push_str(&format!("service = \"{}\"\n", grpc.service.replace('"', "\\\"")));
-        out.push_str(&format!("method = \"{}\"\n", grpc.method.replace('"', "\\\"")));
+        out.push_str(&format!(
+            "service = \"{}\"\n",
+            grpc.service.replace('"', "\\\"")
+        ));
+        out.push_str(&format!(
+            "method = \"{}\"\n",
+            grpc.method.replace('"', "\\\"")
+        ));
         out.push_str(&format!("use_reflection = {}\n", grpc.use_reflection));
         if !grpc.payload.trim().is_empty() {
             out.push_str("```json\n");
@@ -513,4 +615,3 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
 
     out
 }
-

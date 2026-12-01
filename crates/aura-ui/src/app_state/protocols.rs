@@ -169,11 +169,7 @@ impl AuraAppState {
         tx: mpsc::UnboundedSender<aura_engine::WsCommand>,
     ) {
         self.ws_senders.insert(tab_id.to_string(), tx);
-        self.push_stream_message(
-            tab_id,
-            "system",
-            "WebSocket connection established",
-        );
+        self.push_stream_message(tab_id, "system", "WebSocket connection established");
     }
 
     pub fn disconnect_ws_tab(&mut self, tab_id: &str) {
@@ -249,55 +245,63 @@ impl AuraAppState {
             timestamp: Utc::now(),
         };
         if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
-            let resp = tab.response.get_or_insert_with(|| aura_core::model::AuraResponse {
-                status: 101,
-                status_text: "Switching Protocols / Stream".to_string(),
-                duration_ms: 0,
-                size_bytes: 0,
-                headers: Default::default(),
-                body: String::new(),
-                timestamp: Utc::now(),
-                assertions: Vec::new(),
-                console_logs: Vec::new(),
-                script_errors: Vec::new(),
-                sse_events: Vec::new(),
-                stream_messages: Vec::new(),
-                timing: None,
-                captured_cookies: Vec::new(),
-                next_request: None,
-                stop_chain: false,
-                exported_variables: std::collections::HashMap::new(),
-            });
+            let resp = tab
+                .response
+                .get_or_insert_with(|| aura_core::model::AuraResponse {
+                    status: 101,
+                    status_text: "Switching Protocols / Stream".to_string(),
+                    duration_ms: 0,
+                    size_bytes: 0,
+                    headers: Default::default(),
+                    body: String::new(),
+                    timestamp: Utc::now(),
+                    assertions: Vec::new(),
+                    console_logs: Vec::new(),
+                    script_errors: Vec::new(),
+                    sse_events: Vec::new(),
+                    stream_messages: Vec::new(),
+                    timing: None,
+                    captured_cookies: Vec::new(),
+                    next_request: None,
+                    stop_chain: false,
+                    exported_variables: std::collections::HashMap::new(),
+                });
             resp.stream_messages.push(msg.clone());
             resp.size_bytes += msg.payload.len();
             if !resp.body.is_empty() {
                 resp.body.push('\n');
             }
-            resp.body.push_str(&format!("[{}] {}", msg.direction.to_uppercase(), msg.payload));
+            resp.body.push_str(&format!(
+                "[{}] {}",
+                msg.direction.to_uppercase(),
+                msg.payload
+            ));
         }
     }
 
     pub fn push_sse_event(&mut self, tab_id: &str, ev: SseEvent) {
         if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
-            let resp = tab.response.get_or_insert_with(|| aura_core::model::AuraResponse {
-                status: 200,
-                status_text: "OK (Event Stream)".to_string(),
-                duration_ms: 0,
-                size_bytes: 0,
-                headers: Default::default(),
-                body: String::new(),
-                timestamp: Utc::now(),
-                assertions: Vec::new(),
-                console_logs: Vec::new(),
-                script_errors: Vec::new(),
-                sse_events: Vec::new(),
-                stream_messages: Vec::new(),
-                timing: None,
-                captured_cookies: Vec::new(),
-                next_request: None,
-                stop_chain: false,
-                exported_variables: Default::default(),
-            });
+            let resp = tab
+                .response
+                .get_or_insert_with(|| aura_core::model::AuraResponse {
+                    status: 200,
+                    status_text: "OK (Event Stream)".to_string(),
+                    duration_ms: 0,
+                    size_bytes: 0,
+                    headers: Default::default(),
+                    body: String::new(),
+                    timestamp: Utc::now(),
+                    assertions: Vec::new(),
+                    console_logs: Vec::new(),
+                    script_errors: Vec::new(),
+                    sse_events: Vec::new(),
+                    stream_messages: Vec::new(),
+                    timing: None,
+                    captured_cookies: Vec::new(),
+                    next_request: None,
+                    stop_chain: false,
+                    exported_variables: Default::default(),
+                });
             resp.size_bytes += ev.data.len();
             if !resp.body.is_empty() {
                 resp.body.push('\n');
@@ -370,8 +374,8 @@ impl AuraAppState {
                         cfg.method = first_m.name.clone();
                         if cfg.payload.trim().is_empty() || cfg.payload.trim() == "{}" {
                             let sample = sample_json_for_message(&schema, &first_m.input_type);
-                            cfg.payload =
-                                serde_json::to_string_pretty(&sample).unwrap_or_else(|_| "{}".to_string());
+                            cfg.payload = serde_json::to_string_pretty(&sample)
+                                .unwrap_or_else(|_| "{}".to_string());
                         }
                     }
                 }
@@ -388,12 +392,16 @@ impl AuraAppState {
             let cfg = tab.request.grpc.get_or_insert_with(GrpcConfig::default);
             cfg.service = service_full_name.clone();
             if let Some(schema) = &schema_opt {
-                if let Some(svc) = schema.services.iter().find(|s| s.full_name == service_full_name) {
+                if let Some(svc) = schema
+                    .services
+                    .iter()
+                    .find(|s| s.full_name == service_full_name)
+                {
                     if let Some(first_m) = svc.methods.first() {
                         cfg.method = first_m.name.clone();
                         let sample = sample_json_for_message(schema, &first_m.input_type);
-                        cfg.payload =
-                            serde_json::to_string_pretty(&sample).unwrap_or_else(|_| "{}".to_string());
+                        cfg.payload = serde_json::to_string_pretty(&sample)
+                            .unwrap_or_else(|_| "{}".to_string());
                     }
                 }
             }

@@ -100,23 +100,25 @@ impl AuraWorkspaceView {
                                 let passed = resp.assertions.iter().filter(|a| a.passed).count();
                                 format!(" • {passed}/{} Tests Passed", resp.assertions.len())
                             };
-                            this.state.status_message = if let Some(first_err) = resp.script_errors.first() {
-                                Some(format!(
-                                    "⚠ {} error: {}",
-                                    first_err.stage, first_err.message
-                                ))
-                            } else {
-                                Some(format!(
-                                    "Response: {} {} ({} ms, {}){}",
-                                    resp.status,
-                                    resp.status_text,
-                                    resp.duration_ms,
-                                    resp.formatted_size(),
-                                    test_summary
-                                ))
-                            };
+                            this.state.status_message =
+                                if let Some(first_err) = resp.script_errors.first() {
+                                    Some(format!(
+                                        "⚠ {} error: {}",
+                                        first_err.stage, first_err.message
+                                    ))
+                                } else {
+                                    Some(format!(
+                                        "Response: {} {} ({} ms, {}){}",
+                                        resp.status,
+                                        resp.status_text,
+                                        resp.duration_ms,
+                                        resp.formatted_size(),
+                                        test_summary
+                                    ))
+                                };
                             if !resp.captured_cookies.is_empty() {
-                                this.state.ingest_captured_cookies(resp.captured_cookies.clone());
+                                this.state
+                                    .ingest_captured_cookies(resp.captured_cookies.clone());
                             }
                             if let Some(tab) = this.state.tabs.iter_mut().find(|t| t.id == tab_id) {
                                 if updated_req.auth != tab.request.auth {
@@ -126,7 +128,7 @@ impl AuraWorkspaceView {
                                 tab.response = Some(resp);
                             }
                         }
-                Err(e) => {
+                        Err(e) => {
                             tracing::warn!(
                                 target: "aura_ui::execution",
                                 tab_id = %tab_id,
@@ -183,7 +185,11 @@ impl AuraWorkspaceView {
                             let cont = this.update(&mut cx, |this, cx| {
                                 match ev {
                                     aura_engine::WsEvent::Message { payload, .. } => {
-                                        this.state.push_stream_message(&tab_id_inner, "in", payload);
+                                        this.state.push_stream_message(
+                                            &tab_id_inner,
+                                            "in",
+                                            payload,
+                                        );
                                     }
                                     aura_engine::WsEvent::Closed { reason, .. } => {
                                         this.state.ws_senders.remove(&tab_id_inner);
@@ -231,7 +237,10 @@ impl AuraWorkspaceView {
         context: aura_core::templating::TemplateContext,
         cx: &mut Context<Self>,
     ) {
-        let cancel_token = self.state.execution_service.begin_flight_for_tab(tab_id.clone());
+        let cancel_token = self
+            .state
+            .execution_service
+            .begin_flight_for_tab(tab_id.clone());
         self.start_flight_timer(cx);
         self.state.status_message = Some(format!("Streaming SSE {}...", request.url));
         self.state.active_response_tab = crate::stores::ResponseTab::Stream;
@@ -297,7 +306,10 @@ impl AuraWorkspaceView {
         context: aura_core::templating::TemplateContext,
         cx: &mut Context<Self>,
     ) {
-        let cancel_token = self.state.execution_service.begin_flight_for_tab(tab_id.clone());
+        let cancel_token = self
+            .state
+            .execution_service
+            .begin_flight_for_tab(tab_id.clone());
         self.start_flight_timer(cx);
         let schema = self.state.grpc_schemas.get(&tab_id).cloned();
         self.state.status_message = Some(format!("Calling gRPC {}...", request.url));
@@ -409,9 +421,7 @@ impl AuraWorkspaceView {
                     let path = r.join(file_name);
                     if srv.save_request_file(&path, &request).await.is_ok() {
                         let _ = this.update(&mut cx, |this, cx| {
-                            if let Some(tab) =
-                                this.state.tabs.iter_mut().find(|t| t.id == tab_id)
-                            {
+                            if let Some(tab) = this.state.tabs.iter_mut().find(|t| t.id == tab_id) {
                                 if tab.file_path.is_none() {
                                     tab.file_path = Some(path);
                                 }
@@ -526,9 +536,7 @@ impl AuraWorkspaceView {
         let verify_ssl = resolved_settings.verify_ssl;
 
         self.state.is_oauth2_in_flight = true;
-        self.state.status_message = Some(format!(
-            "Acquiring OAuth 2.0 token ({grant_type})..."
-        ));
+        self.state.status_message = Some(format!("Acquiring OAuth 2.0 token ({grant_type})..."));
         cx.notify();
 
         cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
@@ -558,8 +566,7 @@ impl AuraWorkspaceView {
                                 Some("OAuth 2.0 access token updated".to_string());
                         }
                         Err(e) => {
-                            this.state.status_message =
-                                Some(format!("OAuth 2.0 flow failed: {e}"));
+                            this.state.status_message = Some(format!("OAuth 2.0 flow failed: {e}"));
                         }
                     }
                     cx.notify();
@@ -595,9 +602,8 @@ impl AuraWorkspaceView {
                         Ok(handle) => {
                             let addr = handle.listen_addr.clone();
                             this.state.capture_proxy_handle = Some(handle);
-                            this.state.status_message = Some(format!(
-                                "MITM capture proxy listening on {addr}"
-                            ));
+                            this.state.status_message =
+                                Some(format!("MITM capture proxy listening on {addr}"));
                         }
                         Err(e) => {
                             this.state.status_message =

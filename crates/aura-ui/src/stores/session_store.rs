@@ -58,7 +58,9 @@ impl WorkspaceTab {
             let trimmed = k.trim();
             if !trimmed.is_empty() {
                 if *enabled {
-                    self.request.variables.insert(trimmed.to_string(), v.clone());
+                    self.request
+                        .variables
+                        .insert(trimmed.to_string(), v.clone());
                 } else {
                     self.request
                         .disabled_variables

@@ -413,13 +413,19 @@ mod tests {
         let (resolved, sources) = req_settings.resolve_with_sources(&chain, &global);
 
         assert!(!resolved.verify_ssl);
-        assert_eq!(sources.verify_ssl, SettingSource::Collection("API".to_string()));
+        assert_eq!(
+            sources.verify_ssl,
+            SettingSource::Collection("API".to_string())
+        );
 
         assert!(!resolved.follow_redirects);
         assert_eq!(sources.follow_redirects, SettingSource::Request);
 
         assert_eq!(resolved.max_redirects, 5);
-        assert_eq!(sources.max_redirects, SettingSource::Collection("API".to_string()));
+        assert_eq!(
+            sources.max_redirects,
+            SettingSource::Collection("API".to_string())
+        );
 
         assert_eq!(resolved.timeout_ms, 1500);
         assert_eq!(sources.timeout_ms, SettingSource::Request);

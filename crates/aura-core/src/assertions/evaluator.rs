@@ -58,14 +58,16 @@ pub fn evaluate_flow_condition(
     let truthy = match val {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => b,
-        Some(Value::String(s)) => {
-            !s.is_empty() && !s.eq_ignore_ascii_case("false") && s != "0"
-        }
+        Some(Value::String(s)) => !s.is_empty() && !s.eq_ignore_ascii_case("false") && s != "0",
         Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0) != 0.0,
         Some(Value::Array(a)) => !a.is_empty(),
         Some(Value::Object(m)) => !m.is_empty(),
     };
-    if negated { !truthy } else { truthy }
+    if negated {
+        !truthy
+    } else {
+        truthy
+    }
 }
 
 fn resolve_condition_lhs(
@@ -92,7 +94,11 @@ fn resolve_condition_lhs(
     resolve_expression(&normalized, r, parsed_body.as_ref())
 }
 
-fn resolve_expression(expr: &str, resp: &AuraResponse, parsed_body: Option<&Value>) -> Option<Value> {
+fn resolve_expression(
+    expr: &str,
+    resp: &AuraResponse,
+    parsed_body: Option<&Value>,
+) -> Option<Value> {
     let trimmed = expr.trim();
     let rest = trimmed
         .strip_prefix("res.")
@@ -102,7 +108,9 @@ fn resolve_expression(expr: &str, resp: &AuraResponse, parsed_body: Option<&Valu
     match rest {
         "status" => return Some(Value::Number(resp.status.into())),
         "statusText" | "status_text" => return Some(Value::String(resp.status_text.clone())),
-        "responseTime" | "duration_ms" | "time" => return Some(Value::Number(resp.duration_ms.into())),
+        "responseTime" | "duration_ms" | "time" => {
+            return Some(Value::Number(resp.duration_ms.into()))
+        }
         "size" | "size_bytes" => return Some(Value::Number((resp.size_bytes as u64).into())),
         "body" => {
             return Some(
@@ -127,7 +135,10 @@ fn resolve_expression(expr: &str, resp: &AuraResponse, parsed_body: Option<&Valu
             .map(|(_, v)| Value::String(v.clone()));
     }
 
-    if let Some(body_path) = rest.strip_prefix("body.").or_else(|| rest.strip_prefix("body[")) {
+    if let Some(body_path) = rest
+        .strip_prefix("body.")
+        .or_else(|| rest.strip_prefix("body["))
+    {
         let root = parsed_body?;
         let path_norm = if rest.starts_with("body[") {
             format!("[{body_path}")
@@ -232,7 +243,8 @@ fn values_equal(actual: &Value, expected_raw: &str) -> bool {
                 return a == exp_u;
             }
             if let Ok(exp_num) = exp_trim.parse::<f64>() {
-                n.as_f64().is_some_and(|a| (a - exp_num).abs() < f64::EPSILON)
+                n.as_f64()
+                    .is_some_and(|a| (a - exp_num).abs() < f64::EPSILON)
             } else {
                 false
             }
@@ -246,15 +258,24 @@ fn eval_rule(actual: &Option<Value>, op: AssertOperator, expected: &str) -> (boo
     match op {
         AssertOperator::IsDefined => {
             let ok = actual.is_some();
-            (ok, (!ok).then(|| "Expected value to be defined".to_string()))
+            (
+                ok,
+                (!ok).then(|| "Expected value to be defined".to_string()),
+            )
         }
         AssertOperator::IsUndefined => {
             let ok = actual.is_none();
-            (ok, (!ok).then(|| format!("Expected undefined, got {:?}", actual)))
+            (
+                ok,
+                (!ok).then(|| format!("Expected undefined, got {:?}", actual)),
+            )
         }
         AssertOperator::IsNull => {
             let ok = matches!(actual, Some(Value::Null));
-            (ok, (!ok).then(|| format!("Expected null, got {:?}", actual)))
+            (
+                ok,
+                (!ok).then(|| format!("Expected null, got {:?}", actual)),
+            )
         }
         AssertOperator::IsNotNull => {
             let ok = actual.as_ref().is_some_and(|v| !v.is_null());
@@ -262,23 +283,38 @@ fn eval_rule(actual: &Option<Value>, op: AssertOperator, expected: &str) -> (boo
         }
         AssertOperator::IsNumber => {
             let ok = matches!(actual, Some(Value::Number(_)));
-            (ok, (!ok).then(|| format!("Expected number, got {:?}", actual)))
+            (
+                ok,
+                (!ok).then(|| format!("Expected number, got {:?}", actual)),
+            )
         }
         AssertOperator::IsString => {
             let ok = matches!(actual, Some(Value::String(_)));
-            (ok, (!ok).then(|| format!("Expected string, got {:?}", actual)))
+            (
+                ok,
+                (!ok).then(|| format!("Expected string, got {:?}", actual)),
+            )
         }
         AssertOperator::IsBoolean => {
             let ok = matches!(actual, Some(Value::Bool(_)));
-            (ok, (!ok).then(|| format!("Expected boolean, got {:?}", actual)))
+            (
+                ok,
+                (!ok).then(|| format!("Expected boolean, got {:?}", actual)),
+            )
         }
         AssertOperator::IsArray => {
             let ok = matches!(actual, Some(Value::Array(_)));
-            (ok, (!ok).then(|| format!("Expected array, got {:?}", actual)))
+            (
+                ok,
+                (!ok).then(|| format!("Expected array, got {:?}", actual)),
+            )
         }
         AssertOperator::IsObject => {
             let ok = matches!(actual, Some(Value::Object(_)));
-            (ok, (!ok).then(|| format!("Expected object, got {:?}", actual)))
+            (
+                ok,
+                (!ok).then(|| format!("Expected object, got {:?}", actual)),
+            )
         }
         AssertOperator::IsEmpty | AssertOperator::IsNotEmpty => {
             let empty = match actual {
@@ -288,8 +324,15 @@ fn eval_rule(actual: &Option<Value>, op: AssertOperator, expected: &str) -> (boo
                 Some(Value::Object(m)) => m.is_empty(),
                 Some(_) => false,
             };
-            let ok = if op == AssertOperator::IsEmpty { empty } else { !empty };
-            (ok, (!ok).then(|| format!("Empty check failed for {:?}", actual)))
+            let ok = if op == AssertOperator::IsEmpty {
+                empty
+            } else {
+                !empty
+            };
+            (
+                ok,
+                (!ok).then(|| format!("Empty check failed for {:?}", actual)),
+            )
         }
         _ => {
             let Some(val) = actual else {
@@ -304,18 +347,33 @@ fn eval_binary_rule(val: &Value, op: AssertOperator, expected: &str) -> (bool, O
     match op {
         AssertOperator::Eq => {
             let ok = values_equal(val, expected);
-            (ok, (!ok).then(|| format!("Expected {expected}, got {}", value_as_string(val))))
+            (
+                ok,
+                (!ok).then(|| format!("Expected {expected}, got {}", value_as_string(val))),
+            )
         }
         AssertOperator::Neq => {
             let ok = !values_equal(val, expected);
-            (ok, (!ok).then(|| format!("Expected not equal to {expected}")))
+            (
+                ok,
+                (!ok).then(|| format!("Expected not equal to {expected}")),
+            )
         }
         AssertOperator::Gt | AssertOperator::Gte | AssertOperator::Lt | AssertOperator::Lte => {
             let Some(a) = value_as_f64(val) else {
-                return (false, Some(format!("Left value '{}' is not numeric", value_as_string(val))));
+                return (
+                    false,
+                    Some(format!(
+                        "Left value '{}' is not numeric",
+                        value_as_string(val)
+                    )),
+                );
             };
             let Ok(b) = expected.trim().parse::<f64>() else {
-                return (false, Some(format!("Expected value '{expected}' is not numeric")));
+                return (
+                    false,
+                    Some(format!("Expected value '{expected}' is not numeric")),
+                );
             };
             let ok = match op {
                 AssertOperator::Gt => a > b,
@@ -324,32 +382,57 @@ fn eval_binary_rule(val: &Value, op: AssertOperator, expected: &str) -> (bool, O
                 AssertOperator::Lte => a <= b,
                 _ => false,
             };
-            (ok, (!ok).then(|| format!("Expected {a} {} {b}", op.symbol())))
+            (
+                ok,
+                (!ok).then(|| format!("Expected {a} {} {b}", op.symbol())),
+            )
         }
         AssertOperator::Contains | AssertOperator::NotContains => {
             let found = match val {
                 Value::Array(items) => items.iter().any(|it| values_equal(it, expected)),
                 _ => value_as_string(val).contains(expected),
             };
-            let ok = if op == AssertOperator::Contains { found } else { !found };
-            (ok, (!ok).then(|| format!("Expected '{}' {} '{expected}'", value_as_string(val), op.symbol())))
+            let ok = if op == AssertOperator::Contains {
+                found
+            } else {
+                !found
+            };
+            (
+                ok,
+                (!ok).then(|| {
+                    format!(
+                        "Expected '{}' {} '{expected}'",
+                        value_as_string(val),
+                        op.symbol()
+                    )
+                }),
+            )
         }
         AssertOperator::StartsWith => {
             let s = value_as_string(val);
             let ok = s.starts_with(expected);
-            (ok, (!ok).then(|| format!("Expected '{s}' to start with '{expected}'")))
+            (
+                ok,
+                (!ok).then(|| format!("Expected '{s}' to start with '{expected}'")),
+            )
         }
         AssertOperator::EndsWith => {
             let s = value_as_string(val);
             let ok = s.ends_with(expected);
-            (ok, (!ok).then(|| format!("Expected '{s}' to end with '{expected}'")))
+            (
+                ok,
+                (!ok).then(|| format!("Expected '{s}' to end with '{expected}'")),
+            )
         }
         AssertOperator::Matches => {
             let s = value_as_string(val);
             match regex::Regex::new(expected) {
                 Ok(re) => {
                     let ok = re.is_match(&s);
-                    (ok, (!ok).then(|| format!("Expected '{s}' to match /{expected}/")))
+                    (
+                        ok,
+                        (!ok).then(|| format!("Expected '{s}' to match /{expected}/")),
+                    )
                 }
                 Err(e) => (false, Some(format!("Invalid regex '{expected}': {e}"))),
             }
@@ -362,8 +445,21 @@ fn eval_binary_rule(val: &Value, op: AssertOperator, expected: &str) -> (bool, O
                 .map(|s| s.trim().trim_matches(['"', '\'']))
                 .collect();
             let present = list.iter().any(|item| values_equal(val, item));
-            let ok = if op == AssertOperator::In { present } else { !present };
-            (ok, (!ok).then(|| format!("Expected '{}' {} [{expected}]", value_as_string(val), op.symbol())))
+            let ok = if op == AssertOperator::In {
+                present
+            } else {
+                !present
+            };
+            (
+                ok,
+                (!ok).then(|| {
+                    format!(
+                        "Expected '{}' {} [{expected}]",
+                        value_as_string(val),
+                        op.symbol()
+                    )
+                }),
+            )
         }
         AssertOperator::LengthEq => {
             let Ok(target_len) = expected.trim().parse::<usize>() else {
@@ -376,7 +472,10 @@ fn eval_binary_rule(val: &Value, op: AssertOperator, expected: &str) -> (bool, O
                 _ => value_as_string(val).len(),
             };
             let ok = actual_len == target_len;
-            (ok, (!ok).then(|| format!("Expected length {target_len}, got {actual_len}")))
+            (
+                ok,
+                (!ok).then(|| format!("Expected length {target_len}, got {actual_len}")),
+            )
         }
         _ => (false, None),
     }

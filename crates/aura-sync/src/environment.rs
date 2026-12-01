@@ -102,7 +102,10 @@ fn parse_tilde_key(k: String) -> (String, bool) {
 
 /// Parse a TOML string into an `EnvironmentProfile`.
 /// Keys with trailing `~` (`key~`) or leading `~` (`~key`) are marked `enabled = false`.
-pub fn toml_to_environment(toml_str: &str, existing_id: Option<&str>) -> Result<EnvironmentProfile> {
+pub fn toml_to_environment(
+    toml_str: &str,
+    existing_id: Option<&str>,
+) -> Result<EnvironmentProfile> {
     let schema: TomlEnvironmentSchema =
         toml::from_str(toml_str).context("Failed to parse TOML environment")?;
 
@@ -194,8 +197,12 @@ pub fn save_environment_to_dir(
     let filename = format!("{}.toml", sanitize_env_filename(&env.name));
     let target_path = dir.join(filename);
     let toml_content = environment_to_toml(env)?;
-    std::fs::write(&target_path, toml_content)
-        .with_context(|| format!("Failed to write environment file '{}'", target_path.display()))?;
+    std::fs::write(&target_path, toml_content).with_context(|| {
+        format!(
+            "Failed to write environment file '{}'",
+            target_path.display()
+        )
+    })?;
 
     if let Some(prev) = old_path {
         if prev != target_path && prev.exists() {
@@ -238,9 +245,17 @@ mod tests {
         let parsed = toml_to_environment(&toml_str, Some("env-1")).unwrap();
         assert_eq!(parsed.name, "Production");
         assert_eq!(parsed.variables.len(), 2);
-        let base = parsed.variables.iter().find(|v| v.key == "BASE_URL").unwrap();
+        let base = parsed
+            .variables
+            .iter()
+            .find(|v| v.key == "BASE_URL")
+            .unwrap();
         assert!(base.enabled);
-        let dbg = parsed.variables.iter().find(|v| v.key == "DEBUG_TOKEN").unwrap();
+        let dbg = parsed
+            .variables
+            .iter()
+            .find(|v| v.key == "DEBUG_TOKEN")
+            .unwrap();
         assert!(!dbg.enabled);
         assert_eq!(dbg.value, "dev-only");
     }
@@ -294,16 +309,28 @@ mod tests {
         assert!(toml_str.contains("\"DISABLED_KP~\" = \"keepass://work@API/Stripe#Password\""));
 
         let parsed = toml_to_environment(&toml_str, Some("env-sec")).unwrap();
-        let local = parsed.variables.iter().find(|v| v.key == "LOCAL_SECRET").unwrap();
+        let local = parsed
+            .variables
+            .iter()
+            .find(|v| v.key == "LOCAL_SECRET")
+            .unwrap();
         assert!(local.is_secret);
         assert!(local.enabled);
         assert_eq!(local.value, "keyring://env-prod_api/LOCAL_SECRET");
 
-        let vault = parsed.variables.iter().find(|v| v.key == "VAULT_SECRET").unwrap();
+        let vault = parsed
+            .variables
+            .iter()
+            .find(|v| v.key == "VAULT_SECRET")
+            .unwrap();
         assert!(vault.is_secret);
         assert_eq!(vault.value, "vault://prod@secret/data/api#token");
 
-        let disabled = parsed.variables.iter().find(|v| v.key == "DISABLED_KP").unwrap();
+        let disabled = parsed
+            .variables
+            .iter()
+            .find(|v| v.key == "DISABLED_KP")
+            .unwrap();
         assert!(disabled.is_secret);
         assert!(!disabled.enabled);
         assert_eq!(disabled.value, "keepass://work@API/Stripe#Password");

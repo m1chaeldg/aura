@@ -98,8 +98,10 @@ pub struct AuraAppState {
     #[serde(skip)]
     pub grpc_schemas: std::collections::HashMap<String, aura_core::grpc::ProtoSchema>,
     #[serde(skip)]
-    pub ws_senders:
-        std::collections::HashMap<String, tokio::sync::mpsc::UnboundedSender<aura_engine::WsCommand>>,
+    pub ws_senders: std::collections::HashMap<
+        String,
+        tokio::sync::mpsc::UnboundedSender<aura_engine::WsCommand>,
+    >,
     #[serde(skip)]
     pub ws_composer_text: String,
     #[serde(skip)]
@@ -430,7 +432,8 @@ pub struct AuraAppState {
     #[serde(skip)]
     pub load_discovered_requests: Vec<LoadRequestEntry>,
     #[serde(skip)]
-    pub load_request_overrides: std::collections::HashMap<String, aura_sync::LoadProfileRequestOverride>,
+    pub load_request_overrides:
+        std::collections::HashMap<String, aura_sync::LoadProfileRequestOverride>,
     #[serde(skip)]
     pub load_scope_dropdown_open: bool,
     #[serde(skip)]
@@ -753,7 +756,10 @@ impl AuraAppState {
         };
     }
 
-    pub fn cycle_response_language(&mut self, current_effective: crate::services::ResponseLanguage) {
+    pub fn cycle_response_language(
+        &mut self,
+        current_effective: crate::services::ResponseLanguage,
+    ) {
         self.response_language_override = Some(current_effective.next());
     }
 
@@ -830,7 +836,11 @@ impl AuraAppState {
                 let idx = columns.iter().position(|c| c == cur).unwrap_or(0);
                 columns[(idx + 1) % columns.len()].clone()
             }
-            None => columns.get(1).or_else(|| columns.first()).cloned().unwrap_or_default(),
+            None => columns
+                .get(1)
+                .or_else(|| columns.first())
+                .cloned()
+                .unwrap_or_default(),
         };
         self.response_bi_pivot_col = Some(next);
     }
@@ -1007,10 +1017,7 @@ impl AuraAppState {
         for entry in &mut self.load_discovered_requests {
             if let Some(ov) = self.load_request_overrides.get(&entry.relative_path) {
                 entry.included = ov.included;
-                let flow = entry
-                    .request
-                    .flow
-                    .get_or_insert_with(Default::default);
+                let flow = entry.request.flow.get_or_insert_with(Default::default);
                 if let Some(w) = ov.weight_percent {
                     flow.weight_percent = Some(w);
                 }
@@ -1065,8 +1072,7 @@ impl AuraAppState {
                 .active_tab()
                 .map(|t| vec![t.request.clone()])
                 .unwrap_or_default(),
-            aura_sync::LoadTargetScope::Workspace
-            | aura_sync::LoadTargetScope::Folder { .. } => {
+            aura_sync::LoadTargetScope::Workspace | aura_sync::LoadTargetScope::Folder { .. } => {
                 if !self.load_discovered_requests.is_empty() {
                     self.load_discovered_requests
                         .iter()
@@ -1154,10 +1160,19 @@ impl AuraAppState {
             delay_ms: self.load_delay_ms_str.trim().parse().unwrap_or(0),
             ramp_up_secs: self.load_ramp_up_str.trim().parse().unwrap_or(0.0),
             ramp_down_secs: self.load_ramp_down_str.trim().parse().unwrap_or(0.0),
-            duration_secs: self.load_duration_str.trim().parse::<f64>().ok().filter(|v| *v > 0.0),
+            duration_secs: self
+                .load_duration_str
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|v| *v > 0.0),
             stages,
             target_rps: if self.load_target_rps_enabled {
-                self.load_target_rps_str.trim().parse::<f64>().ok().filter(|v| *v > 0.0)
+                self.load_target_rps_str
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| *v > 0.0)
             } else {
                 None
             },
@@ -1165,19 +1180,49 @@ impl AuraAppState {
             think_a: self.load_think_a_str.trim().parse().unwrap_or(0.0),
             think_b: self.load_think_b_str.trim().parse().unwrap_or(0.0),
             sync_barrier_enabled: self.load_barrier_enabled,
-            sync_barrier_group_size: self.load_barrier_size_str.trim().parse().unwrap_or(4).max(2),
-            sync_barrier_timeout_ms: self.load_barrier_timeout_str.trim().parse().unwrap_or(5000).max(50),
+            sync_barrier_group_size: self
+                .load_barrier_size_str
+                .trim()
+                .parse()
+                .unwrap_or(4)
+                .max(2),
+            sync_barrier_timeout_ms: self
+                .load_barrier_timeout_str
+                .trim()
+                .parse()
+                .unwrap_or(5000)
+                .max(50),
             weighted_routing: self.load_weighted_routing,
             data_feeder_enabled: self.load_data_enabled,
             data_feeder_path,
             data_sharing,
             data_eof,
-            max_duration_ms: self.load_max_duration_ms_str.trim().parse().ok().filter(|&v| v > 0),
-            min_size_bytes: self.load_min_size_bytes_str.trim().parse().ok().filter(|&v| v > 0),
-            max_size_bytes: self.load_max_size_bytes_str.trim().parse().ok().filter(|&v| v > 0),
+            max_duration_ms: self
+                .load_max_duration_ms_str
+                .trim()
+                .parse()
+                .ok()
+                .filter(|&v| v > 0),
+            min_size_bytes: self
+                .load_min_size_bytes_str
+                .trim()
+                .parse()
+                .ok()
+                .filter(|&v| v > 0),
+            max_size_bytes: self
+                .load_max_size_bytes_str
+                .trim()
+                .parse()
+                .ok()
+                .filter(|&v| v > 0),
             sla_p95_ms: self.load_sla_p95_str.trim().parse().ok().filter(|&v| v > 0),
             sla_p99_ms: self.load_sla_p99_str.trim().parse().ok().filter(|&v| v > 0),
-            sla_error_rate_percent: self.load_sla_err_str.trim().parse().ok().filter(|&v| v >= 0.0),
+            sla_error_rate_percent: self
+                .load_sla_err_str
+                .trim()
+                .parse()
+                .ok()
+                .filter(|&v| v >= 0.0),
             request_overrides: overrides,
         }
     }
@@ -1186,7 +1231,10 @@ impl AuraAppState {
     pub fn apply_workspace_load_profile(&mut self, profile: &aura_sync::WorkspaceLoadProfile) {
         self.load_profile_name_str = profile.name.clone();
         self.load_target_scope = profile.target_scope.clone();
-        self.load_use_collection = !matches!(profile.target_scope, aura_sync::LoadTargetScope::ActiveRequest);
+        self.load_use_collection = !matches!(
+            profile.target_scope,
+            aura_sync::LoadTargetScope::ActiveRequest
+        );
         self.load_env_override = profile.environment_name.clone();
         self.load_profile_mode = match profile.profile_mode.as_str() {
             "Duration" => aura_engine::LoadProfileMode::Duration,
@@ -1232,12 +1280,30 @@ impl AuraAppState {
         } else {
             aura_engine::DataEofBehavior::Recycle
         };
-        self.load_max_duration_ms_str = profile.max_duration_ms.map(|v| v.to_string()).unwrap_or_default();
-        self.load_min_size_bytes_str = profile.min_size_bytes.map(|v| v.to_string()).unwrap_or_default();
-        self.load_max_size_bytes_str = profile.max_size_bytes.map(|v| v.to_string()).unwrap_or_default();
-        self.load_sla_p95_str = profile.sla_p95_ms.map(|v| v.to_string()).unwrap_or_default();
-        self.load_sla_p99_str = profile.sla_p99_ms.map(|v| v.to_string()).unwrap_or_default();
-        self.load_sla_err_str = profile.sla_error_rate_percent.map(|v| v.to_string()).unwrap_or_default();
+        self.load_max_duration_ms_str = profile
+            .max_duration_ms
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        self.load_min_size_bytes_str = profile
+            .min_size_bytes
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        self.load_max_size_bytes_str = profile
+            .max_size_bytes
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        self.load_sla_p95_str = profile
+            .sla_p95_ms
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        self.load_sla_p99_str = profile
+            .sla_p99_ms
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        self.load_sla_err_str = profile
+            .sla_error_rate_percent
+            .map(|v| v.to_string())
+            .unwrap_or_default();
         self.load_request_overrides = profile
             .request_overrides
             .iter()
@@ -1258,9 +1324,7 @@ impl AuraAppState {
                     continue;
                 }
                 if *enabled {
-                    context
-                        .request_vars
-                        .insert(key.to_string(), value.clone());
+                    context.request_vars.insert(key.to_string(), value.clone());
                 } else {
                     context.request_vars.remove(key);
                 }
@@ -1331,10 +1395,18 @@ impl AuraAppState {
             drafts.push(Self::new_environment_draft());
         }
         let selected_id = select_id
-            .and_then(|id| drafts.iter().find(|d| d.profile.id == id).map(|d| d.profile.id.clone()))
+            .and_then(|id| {
+                drafts
+                    .iter()
+                    .find(|d| d.profile.id == id)
+                    .map(|d| d.profile.id.clone())
+            })
             .or_else(|| {
                 self.active_environment_id.as_ref().and_then(|aid| {
-                    drafts.iter().find(|d| &d.profile.id == aid).map(|d| d.profile.id.clone())
+                    drafts
+                        .iter()
+                        .find(|d| &d.profile.id == aid)
+                        .map(|d| d.profile.id.clone())
                 })
             })
             .unwrap_or_else(|| drafts[0].profile.id.clone());
@@ -1655,7 +1727,8 @@ impl AuraAppState {
         if let Some(root) = self.workspace_store.workspace_root.clone() {
             if let Ok(saved_path) = Self::persist_env_draft(&root, &mut new_draft) {
                 self.reload_environments_from_workspace();
-                if let Some((_, matched)) = self.environments.iter().find(|(p, _)| p == &saved_path) {
+                if let Some((_, matched)) = self.environments.iter().find(|(p, _)| p == &saved_path)
+                {
                     new_draft.profile.id = matched.id.clone();
                 }
             }
@@ -1776,7 +1849,6 @@ impl AuraAppState {
     pub fn blur_active_input(&mut self) {
         self.active_input_target = None;
     }
-
 }
 
 #[cfg(test)]
@@ -1843,7 +1915,11 @@ mod tests {
             "https://example.com".to_string(),
         );
         assert_eq!(
-            state.tabs[0].request.variables.get("base_url").map(String::as_str),
+            state.tabs[0]
+                .request
+                .variables
+                .get("base_url")
+                .map(String::as_str),
             Some("https://example.com")
         );
 
@@ -1861,7 +1937,11 @@ mod tests {
         state.set_input_text_for(ActiveInputTarget::VariableValue(0), "secret".to_string());
 
         assert_eq!(
-            state.tabs[0].request.variables.get("api_key").map(String::as_str),
+            state.tabs[0]
+                .request
+                .variables
+                .get("api_key")
+                .map(String::as_str),
             Some("secret")
         );
         assert!(state.tabs[0].request.disabled_variables.is_empty());
@@ -1884,7 +1964,11 @@ mod tests {
         state.toggle_variable_row(0);
         assert!(state.tabs[0].variable_rows[0].2);
         assert_eq!(
-            state.tabs[0].request.variables.get("api_key").map(String::as_str),
+            state.tabs[0]
+                .request
+                .variables
+                .get("api_key")
+                .map(String::as_str),
             Some("secret")
         );
         assert!(state.tabs[0].request.disabled_variables.is_empty());
@@ -1942,7 +2026,12 @@ mod tests {
         state.open_new_environment_editor();
 
         {
-            let draft = state.environment_editor.as_mut().unwrap().current_mut().unwrap();
+            let draft = state
+                .environment_editor
+                .as_mut()
+                .unwrap()
+                .current_mut()
+                .unwrap();
             assert_eq!(draft.mode, EnvironmentEditorMode::Ui);
             draft.profile.name = "Staging".to_string();
             draft.profile.variables = vec![
@@ -1964,11 +2053,18 @@ mod tests {
         // Switch UI -> Code: serializes current profile to TOML
         state.set_environment_editor_mode(EnvironmentEditorMode::Code);
         {
-            let draft = state.environment_editor.as_ref().unwrap().current().unwrap();
+            let draft = state
+                .environment_editor
+                .as_ref()
+                .unwrap()
+                .current()
+                .unwrap();
             assert_eq!(draft.mode, EnvironmentEditorMode::Code);
             assert!(draft.code_error.is_none());
             assert!(draft.code_buffer.contains("name = \"Staging\""));
-            assert!(draft.code_buffer.contains("API_URL = \"https://staging.example.com\""));
+            assert!(draft
+                .code_buffer
+                .contains("API_URL = \"https://staging.example.com\""));
             assert!(draft.code_buffer.contains("\"DEBUG~\" = \"1\""));
         }
 
@@ -1978,7 +2074,12 @@ mod tests {
                 .to_string(),
         );
         {
-            let draft = state.environment_editor.as_ref().unwrap().current().unwrap();
+            let draft = state
+                .environment_editor
+                .as_ref()
+                .unwrap()
+                .current()
+                .unwrap();
             assert!(draft.code_error.is_none());
             assert_eq!(draft.profile.name, "Production");
             assert_eq!(draft.profile.variables.len(), 1);
@@ -1999,7 +2100,13 @@ mod tests {
             .is_some());
         state.set_environment_editor_mode(EnvironmentEditorMode::Ui);
         assert_eq!(
-            state.environment_editor.as_ref().unwrap().current().unwrap().mode,
+            state
+                .environment_editor
+                .as_ref()
+                .unwrap()
+                .current()
+                .unwrap()
+                .mode,
             EnvironmentEditorMode::Code
         );
         assert!(state.save_environment_editor().is_err());
@@ -2010,7 +2117,12 @@ mod tests {
             "name = \"Production\"\n\n[variables]\nTOKEN = \"xyz\"\n".to_string(),
         );
         state.set_environment_editor_mode(EnvironmentEditorMode::Ui);
-        let draft = state.environment_editor.as_ref().unwrap().current().unwrap();
+        let draft = state
+            .environment_editor
+            .as_ref()
+            .unwrap()
+            .current()
+            .unwrap();
         assert_eq!(draft.mode, EnvironmentEditorMode::Ui);
         assert!(draft.code_error.is_none());
         assert_eq!(draft.profile.variables[0].key, "TOKEN");
@@ -2026,26 +2138,64 @@ mod tests {
 
         // Create two environments
         state.open_new_environment_editor();
-        let id1 = state.environment_editor.as_ref().unwrap().selected_id.clone();
-        state.environment_editor.as_mut().unwrap().current_mut().unwrap().profile.name =
-            "Dev".to_string();
+        let id1 = state
+            .environment_editor
+            .as_ref()
+            .unwrap()
+            .selected_id
+            .clone();
+        state
+            .environment_editor
+            .as_mut()
+            .unwrap()
+            .current_mut()
+            .unwrap()
+            .profile
+            .name = "Dev".to_string();
         state.save_environment_editor().unwrap();
 
         // Modal must remain open after Save!
         assert!(state.environment_editor.is_some());
-        let saved_id1 = state.environment_editor.as_ref().unwrap().selected_id.clone();
-        assert!(!state.environment_editor.as_ref().unwrap().current().unwrap().is_dirty);
+        let saved_id1 = state
+            .environment_editor
+            .as_ref()
+            .unwrap()
+            .selected_id
+            .clone();
+        assert!(
+            !state
+                .environment_editor
+                .as_ref()
+                .unwrap()
+                .current()
+                .unwrap()
+                .is_dirty
+        );
 
         // Add second profile while modal is open
         state.open_new_environment_editor();
-        let id2 = state.environment_editor.as_ref().unwrap().selected_id.clone();
+        let id2 = state
+            .environment_editor
+            .as_ref()
+            .unwrap()
+            .selected_id
+            .clone();
         assert_ne!(id1, id2);
-        state.environment_editor.as_mut().unwrap().current_mut().unwrap().profile.name =
-            "Prod".to_string();
+        state
+            .environment_editor
+            .as_mut()
+            .unwrap()
+            .current_mut()
+            .unwrap()
+            .profile
+            .name = "Prod".to_string();
 
         // Switch back to Dev without losing Prod's dirty draft
         state.select_environment_draft(&saved_id1);
-        assert_eq!(state.environment_editor.as_ref().unwrap().selected_id, saved_id1);
+        assert_eq!(
+            state.environment_editor.as_ref().unwrap().selected_id,
+            saved_id1
+        );
         assert_eq!(state.environment_editor.as_ref().unwrap().dirty_count(), 1);
 
         // Request close with dirty draft -> triggers confirm_close, keeps modal open
@@ -2122,7 +2272,10 @@ mod tests {
         let feeder = data_cfg.data_feeder.expect("data feeder set");
         assert_eq!(feeder.file_path, "users.csv");
         assert_eq!(feeder.sharing_mode, aura_engine::DataSharingMode::PerVU);
-        assert_eq!(feeder.eof_behavior, aura_engine::DataEofBehavior::StopVuOnEof);
+        assert_eq!(
+            feeder.eof_behavior,
+            aura_engine::DataEofBehavior::StopVuOnEof
+        );
         assert_eq!(data_cfg.sample_assertions.max_duration_ms, Some(200));
         let sla = data_cfg.sla_thresholds.expect("sla gates set");
         assert_eq!(sla.max_p95_ms, Some(150));

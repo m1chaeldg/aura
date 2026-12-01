@@ -19,8 +19,16 @@ fn test_workspace_tab_spec_buffer_sync_valid() {
     // Initial spec buffer should be populated or lazily generated
     let tab = state.active_tab_mut().expect("active tab");
     tab.ensure_spec_buffer();
-    assert!(tab.spec_buffer.as_ref().unwrap().contains("version = \"1.0\""));
-    assert!(tab.spec_buffer.as_ref().unwrap().contains("https://postman-echo.com/get"));
+    assert!(tab
+        .spec_buffer
+        .as_ref()
+        .unwrap()
+        .contains("version = \"1.0\""));
+    assert!(tab
+        .spec_buffer
+        .as_ref()
+        .unwrap()
+        .contains("https://postman-echo.com/get"));
     assert!(tab.spec_error.is_none());
 
     // Update spec buffer with valid modified spec
@@ -40,7 +48,8 @@ fn test_workspace_tab_spec_buffer_sync_valid() {
 #[test]
 fn test_workspace_tab_spec_buffer_resilience_to_syntax_errors() {
     let mut state = AuraAppState::new();
-    let initial_req = AuraRequest::new("Valid Req", HttpMethod::GET, "https://postman-echo.com/get");
+    let initial_req =
+        AuraRequest::new("Valid Req", HttpMethod::GET, "https://postman-echo.com/get");
     state.open_request(initial_req);
 
     let tab = state.active_tab_mut().expect("active tab");
@@ -51,7 +60,10 @@ fn test_workspace_tab_spec_buffer_resilience_to_syntax_errors() {
     tab.update_spec_buffer(broken_spec.to_string());
 
     assert!(tab.is_dirty);
-    assert!(tab.spec_error.is_some(), "Should report syntax error in spec_error");
+    assert!(
+        tab.spec_error.is_some(),
+        "Should report syntax error in spec_error"
+    );
     // Crucial: visual model must NOT be corrupted!
     assert_eq!(tab.request.name, "Valid Req");
     assert_eq!(tab.request.url, "https://postman-echo.com/get");
@@ -65,18 +77,29 @@ fn test_workspace_tab_spec_buffer_resilience_to_syntax_errors() {
 #[test]
 fn test_visual_edits_regenerate_spec_tab_on_switch() {
     let mut state = AuraAppState::new();
-    let req = AuraRequest::new("Visual Test", HttpMethod::GET, "https://postman-echo.com/get");
+    let req = AuraRequest::new(
+        "Visual Test",
+        HttpMethod::GET,
+        "https://postman-echo.com/get",
+    );
     state.open_request(req);
 
     // Modify visual URL
     state.set_active_url("https://postman-echo.com/put".to_string());
-    assert_eq!(state.active_request().unwrap().url, "https://postman-echo.com/put");
+    assert_eq!(
+        state.active_request().unwrap().url,
+        "https://postman-echo.com/put"
+    );
 
     // Switching to Spec tab regenerates spec buffer
     state.set_active_editor_tab(EditorTab::Spec);
 
     let tab = state.active_tab().unwrap();
-    assert!(tab.spec_buffer.as_ref().unwrap().contains("https://postman-echo.com/put"));
+    assert!(tab
+        .spec_buffer
+        .as_ref()
+        .unwrap()
+        .contains("https://postman-echo.com/put"));
 }
 
 #[test]
@@ -103,7 +126,11 @@ async fn test_spec_tab_edits_sync_with_disk_file() {
     let file_path = tmp_path.join("UserAccount.aura");
 
     let mut state = AuraAppState::new();
-    let initial_req = AuraRequest::new("UserAccount", HttpMethod::GET, "https://postman-echo.com/get");
+    let initial_req = AuraRequest::new(
+        "UserAccount",
+        HttpMethod::GET,
+        "https://postman-echo.com/get",
+    );
     state.open_request(initial_req);
     state.tabs[0].file_path = Some(file_path.clone());
 
@@ -117,7 +144,10 @@ async fn test_spec_tab_edits_sync_with_disk_file() {
 
     // Persist to disk via save_request_file
     let req = state.active_request().unwrap().clone();
-    service.save_request_file(&file_path, &req).await.expect("save request file");
+    service
+        .save_request_file(&file_path, &req)
+        .await
+        .expect("save request file");
     state.save_active_tab();
 
     assert!(!state.is_active_tab_dirty());

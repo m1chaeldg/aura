@@ -11,7 +11,7 @@ use gpui_kit::base::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, Sizable};
 
 impl AuraWorkspaceView {
     #[allow(clippy::too_many_arguments)]
@@ -54,7 +54,8 @@ impl AuraWorkspaceView {
                                     .small()
                                     .on_change(move |_, _, app| {
                                         view_data.update(app, |this, cx| {
-                                            this.state.load_data_enabled = !this.state.load_data_enabled;
+                                            this.state.load_data_enabled =
+                                                !this.state.load_data_enabled;
                                             cx.notify();
                                         });
                                     }),
@@ -90,13 +91,18 @@ impl AuraWorkspaceView {
                                     .disabled(running)
                                     .tooltip("Toggle row sharing across All VUs vs Per VU")
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.state.load_data_sharing = match this.state.load_data_sharing {
-                                            DataSharingMode::AllVUs => DataSharingMode::PerVU,
-                                            DataSharingMode::PerVU => DataSharingMode::AllVUs,
-                                        };
+                                        this.state.load_data_sharing =
+                                            match this.state.load_data_sharing {
+                                                DataSharingMode::AllVUs => DataSharingMode::PerVU,
+                                                DataSharingMode::PerVU => DataSharingMode::AllVUs,
+                                            };
                                         cx.notify();
                                     }));
-                                if is_all { b.outline() } else { b.secondary() }
+                                if is_all {
+                                    b.outline()
+                                } else {
+                                    b.secondary()
+                                }
                             })
                             .child({
                                 let is_recycle = eof == DataEofBehavior::Recycle;
@@ -108,12 +114,20 @@ impl AuraWorkspaceView {
                                     .tooltip("Toggle EOF behavior: Recycle from Start vs Stop VU")
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.state.load_data_eof = match this.state.load_data_eof {
-                                            DataEofBehavior::Recycle => DataEofBehavior::StopVuOnEof,
-                                            DataEofBehavior::StopVuOnEof => DataEofBehavior::Recycle,
+                                            DataEofBehavior::Recycle => {
+                                                DataEofBehavior::StopVuOnEof
+                                            }
+                                            DataEofBehavior::StopVuOnEof => {
+                                                DataEofBehavior::Recycle
+                                            }
                                         };
                                         cx.notify();
                                     }));
-                                if is_recycle { b.outline() } else { b.secondary() }
+                                if is_recycle {
+                                    b.outline()
+                                } else {
+                                    b.secondary()
+                                }
                             }),
                     ),
             )

@@ -13,7 +13,7 @@ use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl AuraWorkspaceView {
     #[allow(clippy::too_many_arguments)]

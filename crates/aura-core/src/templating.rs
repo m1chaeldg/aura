@@ -8,8 +8,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 static VAR_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\{\{((?:keyring|vault|aws-sm|keepass)://[^{}\r\n]+|[a-zA-Z0-9_$.-]+)\}\}")
-        .unwrap()
+    Regex::new(r"\{\{((?:keyring|vault|aws-sm|keepass)://[^{}\r\n]+|[a-zA-Z0-9_$.-]+)\}\}").unwrap()
 });
 
 /// Extract all variable / inline-secret keys referenced via `{{...}}` in a template string.
@@ -92,44 +91,120 @@ fn pick_str<'a>(items: &'a [&'a str]) -> &'a str {
 /// Resolves Postman/Aura built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$faker.*}}`, etc.).
 pub fn resolve_builtin_dynamic(key: &str) -> Option<String> {
     const FIRST_NAMES: &[&str] = &[
-        "James", "Mary", "Robert", "Patricia", "John", "Jennifer", "Michael", "Linda",
-        "David", "Elizabeth", "William", "Barbara", "Richard", "Susan", "Joseph", "Jessica",
+        "James",
+        "Mary",
+        "Robert",
+        "Patricia",
+        "John",
+        "Jennifer",
+        "Michael",
+        "Linda",
+        "David",
+        "Elizabeth",
+        "William",
+        "Barbara",
+        "Richard",
+        "Susan",
+        "Joseph",
+        "Jessica",
     ];
     const LAST_NAMES: &[&str] = &[
-        "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis",
-        "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson",
+        "Smith",
+        "Johnson",
+        "Williams",
+        "Brown",
+        "Jones",
+        "Garcia",
+        "Miller",
+        "Davis",
+        "Rodriguez",
+        "Martinez",
+        "Hernandez",
+        "Lopez",
+        "Gonzalez",
+        "Wilson",
+        "Anderson",
     ];
-    const DOMAINS: &[&str] = &["example.com", "test.org", "demo.net", "aura.dev", "mail.com"];
+    const DOMAINS: &[&str] = &[
+        "example.com",
+        "test.org",
+        "demo.net",
+        "aura.dev",
+        "mail.com",
+    ];
     const CITIES: &[&str] = &[
-        "New York", "London", "Tokyo", "Paris", "Berlin", "Sydney", "Toronto", "Singapore",
-        "San Francisco", "Dublin",
+        "New York",
+        "London",
+        "Tokyo",
+        "Paris",
+        "Berlin",
+        "Sydney",
+        "Toronto",
+        "Singapore",
+        "San Francisco",
+        "Dublin",
     ];
     const COUNTRIES: &[&str] = &[
-        "United States", "United Kingdom", "Canada", "Germany", "France", "Japan", "Australia",
+        "United States",
+        "United Kingdom",
+        "Canada",
+        "Germany",
+        "France",
+        "Japan",
+        "Australia",
         "Singapore",
     ];
     const STREETS: &[&str] = &[
-        "Main St", "High St", "Maple Ave", "Oak St", "Park Blvd", "Broadway", "Market St",
+        "Main St",
+        "High St",
+        "Maple Ave",
+        "Oak St",
+        "Park Blvd",
+        "Broadway",
+        "Market St",
         "Lakeview Dr",
     ];
     const WORDS: &[&str] = &[
-        "agile", "robust", "scalable", "ephemeral", "secure", "distributed", "protocol",
-        "payload", "stream", "pipeline", "cluster", "gateway", "latency",
+        "agile",
+        "robust",
+        "scalable",
+        "ephemeral",
+        "secure",
+        "distributed",
+        "protocol",
+        "payload",
+        "stream",
+        "pipeline",
+        "cluster",
+        "gateway",
+        "latency",
     ];
     const COMPANIES: &[&str] = &[
-        "Acme Corp", "Globex", "Initech", "Umbrella", "Cyberdyne", "Massive Dynamic", "Hooli",
+        "Acme Corp",
+        "Globex",
+        "Initech",
+        "Umbrella",
+        "Cyberdyne",
+        "Massive Dynamic",
+        "Hooli",
         "Pied Piper",
     ];
     const JOB_TITLES: &[&str] = &[
-        "Software Engineer", "DevOps Specialist", "Product Manager", "QA Architect",
-        "Systems Analyst", "SRE",
+        "Software Engineer",
+        "DevOps Specialist",
+        "Product Manager",
+        "QA Architect",
+        "Systems Analyst",
+        "SRE",
     ];
 
     let mut rng = rand::thread_rng();
     match key {
-        "$uuid" | "$guid" | "$faker.string.uuid" | "$faker.datatype.uuid" | "$faker.random.uuid" => {
-            Some(uuid::Uuid::new_v4().to_string())
-        }
+        "$uuid"
+        | "$guid"
+        | "$faker.string.uuid"
+        | "$faker.datatype.uuid"
+        | "$faker.random.uuid" => Some(uuid::Uuid::new_v4().to_string()),
         "$timestamp" => Some(chrono::Utc::now().timestamp().to_string()),
         "$isoTimestamp" | "$faker.date.recent" => Some(chrono::Utc::now().to_rfc3339()),
         "$randomInt" | "$faker.number.int" | "$faker.datatype.number" => {
@@ -148,9 +223,11 @@ pub fn resolve_builtin_dynamic(key: &str) -> Option<String> {
         "$randomLastName" | "$faker.person.lastName" | "$faker.name.lastName" => {
             Some(pick_str(LAST_NAMES).to_string())
         }
-        "$randomFullName" | "$faker.person.fullName" | "$faker.name.fullName" => {
-            Some(format!("{} {}", pick_str(FIRST_NAMES), pick_str(LAST_NAMES)))
-        }
+        "$randomFullName" | "$faker.person.fullName" | "$faker.name.fullName" => Some(format!(
+            "{} {}",
+            pick_str(FIRST_NAMES),
+            pick_str(LAST_NAMES)
+        )),
         "$randomJobTitle" | "$faker.person.jobTitle" | "$faker.name.jobTitle" => {
             Some(pick_str(JOB_TITLES).to_string())
         }
@@ -166,9 +243,11 @@ pub fn resolve_builtin_dynamic(key: &str) -> Option<String> {
             pick_str(FIRST_NAMES).to_lowercase(),
             rng.gen_range(100..999)
         )),
-        "$randomUrl" | "$faker.internet.url" => {
-            Some(format!("https://{}.{}/api/v1", pick_str(WORDS), pick_str(DOMAINS)))
-        }
+        "$randomUrl" | "$faker.internet.url" => Some(format!(
+            "https://{}.{}/api/v1",
+            pick_str(WORDS),
+            pick_str(DOMAINS)
+        )),
         "$randomIp" | "$faker.internet.ip" => Some(format!(
             "{}.{}.{}.{}",
             rng.gen_range(1..254),
@@ -192,13 +271,19 @@ pub fn resolve_builtin_dynamic(key: &str) -> Option<String> {
         "$randomCountry" | "$faker.location.country" | "$faker.address.country" => {
             Some(pick_str(COUNTRIES).to_string())
         }
-        "$randomStreetAddress" | "$faker.location.streetAddress" | "$faker.address.streetAddress" => {
-            Some(format!("{} {}", rng.gen_range(100..9999), pick_str(STREETS)))
-        }
+        "$randomStreetAddress"
+        | "$faker.location.streetAddress"
+        | "$faker.address.streetAddress" => Some(format!(
+            "{} {}",
+            rng.gen_range(100..9999),
+            pick_str(STREETS)
+        )),
         "$randomCompany" | "$faker.company.name" => Some(pick_str(COMPANIES).to_string()),
-        "$randomPrice" | "$faker.commerce.price" => {
-            Some(format!("{}.{:02}", rng.gen_range(5..500), rng.gen_range(10..99)))
-        }
+        "$randomPrice" | "$faker.commerce.price" => Some(format!(
+            "{}.{:02}",
+            rng.gen_range(5..500),
+            rng.gen_range(10..99)
+        )),
         "$randomProductName" | "$faker.commerce.productName" => {
             Some(format!("{} {}", pick_str(WORDS), pick_str(WORDS)))
         }
@@ -229,7 +314,9 @@ mod tests {
     #[test]
     fn resolves_builtin_dynamic_and_faker_tokens() {
         let ctx = TemplateContext::new();
-        let rendered = ctx.render("id={{$uuid}}&ts={{$timestamp}}&email={{$faker.internet.email}}&n={{$randomInt}}");
+        let rendered = ctx.render(
+            "id={{$uuid}}&ts={{$timestamp}}&email={{$faker.internet.email}}&n={{$randomInt}}",
+        );
         assert!(!rendered.contains("{{$uuid}}"));
         assert!(!rendered.contains("{{$timestamp}}"));
         assert!(!rendered.contains("{{$faker.internet.email}}"));
@@ -240,7 +327,8 @@ mod tests {
     #[test]
     fn request_var_overrides_builtin_if_explicitly_defined() {
         let mut ctx = TemplateContext::new();
-        ctx.request_vars.insert("$uuid".to_string(), "fixed-uuid".to_string());
+        ctx.request_vars
+            .insert("$uuid".to_string(), "fixed-uuid".to_string());
         assert_eq!(ctx.render("{{$uuid}}"), "fixed-uuid");
     }
 }

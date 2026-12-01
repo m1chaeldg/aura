@@ -72,12 +72,9 @@ impl AuraWorkspaceView {
             .justify_center()
             .gap_3()
             .bg(cx.theme().background)
-            .child(
-                Empty::new().header(
-                    EmptyHeader::new()
-                        .description(EmptyDescription::new().child("No open requests")),
-                ),
-            )
+            .child(Empty::new().header(
+                EmptyHeader::new().description(EmptyDescription::new().child("No open requests")),
+            ))
             .child(
                 Button::new("empty-new-request-btn")
                     .icon(crate::theme::icon(gpui_kit::assets::IconName::Plus))
@@ -177,161 +174,161 @@ impl AuraWorkspaceView {
     ) -> impl IntoElement {
         let tpl_ctx = self.state.active_template_context();
         let (resolved_settings, resolved_sources) = self.state.resolve_active_request_settings();
-        let editor_panel = resizable_panel()
-            .size_range(px(180.)..Pixels::MAX)
-            .child(RequestEditorView::render(
-                self.state.split_ratio,
-                is_horizontal,
-                active_title,
-                active_method,
-                self.state.active_editor_tab,
-                active_tab.map(|t| &t.request),
-                active_tab
-                    .map(|t| t.variable_rows.as_slice())
-                    .unwrap_or(&[]),
-                &tpl_ctx,
-                (&resolved_settings, &resolved_sources),
-                self.state.setting_timeout_error.as_deref(),
-                self.state.setting_max_redirects_error.as_deref(),
-                self.state.active_input_target.as_ref(),
-                &self.inputs,
-                self.state.active_script_sub_tab,
-                self.state.show_script_reference,
-                self.state.reference_category.as_deref(),
-                active_tab
-                    .and_then(|t| t.response.as_ref())
-                    .map(|r| r.assertions.as_slice()),
-                active_tab.and_then(|t| t.spec_buffer.as_deref()),
-                active_tab.and_then(|t| t.spec_error.as_deref()),
-                self.state.is_body_format_dropdown_open,
-                self.state.active_graphql_schema(),
-                self.state.is_graphql_introspecting,
-                self.state.show_graphql_schema,
-                self.state.active_proto_schema(),
-                self.state.is_active_ws_connected(),
-                &self.state.ws_composer_text,
-                cx,
-                |this, action, window, cx| {
-                    this.handle_request_editor_action(action, window, cx);
-                },
-            ));
-        let in_flight_elapsed_ms = active_tab
-            .and_then(|t| self.state.execution_service.elapsed_ms_for_tab(&t.id));
-        let response_panel = resizable_panel()
-            .size_range(px(180.)..Pixels::MAX)
-            .child(ResponsePaneView::render(
-                self.state.split_ratio,
-                is_horizontal,
-                active_tab.and_then(|t| t.response.as_ref()),
-                in_flight_elapsed_ms,
-                self.state.active_response_tab,
-                self.state.active_body_mode,
-                self.state.response_language_override,
-                self.state.is_response_lang_dropdown_open,
-                self.state.response_soft_wrap,
-                &self.state.response_tree_collapsed,
-                &self.state.response_table_search,
-                self.state.response_table_sort_col,
-                self.state.response_table_sort_asc,
-                self.state.response_bi_chart_type,
-                self.state.response_bi_agg_op,
-                self.state.response_bi_x_col.as_deref(),
-                self.state.response_bi_y_col.as_deref(),
-                self.state.response_bi_pivot_col.as_deref(),
-                self.inputs.get_editor(&InputKey::ResponseBody),
-                self.inputs.get_editor(&InputKey::ResponseRaw),
-                self.inputs.get_editor(&InputKey::ResponseTests),
-                self.inputs.get_editor(&InputKey::ResponseConsole),
-                self.inputs.get_input(&InputKey::ResponseTableSearch),
-                cx,
-                |this, action, _window, cx| {
-                    match action {
-                        ResponsePaneAction::SelectTab(tab) => this.state.set_response_tab(tab),
-                        ResponsePaneAction::SetBodyMode(mode) => {
-                            this.state.set_response_body_mode(mode)
-                        }
-                        ResponsePaneAction::ToggleBodyMode => {
-                            this.state.toggle_response_body_mode()
-                        }
-                        ResponsePaneAction::CycleLanguage(current) => {
-                            this.state.cycle_response_language(current)
-                        }
-                        ResponsePaneAction::ToggleLanguageDropdown => {
-                            this.state.toggle_response_lang_dropdown()
-                        }
-                        ResponsePaneAction::DismissLanguageDropdown => {
-                            this.state.close_response_lang_dropdown()
-                        }
-                        ResponsePaneAction::SetLanguage(lang) => {
-                            this.state.set_response_language(lang)
-                        }
-                        ResponsePaneAction::ToggleSoftWrap => {
-                            this.state.toggle_response_soft_wrap()
-                        }
-                        ResponsePaneAction::CopyBody => {
-                            if let Some(resp) = this
-                                .state
-                                .active_tab()
-                                .and_then(|t| t.response.as_ref())
-                            {
-                                let content_type = resp
-                                    .headers
-                                    .iter()
-                                    .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-                                    .map(|(_, v)| v.as_str());
-                                let detected = crate::services::FormatService::detect_language(
-                                    &resp.body,
-                                    content_type,
-                                );
-                                let lang =
-                                    this.state.response_language_override.unwrap_or(detected);
-                                let formatted =
-                                    crate::services::FormatService::format_response_body(
+        let editor_panel =
+            resizable_panel()
+                .size_range(px(180.)..Pixels::MAX)
+                .child(RequestEditorView::render(
+                    self.state.split_ratio,
+                    is_horizontal,
+                    active_title,
+                    active_method,
+                    self.state.active_editor_tab,
+                    active_tab.map(|t| &t.request),
+                    active_tab
+                        .map(|t| t.variable_rows.as_slice())
+                        .unwrap_or(&[]),
+                    &tpl_ctx,
+                    (&resolved_settings, &resolved_sources),
+                    self.state.setting_timeout_error.as_deref(),
+                    self.state.setting_max_redirects_error.as_deref(),
+                    self.state.active_input_target.as_ref(),
+                    &self.inputs,
+                    self.state.active_script_sub_tab,
+                    self.state.show_script_reference,
+                    self.state.reference_category.as_deref(),
+                    active_tab
+                        .and_then(|t| t.response.as_ref())
+                        .map(|r| r.assertions.as_slice()),
+                    active_tab.and_then(|t| t.spec_buffer.as_deref()),
+                    active_tab.and_then(|t| t.spec_error.as_deref()),
+                    self.state.is_body_format_dropdown_open,
+                    self.state.active_graphql_schema(),
+                    self.state.is_graphql_introspecting,
+                    self.state.show_graphql_schema,
+                    self.state.active_proto_schema(),
+                    self.state.is_active_ws_connected(),
+                    &self.state.ws_composer_text,
+                    cx,
+                    |this, action, window, cx| {
+                        this.handle_request_editor_action(action, window, cx);
+                    },
+                ));
+        let in_flight_elapsed_ms =
+            active_tab.and_then(|t| self.state.execution_service.elapsed_ms_for_tab(&t.id));
+        let response_panel =
+            resizable_panel()
+                .size_range(px(180.)..Pixels::MAX)
+                .child(ResponsePaneView::render(
+                    self.state.split_ratio,
+                    is_horizontal,
+                    active_tab.and_then(|t| t.response.as_ref()),
+                    in_flight_elapsed_ms,
+                    self.state.active_response_tab,
+                    self.state.active_body_mode,
+                    self.state.response_language_override,
+                    self.state.is_response_lang_dropdown_open,
+                    self.state.response_soft_wrap,
+                    &self.state.response_tree_collapsed,
+                    &self.state.response_table_search,
+                    self.state.response_table_sort_col,
+                    self.state.response_table_sort_asc,
+                    self.state.response_bi_chart_type,
+                    self.state.response_bi_agg_op,
+                    self.state.response_bi_x_col.as_deref(),
+                    self.state.response_bi_y_col.as_deref(),
+                    self.state.response_bi_pivot_col.as_deref(),
+                    self.inputs.get_editor(&InputKey::ResponseBody),
+                    self.inputs.get_editor(&InputKey::ResponseRaw),
+                    self.inputs.get_editor(&InputKey::ResponseTests),
+                    self.inputs.get_editor(&InputKey::ResponseConsole),
+                    self.inputs.get_input(&InputKey::ResponseTableSearch),
+                    cx,
+                    |this, action, _window, cx| {
+                        match action {
+                            ResponsePaneAction::SelectTab(tab) => this.state.set_response_tab(tab),
+                            ResponsePaneAction::SetBodyMode(mode) => {
+                                this.state.set_response_body_mode(mode)
+                            }
+                            ResponsePaneAction::ToggleBodyMode => {
+                                this.state.toggle_response_body_mode()
+                            }
+                            ResponsePaneAction::CycleLanguage(current) => {
+                                this.state.cycle_response_language(current)
+                            }
+                            ResponsePaneAction::ToggleLanguageDropdown => {
+                                this.state.toggle_response_lang_dropdown()
+                            }
+                            ResponsePaneAction::DismissLanguageDropdown => {
+                                this.state.close_response_lang_dropdown()
+                            }
+                            ResponsePaneAction::SetLanguage(lang) => {
+                                this.state.set_response_language(lang)
+                            }
+                            ResponsePaneAction::ToggleSoftWrap => {
+                                this.state.toggle_response_soft_wrap()
+                            }
+                            ResponsePaneAction::CopyBody => {
+                                if let Some(resp) =
+                                    this.state.active_tab().and_then(|t| t.response.as_ref())
+                                {
+                                    let content_type = resp
+                                        .headers
+                                        .iter()
+                                        .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+                                        .map(|(_, v)| v.as_str());
+                                    let detected = crate::services::FormatService::detect_language(
                                         &resp.body,
-                                        lang,
-                                        this.state.active_body_mode,
+                                        content_type,
                                     );
-                                cx.write_to_clipboard(ClipboardItem::new_string(formatted));
+                                    let lang =
+                                        this.state.response_language_override.unwrap_or(detected);
+                                    let formatted =
+                                        crate::services::FormatService::format_response_body(
+                                            &resp.body,
+                                            lang,
+                                            this.state.active_body_mode,
+                                        );
+                                    cx.write_to_clipboard(ClipboardItem::new_string(formatted));
+                                    this.state.status_message =
+                                        Some("Response body copied to clipboard".to_string());
+                                }
+                            }
+                            ResponsePaneAction::CopyText { label, text } => {
+                                cx.write_to_clipboard(ClipboardItem::new_string(text));
                                 this.state.status_message =
-                                    Some("Response body copied to clipboard".to_string());
+                                    Some(format!("{label} copied to clipboard"));
+                            }
+                            ResponsePaneAction::ToggleTreeNode(id) => {
+                                this.state.toggle_response_tree_node(&id);
+                            }
+                            ResponsePaneAction::ExpandAllTree => {
+                                this.state.expand_all_response_tree();
+                            }
+                            ResponsePaneAction::ToggleTableSort(col) => {
+                                this.state.toggle_response_table_sort(col);
+                            }
+                            ResponsePaneAction::SetBiChartType(ct) => {
+                                this.state.set_response_bi_chart_type(ct);
+                            }
+                            ResponsePaneAction::CycleBiAggOp => {
+                                this.state.cycle_response_bi_agg_op();
+                            }
+                            ResponsePaneAction::CycleBiXCol(cols) => {
+                                this.state.cycle_response_bi_x_col(&cols);
+                            }
+                            ResponsePaneAction::CycleBiYCol(num_cols) => {
+                                this.state.cycle_response_bi_y_col(&num_cols);
+                            }
+                            ResponsePaneAction::CycleBiPivotCol(cols) => {
+                                this.state.cycle_response_bi_pivot_col(&cols);
+                            }
+                            ResponsePaneAction::ClearStream => {
+                                this.state.clear_active_stream();
                             }
                         }
-                        ResponsePaneAction::CopyText { label, text } => {
-                            cx.write_to_clipboard(ClipboardItem::new_string(text));
-                            this.state.status_message =
-                                Some(format!("{label} copied to clipboard"));
-                        }
-                        ResponsePaneAction::ToggleTreeNode(id) => {
-                            this.state.toggle_response_tree_node(&id);
-                        }
-                        ResponsePaneAction::ExpandAllTree => {
-                            this.state.expand_all_response_tree();
-                        }
-                        ResponsePaneAction::ToggleTableSort(col) => {
-                            this.state.toggle_response_table_sort(col);
-                        }
-                        ResponsePaneAction::SetBiChartType(ct) => {
-                            this.state.set_response_bi_chart_type(ct);
-                        }
-                        ResponsePaneAction::CycleBiAggOp => {
-                            this.state.cycle_response_bi_agg_op();
-                        }
-                        ResponsePaneAction::CycleBiXCol(cols) => {
-                            this.state.cycle_response_bi_x_col(&cols);
-                        }
-                        ResponsePaneAction::CycleBiYCol(num_cols) => {
-                            this.state.cycle_response_bi_y_col(&num_cols);
-                        }
-                        ResponsePaneAction::CycleBiPivotCol(cols) => {
-                            this.state.cycle_response_bi_pivot_col(&cols);
-                        }
-                        ResponsePaneAction::ClearStream => {
-                            this.state.clear_active_stream();
-                        }
-                    }
-                    cx.notify();
-                },
-            ));
+                        cx.notify();
+                    },
+                ));
 
         let split = if is_horizontal {
             h_resizable("editor-response-split")

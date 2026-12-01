@@ -89,7 +89,10 @@ impl AuraAppState {
         snap.available_commands = vec![
             ("cmd:send_request".into(), "Send active HTTP request".into()),
             ("cmd:new_request".into(), "Create a new request tab".into()),
-            ("cmd:save_request".into(), "Save active request to disk".into()),
+            (
+                "cmd:save_request".into(),
+                "Save active request to disk".into(),
+            ),
             ("cmd:export_code".into(), "Open Code Export modal".into()),
             ("cmd:cookies".into(), "Open Cookie Jar Manager".into()),
             ("cmd:load_tester".into(), "Open Load Tester".into()),
@@ -101,7 +104,10 @@ impl AuraAppState {
     /// Applies an `AuraAgentAction` to the active tab/workspace state.
     /// Returns `Ok(Some(cmd_id))` if a workspace command should be executed by the view,
     /// or `Ok(None)` if state was mutated directly.
-    pub fn apply_agent_action(&mut self, action: &AuraAgentAction) -> Result<Option<String>, String> {
+    pub fn apply_agent_action(
+        &mut self,
+        action: &AuraAgentAction,
+    ) -> Result<Option<String>, String> {
         match action {
             AuraAgentAction::UpdateBody {
                 content,
@@ -223,7 +229,9 @@ fn body_to_option_string(body: &BodyType) -> Option<String> {
         BodyType::None => None,
         BodyType::Json(s) | BodyType::Xml(s) | BodyType::Text(s) => Some(s.clone()),
         BodyType::Raw { content, .. } => Some(content.clone()),
-        BodyType::GraphQL { query, variables } => Some(format!("{query}\n\n# Variables:\n{variables}")),
+        BodyType::GraphQL { query, variables } => {
+            Some(format!("{query}\n\n# Variables:\n{variables}"))
+        }
         _ => Some(format!("{body:?}")),
     }
 }

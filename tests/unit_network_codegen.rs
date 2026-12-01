@@ -2,7 +2,7 @@ use aura_core::codegen::{generate_snippet, CodegenLanguage};
 use aura_core::cookies::CookieJar;
 use aura_core::interceptor::CapturedTransaction;
 use aura_core::model::{
-    AuthConfig, AuraRequest, BodyType, HttpMethod, ParamItem, ProxyConfig, ProxyProtocol,
+    AuraRequest, AuthConfig, BodyType, HttpMethod, ParamItem, ProxyConfig, ProxyProtocol,
     RequestTimingBreakdown,
 };
 use aura_core::templating::TemplateContext;
@@ -121,18 +121,21 @@ fn test_codegen_all_languages_with_templates_auth_and_body() {
     };
     req.body = BodyType::Json(r#"{"name":"widget"}"#.into());
 
-    let mut ctx = TemplateContext::default();
-    ctx.environment_vars = HashMap::from([
-        ("host".into(), "example.com".into()),
-        ("stage".into(), "prod".into()),
-        ("api_token".into(), "tok_live_123".into()),
-    ]);
+    let ctx = TemplateContext {
+        environment_vars: HashMap::from([
+            ("host".into(), "example.com".into()),
+            ("stage".into(), "prod".into()),
+            ("api_token".into(), "tok_live_123".into()),
+        ]),
+        ..Default::default()
+    };
 
     for lang in CodegenLanguage::ALL {
         let code = generate_snippet(&req, Some(&ctx), lang);
         assert!(
             code.contains("https://example.com/api/items?env=prod")
-                || (lang == CodegenLanguage::HttpRaw && code.contains("POST /api/items?env=prod HTTP/1.1")),
+                || (lang == CodegenLanguage::HttpRaw
+                    && code.contains("POST /api/items?env=prod HTTP/1.1")),
             "Missing URL in {lang:?}: {code}"
         );
         assert!(

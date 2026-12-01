@@ -1,5 +1,5 @@
 use crate::preferences::{AiCliProfile, AiHttpKind, AiHttpProfile, AiPreferences};
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::process::Stdio;
@@ -284,7 +284,11 @@ pub fn build_context_prompt(
                     out.push_str(&format!("  {k}: {val}\n"));
                 }
             }
-            if let Some(body) = ctx.response_body.as_deref().filter(|s| !s.trim().is_empty()) {
+            if let Some(body) = ctx
+                .response_body
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+            {
                 out.push_str("Response Body:\n```\n");
                 out.push_str(&truncate_text(body, 4000));
                 out.push_str("\n```\n");
@@ -325,7 +329,10 @@ pub fn parse_agent_actions(raw: &str) -> (String, Vec<AuraAgentAction>) {
     while let Some(start_idx) = remaining.find("```aura-action") {
         display.push_str(&remaining[..start_idx]);
         let after_fence = &remaining[start_idx + "```aura-action".len()..];
-        let after_newline = after_fence.strip_prefix("\r\n").or_else(|| after_fence.strip_prefix('\n')).unwrap_or(after_fence);
+        let after_newline = after_fence
+            .strip_prefix("\r\n")
+            .or_else(|| after_fence.strip_prefix('\n'))
+            .unwrap_or(after_fence);
         if let Some(end_idx) = after_newline.find("```") {
             let json_block = after_newline[..end_idx].trim();
             if let Ok(single) = serde_json::from_str::<AuraAgentAction>(json_block) {
@@ -410,7 +417,9 @@ impl AiService {
             return Self::run_http(http, &system_prompt, history, &full_user_prompt, cancel).await;
         }
 
-        Err(anyhow!("Configured AI provider '{provider_id}' was not found."))
+        Err(anyhow!(
+            "Configured AI provider '{provider_id}' was not found."
+        ))
     }
 
     async fn run_cli(
@@ -544,7 +553,11 @@ impl AiService {
                 let status = resp.status();
                 let text = resp.text().await?;
                 if !status.is_success() {
-                    return Err(anyhow!("HTTP {status} from {}: {}", http.name, truncate_text(&text, 400)));
+                    return Err(anyhow!(
+                        "HTTP {status} from {}: {}",
+                        http.name,
+                        truncate_text(&text, 400)
+                    ));
                 }
 
                 parse_openai_response(&text)
@@ -599,7 +612,11 @@ impl AiService {
                 let status = resp.status();
                 let text = resp.text().await?;
                 if !status.is_success() {
-                    return Err(anyhow!("HTTP {status} from {}: {}", http.name, truncate_text(&text, 400)));
+                    return Err(anyhow!(
+                        "HTTP {status} from {}: {}",
+                        http.name,
+                        truncate_text(&text, 400)
+                    ));
                 }
 
                 parse_anthropic_response(&text)
@@ -679,7 +696,8 @@ fn anthropic_tool_definitions() -> serde_json::Value {
 
 /// Parses an OpenAI `/v1/chat/completions` JSON response into `AiResponse`.
 pub fn parse_openai_response(raw: &str) -> Result<AiResponse> {
-    let val: serde_json::Value = serde_json::from_str(raw).context("Invalid OpenAI JSON response")?;
+    let val: serde_json::Value =
+        serde_json::from_str(raw).context("Invalid OpenAI JSON response")?;
     let msg = val
         .get("choices")
         .and_then(|c| c.get(0))

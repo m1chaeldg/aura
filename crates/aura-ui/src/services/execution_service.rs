@@ -93,7 +93,8 @@ impl ExecutionService {
         context: TemplateContext,
     ) -> Result<AuraResponse> {
         let cancel_token = self.begin_flight();
-        self.dispatch_with_token(request, context, cancel_token).await
+        self.dispatch_with_token(request, context, cancel_token)
+            .await
     }
 
     /// Execute request using a pre-allocated cancellation token from `begin_flight()`.

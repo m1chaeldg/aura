@@ -21,7 +21,8 @@ impl AuraAppState {
         prefs.last_workspace_manifest_path = None;
         let _ = prefs.save();
 
-        let existing = aura_sync::workspace_meta::WorkspaceMetadata::load_collection_from_disk(root).ok();
+        let existing =
+            aura_sync::workspace_meta::WorkspaceMetadata::load_collection_from_disk(root).ok();
         let metadata =
             aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(root, existing)?;
         let _ = metadata.save_to_disk(root);
@@ -84,8 +85,7 @@ impl AuraAppState {
                 aura_sync::workspace_meta::WorkspaceMetadata::load_collection_from_disk(&col.path)
                     .ok();
             let mut metadata = aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(
-                &col.path,
-                existing,
+                &col.path, existing,
             )?;
             if metadata.name.trim().is_empty() {
                 metadata.name = col.name.clone();
@@ -131,7 +131,11 @@ impl AuraAppState {
             let open_tabs: Vec<String> = self
                 .tabs
                 .iter()
-                .filter_map(|t| t.file_path.as_ref().map(|p| p.to_string_lossy().to_string()))
+                .filter_map(|t| {
+                    t.file_path
+                        .as_ref()
+                        .map(|p| p.to_string_lossy().to_string())
+                })
                 .collect();
             let active_tab = self
                 .active_tab()
@@ -359,7 +363,11 @@ impl AuraAppState {
             self.active_tab_index = self.tabs.len() - 1;
         }
 
-        if let Some(fp) = self.tabs.get(self.active_tab_index).and_then(|t| t.file_path.clone()) {
+        if let Some(fp) = self
+            .tabs
+            .get(self.active_tab_index)
+            .and_then(|t| t.file_path.clone())
+        {
             self.sync_active_collection_for_path(&fp);
         }
         Ok(())
@@ -387,11 +395,10 @@ impl AuraAppState {
                 self.workspace_store.workspace_root = Some(active.root_path);
                 self.workspace_store.metadata = Some(active.metadata);
             }
-            let dummy_meta = self
-                .workspace_store
-                .metadata
-                .clone()
-                .unwrap_or_else(|| aura_sync::workspace_meta::WorkspaceMetadata::new("Workspace"));
+            let dummy_meta =
+                self.workspace_store.metadata.clone().unwrap_or_else(|| {
+                    aura_sync::workspace_meta::WorkspaceMetadata::new("Workspace")
+                });
             self.workspace_store.apply_external_sync(dummy_meta, tree);
         } else if let Some(root) = self.workspace_store.workspace_root.clone() {
             let existing =

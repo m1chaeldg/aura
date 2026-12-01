@@ -447,10 +447,8 @@ pub fn lint_graphql_query(
                             && !candidate.starts_with('}')
                             && !candidate.starts_with("...")
                         {
-                            let header = candidate
-                                .split(['(', '{', '@'])
-                                .next()
-                                .unwrap_or(candidate);
+                            let header =
+                                candidate.split(['(', '{', '@']).next().unwrap_or(candidate);
                             let token = header
                                 .split(':')
                                 .next_back()
@@ -497,7 +495,11 @@ pub fn graphql_completions(
                 "subscription {\n  \n}",
                 "Subscription operation",
             ),
-            ("fragment", "fragment Fields on Type {\n  \n}", "Reusable fragment"),
+            (
+                "fragment",
+                "fragment Fields on Type {\n  \n}",
+                "Reusable fragment",
+            ),
         ] {
             items.push(GraphQLCompletionItem {
                 label: kw.to_string(),
@@ -538,11 +540,8 @@ pub fn graphql_completions(
                         let arg_hint = if f.args.is_empty() {
                             String::new()
                         } else {
-                            let joined: Vec<String> = f
-                                .args
-                                .iter()
-                                .map(|a| format!("{}: ", a.name))
-                                .collect();
+                            let joined: Vec<String> =
+                                f.args.iter().map(|a| format!("{}: ", a.name)).collect();
                             format!("({})", joined.join(", "))
                         };
                         items.push(GraphQLCompletionItem {

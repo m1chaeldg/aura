@@ -8,7 +8,7 @@ use gpui::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, Sizable};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
@@ -81,7 +81,12 @@ impl RequestEditorView {
                                     .success()
                                     .rounded(ButtonRounded::Small)
                                     .on_click(cx.listener(move |this, _, window, cx| {
-                                        on_action(this, RequestEditorAction::FormatSpec, window, cx);
+                                        on_action(
+                                            this,
+                                            RequestEditorAction::FormatSpec,
+                                            window,
+                                            cx,
+                                        );
                                     })),
                             )
                             .child(
@@ -114,7 +119,12 @@ impl RequestEditorView {
                                     .ghost()
                                     .rounded(ButtonRounded::Small)
                                     .on_click(cx.listener(move |this, _, window, cx| {
-                                        on_action(this, RequestEditorAction::RevertSpec, window, cx);
+                                        on_action(
+                                            this,
+                                            RequestEditorAction::RevertSpec,
+                                            window,
+                                            cx,
+                                        );
                                     })),
                             ),
                     ),

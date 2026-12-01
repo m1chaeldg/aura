@@ -1,7 +1,5 @@
 use aura::model::{AuraRequest, BodyType, HttpMethod, RequestProtocol};
-use aura_core::graphql::{
-    graphql_completions, lint_graphql_query, parse_introspection_response,
-};
+use aura_core::graphql::{graphql_completions, lint_graphql_query, parse_introspection_response};
 use aura_core::grpc::{
     decode_protobuf_to_json, encode_json_to_protobuf, frame_grpc_message, parse_proto_file,
     sample_json_for_message, unframe_grpc_messages, RpcCardinality,
@@ -51,7 +49,8 @@ fn test_graphql_introspection_lint_completion_and_spec_roundtrip() {
     assert_eq!(schema.query_type.as_deref(), Some("Query"));
     assert!(schema.types.contains_key("User"));
 
-    let valid_diags = lint_graphql_query("query {\n  user(id: \"1\") { id email }\n}", Some(&schema));
+    let valid_diags =
+        lint_graphql_query("query {\n  user(id: \"1\") { id email }\n}", Some(&schema));
     assert!(valid_diags.is_empty(), "Unexpected diags: {valid_diags:?}");
 
     let bad_diags = lint_graphql_query("query {\n  nonExistent {\n}", Some(&schema));
@@ -60,7 +59,11 @@ fn test_graphql_introspection_lint_completion_and_spec_roundtrip() {
     let comps = graphql_completions("use", Some(&schema));
     assert!(comps.iter().any(|c| c.label == "user"));
 
-    let mut req = AuraRequest::new("Get User", HttpMethod::POST, "https://api.example.com/graphql");
+    let mut req = AuraRequest::new(
+        "Get User",
+        HttpMethod::POST,
+        "https://api.example.com/graphql",
+    );
     req.protocol = RequestProtocol::Graphql;
     req.body = BodyType::GraphQL {
         query: "query GetUser($id: ID!) {\n  user(id: $id) { id email }\n}".to_string(),
@@ -111,7 +114,10 @@ fn test_proto_parser_and_wire_codec_roundtrip() {
     let schema = parse_proto_file(proto_src).expect("parse proto");
     assert_eq!(schema.package.as_deref(), Some("demo"));
     assert_eq!(schema.services.len(), 1);
-    assert_eq!(schema.services[0].methods[0].cardinality(), RpcCardinality::Unary);
+    assert_eq!(
+        schema.services[0].methods[0].cardinality(),
+        RpcCardinality::Unary
+    );
     assert_eq!(
         schema.services[0].methods[1].cardinality(),
         RpcCardinality::ServerStreaming

@@ -6,16 +6,16 @@ use std::rc::Rc;
 
 use aura_core::templating::TemplateContext;
 use gpui::{
-    AnyElement, App, Div, ElementId, HighlightStyle, Hsla, InteractiveElement as _,
+    div, px, AnyElement, App, Div, ElementId, HighlightStyle, Hsla, InteractiveElement as _,
     IntoElement, ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _,
-    Styled as _, Task, UnderlineStyle, Window, div, px,
+    Styled as _, Task, UnderlineStyle, Window,
 };
 use gpui_kit::component::input::{
     HoverProvider, InlineToken, InlineTokenContext, InputContent, InputState, Rope, RopeExt as _,
     TextDecoration, TextDecorationCollection,
 };
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, h_flex};
+use gpui_kit::component::{h_flex, ActiveTheme as _};
 
 use crate::theme::{template_resolved_color, template_unresolved_color};
 
@@ -61,10 +61,7 @@ pub struct TemplateSpan {
 }
 
 /// Resolves a variable name using Aura's cascade order while reporting the source tier.
-pub fn resolve_template_with_source(
-    key: &str,
-    ctx: &TemplateContext,
-) -> Option<ResolvedTemplate> {
+pub fn resolve_template_with_source(key: &str, ctx: &TemplateContext) -> Option<ResolvedTemplate> {
     let trimmed = key.trim();
     if trimmed.is_empty() {
         return None;
@@ -167,12 +164,7 @@ pub fn tooltip_text_for_span(span: &TemplateSpan) -> String {
 /// Encodes span metadata in an `InlineToken` ID so custom token renderers stay self-contained.
 pub fn encode_token_id(idx: usize, span: &TemplateSpan) -> String {
     match &span.resolution {
-        Some(res) => format!(
-            "1|{idx}|{}|{}|{}",
-            res.source.label(),
-            span.key,
-            res.value
-        ),
+        Some(res) => format!("1|{idx}|{}|{}|{}", res.source.label(), span.key, res.value),
         None => format!("0|{idx}||{}|", span.key),
     }
 }
@@ -203,11 +195,7 @@ pub fn decode_token_id(id: &str) -> Option<DecodedTokenMeta> {
 }
 
 /// Synchronizes `InputState` inline tokens to reflect live `{{...}}` resolution.
-pub fn sync_input_template_tokens(
-    state: &Entity<InputState>,
-    ctx: &TemplateContext,
-    cx: &mut App,
-) {
+pub fn sync_input_template_tokens(state: &Entity<InputState>, ctx: &TemplateContext, cx: &mut App) {
     let text = state.read(cx).value().to_string();
     let spans = parse_template_spans(&text, ctx);
 
@@ -406,7 +394,11 @@ pub fn render_templated_text(
     }
 
     if last_end < text.len() {
-        row = row.child(div().text_color(base_color).child(text[last_end..].to_string()));
+        row = row.child(
+            div()
+                .text_color(base_color)
+                .child(text[last_end..].to_string()),
+        );
     }
 
     row.into_any_element()
@@ -471,7 +463,8 @@ impl HoverProvider for TemplateHoverProvider {
             }
             None => {
                 if hit.key.is_empty() {
-                    "**Empty Template** `{{}}`\n\nProvide a variable name between braces.".to_string()
+                    "**Empty Template** `{{}}`\n\nProvide a variable name between braces."
+                        .to_string()
                 } else {
                     format!(
                         "**Unresolved Template** `{}`\n\nNo value found in active Request, Environment, Collection, or OS environment.",

@@ -10,11 +10,11 @@ use aura_core::soap::SoapVersion;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::input::{Editor, Input};
 use gpui_kit::component::tag::{Tag, TagVariant};
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
-use gpui_kit::base::Disableable as _;
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
@@ -66,11 +66,20 @@ impl RequestEditorView {
                             } else {
                                 IconName::Zap
                             }))
-                            .label(if is_connected { "Disconnect" } else { "Connect" })
+                            .label(if is_connected {
+                                "Disconnect"
+                            } else {
+                                "Connect"
+                            })
                             .xsmall()
                             .rounded(ButtonRounded::Small)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                on_action(this, RequestEditorAction::ToggleWsConnection, window, cx);
+                                on_action(
+                                    this,
+                                    RequestEditorAction::ToggleWsConnection,
+                                    window,
+                                    cx,
+                                );
                             })),
                     ),
             )
@@ -105,24 +114,26 @@ impl RequestEditorView {
                                     })),
                             ),
                     )
-                    .child(if let Some(editor) = inputs.get_editor(&InputKey::WsMessageInput) {
-                        div()
-                            .h(px(160.0))
-                            .w_full()
-                            .rounded(cx.theme().radius)
-                            .border_1()
-                            .border_color(border)
-                            .overflow_hidden()
-                            .child(Editor::new(editor).h(px(160.0)).w_full())
-                            .into_any_element()
-                    } else {
-                        div()
-                            .p_2()
-                            .text_xs()
-                            .text_color(normal)
-                            .child(ws_composer_text.to_string())
-                            .into_any_element()
-                    }),
+                    .child(
+                        if let Some(editor) = inputs.get_editor(&InputKey::WsMessageInput) {
+                            div()
+                                .h(px(160.0))
+                                .w_full()
+                                .rounded(cx.theme().radius)
+                                .border_1()
+                                .border_color(border)
+                                .overflow_hidden()
+                                .child(Editor::new(editor).h(px(160.0)).w_full())
+                                .into_any_element()
+                        } else {
+                            div()
+                                .p_2()
+                                .text_xs()
+                                .text_color(normal)
+                                .child(ws_composer_text.to_string())
+                                .into_any_element()
+                        },
+                    ),
             )
             .child(
                 v_flex()
@@ -141,7 +152,10 @@ impl RequestEditorView {
                                     .text_xs()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(muted)
-                                    .child(format!("SAVED MESSAGE TEMPLATES ({})", templates.len())),
+                                    .child(format!(
+                                        "SAVED MESSAGE TEMPLATES ({})",
+                                        templates.len()
+                                    )),
                             )
                             .child(
                                 h_flex()
@@ -149,9 +163,13 @@ impl RequestEditorView {
                                     .when_some(
                                         inputs.get_input(&InputKey::WsTemplateName),
                                         |el, inp| {
-                                            el.child(div().w(px(160.0)).child(
-                                                Input::new(inp).xsmall().token(render_template_token),
-                                            ))
+                                            el.child(
+                                                div().w(px(160.0)).child(
+                                                    Input::new(inp)
+                                                        .xsmall()
+                                                        .token(render_template_token),
+                                                ),
+                                            )
                                         },
                                     )
                                     .child(
@@ -193,14 +211,18 @@ impl RequestEditorView {
                                         .label(tpl.name)
                                         .xsmall()
                                         .ghost()
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            on_action(
-                                                this,
-                                                RequestEditorAction::LoadWsTemplate(id_load.clone()),
-                                                window,
-                                                cx,
-                                            );
-                                        })),
+                                        .on_click(
+                                            cx.listener(move |this, _, window, cx| {
+                                                on_action(
+                                                    this,
+                                                    RequestEditorAction::LoadWsTemplate(
+                                                        id_load.clone(),
+                                                    ),
+                                                    window,
+                                                    cx,
+                                                );
+                                            }),
+                                        ),
                                     )
                                     .child(
                                         Button::new(ElementId::NamedInteger(
@@ -210,14 +232,18 @@ impl RequestEditorView {
                                         .icon(icon(IconName::X))
                                         .xsmall()
                                         .ghost()
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            on_action(
-                                                this,
-                                                RequestEditorAction::DeleteWsTemplate(id_del.clone()),
-                                                window,
-                                                cx,
-                                            );
-                                        })),
+                                        .on_click(
+                                            cx.listener(move |this, _, window, cx| {
+                                                on_action(
+                                                    this,
+                                                    RequestEditorAction::DeleteWsTemplate(
+                                                        id_del.clone(),
+                                                    ),
+                                                    window,
+                                                    cx,
+                                                );
+                                            }),
+                                        ),
                                     )
                             }),
                         ))
@@ -275,7 +301,13 @@ impl RequestEditorView {
                                     .child(selected_cardinality),
                             )
                             .when_some(proto_path, |el, p| {
-                                el.child(div().text_xs().text_color(muted).truncate().child(p.to_string()))
+                                el.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .truncate()
+                                        .child(p.to_string()),
+                                )
                             }),
                     )
                     .child(
@@ -386,7 +418,11 @@ impl RequestEditorView {
                                             cx,
                                         );
                                     }));
-                                    if is_sel { btn.primary() } else { btn.outline() }
+                                    if is_sel {
+                                        btn.primary()
+                                    } else {
+                                        btn.outline()
+                                    }
                                 }),
                             ))
                         })
@@ -395,7 +431,8 @@ impl RequestEditorView {
                                 current_methods.into_iter().enumerate().map(|(idx, m)| {
                                     let is_sel = m.name == selected_method;
                                     let m_name = m.name.clone();
-                                    let label = format!("{} ({})", m.name, m.cardinality().as_str());
+                                    let label =
+                                        format!("{} ({})", m.name, m.cardinality().as_str());
                                     let btn = Button::new(ElementId::NamedInteger(
                                         "grpc-mth-pick".into(),
                                         idx as u64,
@@ -411,7 +448,11 @@ impl RequestEditorView {
                                             cx,
                                         );
                                     }));
-                                    if is_sel { btn.secondary() } else { btn.ghost() }
+                                    if is_sel {
+                                        btn.secondary()
+                                    } else {
+                                        btn.ghost()
+                                    }
                                 }),
                             ))
                         }),
@@ -421,28 +462,29 @@ impl RequestEditorView {
                 v_flex()
                     .gap_1()
                     .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child("MESSAGE JSON (or JSON array / lines for client/bidi streaming)"),
+                        div().text_xs().text_color(muted).child(
+                            "MESSAGE JSON (or JSON array / lines for client/bidi streaming)",
+                        ),
                     )
-                    .child(if let Some(editor) = inputs.get_editor(&InputKey::GrpcPayload) {
-                        div()
-                            .h(px(210.0))
-                            .w_full()
-                            .rounded(cx.theme().radius)
-                            .border_1()
-                            .border_color(border)
-                            .overflow_hidden()
-                            .child(Editor::new(editor).h(px(210.0)).w_full())
-                            .into_any_element()
-                    } else {
-                        div()
-                            .text_xs()
-                            .text_color(normal)
-                            .child(grpc_cfg.map(|g| g.payload.clone()).unwrap_or_default())
-                            .into_any_element()
-                    }),
+                    .child(
+                        if let Some(editor) = inputs.get_editor(&InputKey::GrpcPayload) {
+                            div()
+                                .h(px(210.0))
+                                .w_full()
+                                .rounded(cx.theme().radius)
+                                .border_1()
+                                .border_color(border)
+                                .overflow_hidden()
+                                .child(Editor::new(editor).h(px(210.0)).w_full())
+                                .into_any_element()
+                        } else {
+                            div()
+                                .text_xs()
+                                .text_color(normal)
+                                .child(grpc_cfg.map(|g| g.payload.clone()).unwrap_or_default())
+                                .into_any_element()
+                        },
+                    ),
             )
     }
 
@@ -484,7 +526,9 @@ impl RequestEditorView {
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         on_action(
                                             this,
-                                            RequestEditorAction::WrapSoapEnvelope(SoapVersion::Soap11),
+                                            RequestEditorAction::WrapSoapEnvelope(
+                                                SoapVersion::Soap11,
+                                            ),
                                             window,
                                             cx,
                                         );
@@ -499,7 +543,9 @@ impl RequestEditorView {
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         on_action(
                                             this,
-                                            RequestEditorAction::WrapSoapEnvelope(SoapVersion::Soap12),
+                                            RequestEditorAction::WrapSoapEnvelope(
+                                                SoapVersion::Soap12,
+                                            ),
                                             window,
                                             cx,
                                         );

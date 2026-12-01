@@ -1,6 +1,4 @@
-use super::{
-    ActiveInputTarget, AuraAppState,
-};
+use super::{ActiveInputTarget, AuraAppState};
 
 impl AuraAppState {
     /// Pastes a text string (such as from system clipboard) into the currently active input target
@@ -68,7 +66,8 @@ impl AuraAppState {
                     }
                 }
                 ActiveInputTarget::FormParamKey(idx) => {
-                    if let aura_core::model::BodyType::FormUrlEncoded(items) = &mut tab.request.body {
+                    if let aura_core::model::BodyType::FormUrlEncoded(items) = &mut tab.request.body
+                    {
                         if let Some(item) = items.get_mut(idx) {
                             item.key.push_str(text);
                             tab.mark_dirty(true);
@@ -76,7 +75,8 @@ impl AuraAppState {
                     }
                 }
                 ActiveInputTarget::FormParamValue(idx) => {
-                    if let aura_core::model::BodyType::FormUrlEncoded(items) = &mut tab.request.body {
+                    if let aura_core::model::BodyType::FormUrlEncoded(items) = &mut tab.request.body
+                    {
                         if let Some(item) = items.get_mut(idx) {
                             item.value.push_str(text);
                             tab.mark_dirty(true);
@@ -86,35 +86,65 @@ impl AuraAppState {
                 ActiveInputTarget::AuthBearerToken => {
                     match &mut tab.request.auth {
                         aura_core::model::AuthConfig::Bearer { token } => token.push_str(text),
-                        _ => tab.request.auth = aura_core::model::AuthConfig::Bearer { token: text.to_string() },
+                        _ => {
+                            tab.request.auth = aura_core::model::AuthConfig::Bearer {
+                                token: text.to_string(),
+                            }
+                        }
                     }
                     tab.mark_dirty(true);
                 }
                 ActiveInputTarget::AuthBasicUsername => {
                     match &mut tab.request.auth {
-                        aura_core::model::AuthConfig::Basic { username, .. } => username.push_str(text),
-                        _ => tab.request.auth = aura_core::model::AuthConfig::Basic { username: text.to_string(), password: String::new() },
+                        aura_core::model::AuthConfig::Basic { username, .. } => {
+                            username.push_str(text)
+                        }
+                        _ => {
+                            tab.request.auth = aura_core::model::AuthConfig::Basic {
+                                username: text.to_string(),
+                                password: String::new(),
+                            }
+                        }
                     }
                     tab.mark_dirty(true);
                 }
                 ActiveInputTarget::AuthBasicPassword => {
                     match &mut tab.request.auth {
-                        aura_core::model::AuthConfig::Basic { password, .. } => password.push_str(text),
-                        _ => tab.request.auth = aura_core::model::AuthConfig::Basic { username: String::new(), password: text.to_string() },
+                        aura_core::model::AuthConfig::Basic { password, .. } => {
+                            password.push_str(text)
+                        }
+                        _ => {
+                            tab.request.auth = aura_core::model::AuthConfig::Basic {
+                                username: String::new(),
+                                password: text.to_string(),
+                            }
+                        }
                     }
                     tab.mark_dirty(true);
                 }
                 ActiveInputTarget::AuthApiKeyName => {
                     match &mut tab.request.auth {
                         aura_core::model::AuthConfig::ApiKey { key, .. } => key.push_str(text),
-                        _ => tab.request.auth = aura_core::model::AuthConfig::ApiKey { key: text.to_string(), value: String::new(), in_header: true },
+                        _ => {
+                            tab.request.auth = aura_core::model::AuthConfig::ApiKey {
+                                key: text.to_string(),
+                                value: String::new(),
+                                in_header: true,
+                            }
+                        }
                     }
                     tab.mark_dirty(true);
                 }
                 ActiveInputTarget::AuthApiKeyValue => {
                     match &mut tab.request.auth {
                         aura_core::model::AuthConfig::ApiKey { value, .. } => value.push_str(text),
-                        _ => tab.request.auth = aura_core::model::AuthConfig::ApiKey { key: String::new(), value: text.to_string(), in_header: true },
+                        _ => {
+                            tab.request.auth = aura_core::model::AuthConfig::ApiKey {
+                                key: String::new(),
+                                value: text.to_string(),
+                                in_header: true,
+                            }
+                        }
                     }
                     tab.mark_dirty(true);
                 }
@@ -477,5 +507,4 @@ impl AuraAppState {
         self.add_form_urlencoded_param(String::new(), String::new());
         self.active_input_target = Some(ActiveInputTarget::FormParamKey(new_idx));
     }
-
 }

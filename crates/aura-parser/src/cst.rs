@@ -110,7 +110,8 @@ impl CstDocument {
                             if let CstTableItem::KeyValue(kv) = sub {
                                 if kv.key.ends_with('~') || kv.key.starts_with('~') {
                                     let clean_key = kv.key.trim_matches('~').to_string();
-                                    req.headers.push(HeaderItem::disabled(clean_key, kv.value.as_str()));
+                                    req.headers
+                                        .push(HeaderItem::disabled(clean_key, kv.value.as_str()));
                                 }
                             }
                         }
@@ -120,7 +121,8 @@ impl CstDocument {
                             if let CstTableItem::KeyValue(kv) = sub {
                                 if kv.key.ends_with('~') || kv.key.starts_with('~') {
                                     let clean_key = kv.key.trim_matches('~').to_string();
-                                    req.params.push(ParamItem::disabled(clean_key, kv.value.as_str()));
+                                    req.params
+                                        .push(ParamItem::disabled(clean_key, kv.value.as_str()));
                                 }
                             }
                         }
@@ -595,7 +597,11 @@ impl CstDocument {
                                     }
                                 }
                                 CstTableItem::KeyValue(kv) => {
-                                    lines.push(format!("{} {}", kv.key.trim(), kv.value.as_str().trim()));
+                                    lines.push(format!(
+                                        "{} {}",
+                                        kv.key.trim(),
+                                        kv.value.as_str().trim()
+                                    ));
                                 }
                                 _ => {}
                             }

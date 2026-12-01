@@ -10,7 +10,7 @@ use gpui::*;
 use gpui_kit::base::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl AuraWorkspaceView {
     pub(super) fn render_load_results_section(
@@ -47,9 +47,21 @@ impl AuraWorkspaceView {
                     h_flex()
                         .gap_1p5()
                         .flex_wrap()
-                        .child(Tag::info().small().child(format!("Total: {}", r.total_requests)))
-                        .child(Tag::success().small().child(format!("RPS: {:.1}/s", r.requests_per_second)))
-                        .child(Tag::secondary().small().child(format!("Peak VUs: {}", r.peak_vus)))
+                        .child(
+                            Tag::info()
+                                .small()
+                                .child(format!("Total: {}", r.total_requests)),
+                        )
+                        .child(
+                            Tag::success()
+                                .small()
+                                .child(format!("RPS: {:.1}/s", r.requests_per_second)),
+                        )
+                        .child(
+                            Tag::secondary()
+                                .small()
+                                .child(format!("Peak VUs: {}", r.peak_vus)),
+                        )
                         .child(if r.failed_requests == 0 {
                             Tag::success().small().child("Errors: 0.0%")
                         } else {
@@ -58,9 +70,21 @@ impl AuraWorkspaceView {
                                 r.failed_requests, r.error_rate_percent
                             ))
                         })
-                        .child(Tag::secondary().small().child(format!("p50: {}ms", r.p50_latency_ms)))
-                        .child(Tag::secondary().small().child(format!("p95: {}ms", r.p95_latency_ms)))
-                        .child(Tag::secondary().small().child(format!("p99: {}ms", r.p99_latency_ms)))
+                        .child(
+                            Tag::secondary()
+                                .small()
+                                .child(format!("p50: {}ms", r.p50_latency_ms)),
+                        )
+                        .child(
+                            Tag::secondary()
+                                .small()
+                                .child(format!("p95: {}ms", r.p95_latency_ms)),
+                        )
+                        .child(
+                            Tag::secondary()
+                                .small()
+                                .child(format!("p99: {}ms", r.p99_latency_ms)),
+                        )
                         .child(if r.sla_passed {
                             Tag::success().small().child("SLA PASSED")
                         } else {
@@ -79,15 +103,23 @@ impl AuraWorkspaceView {
                             .gap_1()
                             .children(LoadResultsViewTab::ALL.into_iter().map(|t| {
                                 let active = tab == t;
-                                let b = Button::new(ElementId::Name(format!("load-rtab-{}", t.label()).into()))
-                                    .label(t.label())
-                                    .xsmall()
-                                    .rounded(ButtonRounded::Small)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                let b = Button::new(ElementId::Name(
+                                    format!("load-rtab-{}", t.label()).into(),
+                                ))
+                                .label(t.label())
+                                .xsmall()
+                                .rounded(ButtonRounded::Small)
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
                                         this.state.load_results_tab = t;
                                         cx.notify();
-                                    }));
-                                if active { b.primary() } else { b.outline() }
+                                    },
+                                ));
+                                if active {
+                                    b.primary()
+                                } else {
+                                    b.outline()
+                                }
                             })),
                     )
                     .child(
@@ -129,9 +161,15 @@ impl AuraWorkspaceView {
                 LoadResultsViewTab::TimeSeriesCharts => {
                     self.render_time_series_charts(records, border, muted, fg, radius, cx)
                 }
-                LoadResultsViewTab::AggregateTable => {
-                    self.render_aggregate_table(records, total_dur_ms, border, muted, fg, radius, cx)
-                }
+                LoadResultsViewTab::AggregateTable => self.render_aggregate_table(
+                    records,
+                    total_dur_ms,
+                    border,
+                    muted,
+                    fg,
+                    radius,
+                    cx,
+                ),
                 LoadResultsViewTab::RawStream => {
                     self.render_raw_stream(records, border, muted, fg, radius, cx)
                 }

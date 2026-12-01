@@ -11,7 +11,7 @@ use gpui_kit::component::dialog::{Dialog, DialogFooter};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl AuraWorkspaceView {
     pub(super) fn render_network_modals(&self, el: Div, cx: &mut Context<Self>) -> Div {
@@ -627,24 +627,26 @@ impl AuraWorkspaceView {
                                 .items_center()
                                 .flex_wrap()
                                 .gap_2()
-                                .child(
-                                    h_flex().gap_1p5().flex_wrap().children(
-                                        CodegenLanguage::ALL.into_iter().map(|lang| {
-                                            let active = self.state.codegen_language == lang;
-                                            let btn = Button::new(ElementId::Name(
-                                                format!("cg-lang-{}", lang.label()).into(),
-                                            ))
-                                            .label(lang.label())
-                                            .xsmall()
-                                            .rounded(ButtonRounded::Small)
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.state.set_codegen_language(lang);
-                                                cx.notify();
-                                            }));
-                                            if active { btn.primary() } else { btn.outline() }
-                                        }),
-                                    ),
-                                )
+                                .child(h_flex().gap_1p5().flex_wrap().children(
+                                    CodegenLanguage::ALL.into_iter().map(|lang| {
+                                        let active = self.state.codegen_language == lang;
+                                        let btn = Button::new(ElementId::Name(
+                                            format!("cg-lang-{}", lang.label()).into(),
+                                        ))
+                                        .label(lang.label())
+                                        .xsmall()
+                                        .rounded(ButtonRounded::Small)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.state.set_codegen_language(lang);
+                                            cx.notify();
+                                        }));
+                                        if active {
+                                            btn.primary()
+                                        } else {
+                                            btn.outline()
+                                        }
+                                    }),
+                                ))
                                 .child(
                                     h_flex()
                                         .gap_1p5()
@@ -661,7 +663,12 @@ impl AuraWorkspaceView {
                                                     });
                                                 }),
                                         )
-                                        .child(div().text_xs().text_color(fg).child("Resolve {{vars}}")),
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(fg)
+                                                .child("Resolve {{vars}}"),
+                                        ),
                                 ),
                         )
                         .child(

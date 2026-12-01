@@ -172,7 +172,10 @@ fn encode_typed_field(
 ) -> Result<()> {
     match ftype {
         "string" => {
-            let s = val.as_str().map(ToString::to_string).unwrap_or_else(|| val.to_string());
+            let s = val
+                .as_str()
+                .map(ToString::to_string)
+                .unwrap_or_else(|| val.to_string());
             write_varint(out, ((number as u64) << 3) | 2);
             write_varint(out, s.len() as u64);
             out.extend_from_slice(s.as_bytes());
@@ -269,7 +272,9 @@ fn decode_protobuf_to_json_with_depth(
     depth: usize,
 ) -> Result<Value> {
     if depth >= MAX_PROTOBUF_DEPTH {
-        return Err(anyhow!("Protobuf message exceeds maximum nesting depth ({MAX_PROTOBUF_DEPTH})"));
+        return Err(anyhow!(
+            "Protobuf message exceeds maximum nesting depth ({MAX_PROTOBUF_DEPTH})"
+        ));
     }
     let msg = schema
         .resolve_message(message_name)
@@ -391,7 +396,12 @@ fn decode_map_entry(
                 let slice = read_len_delimited(bytes, &mut pos)?;
                 let vt = field.map_val_type.as_deref().unwrap_or("string");
                 if schema.resolve_message(vt).is_some() {
-                    v = Some(decode_protobuf_to_json_with_depth(schema, vt, slice, depth + 1)?);
+                    v = Some(decode_protobuf_to_json_with_depth(
+                        schema,
+                        vt,
+                        slice,
+                        depth + 1,
+                    )?);
                 } else {
                     v = Some(Value::String(String::from_utf8_lossy(slice).to_string()));
                 }
@@ -466,7 +476,10 @@ mod tests {
             0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01,
         ];
         let res = decode_protobuf_to_json(&schema, "Node", &bytes);
-        assert!(res.is_err(), "overflowing length must return Err, not panic");
+        assert!(
+            res.is_err(),
+            "overflowing length must return Err, not panic"
+        );
     }
 
     #[test]

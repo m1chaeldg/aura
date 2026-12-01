@@ -106,7 +106,10 @@ fn build_git_command(dir: &Path) -> Command {
 
 fn run_git(dir: &Path, args: &[&str]) -> Result<String> {
     if !dir.exists() {
-        return Err(anyhow!("Workspace directory does not exist: {}", dir.display()));
+        return Err(anyhow!(
+            "Workspace directory does not exist: {}",
+            dir.display()
+        ));
     }
     let output = build_git_command(dir)
         .args(args)
@@ -219,7 +222,11 @@ pub fn git_status(dir: &Path) -> Result<GitStatusSnapshot> {
     // List local branches
     if let Ok(branch_out) = run_git(
         &repo_root,
-        &["for-each-ref", "--format=%(refname:short)|%(HEAD)", "refs/heads"],
+        &[
+            "for-each-ref",
+            "--format=%(refname:short)|%(HEAD)",
+            "refs/heads",
+        ],
     ) {
         for line in branch_out.lines() {
             let trimmed = line.trim();
@@ -377,9 +384,8 @@ pub fn git_diff(dir: &Path, file_path: &str, staged: bool) -> Result<String> {
             match std::str::from_utf8(&bytes) {
                 Ok(text) => {
                     let line_count = text.lines().count().max(1);
-                    let mut preview = format!(
-                        "--- /dev/null\n+++ b/{file_path}\n@@ -0,0 +1,{line_count} @@\n"
-                    );
+                    let mut preview =
+                        format!("--- /dev/null\n+++ b/{file_path}\n@@ -0,0 +1,{line_count} @@\n");
                     for l in text.lines() {
                         preview.push('+');
                         preview.push_str(l);

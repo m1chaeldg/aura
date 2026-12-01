@@ -96,7 +96,9 @@ fn test_script_syntax_error_populates_response_script_errors() {
         exported_variables: HashMap::new(),
     });
 
-    let err = state.run_active_tests().expect_err("syntax error should fail");
+    let err = state
+        .run_active_tests()
+        .expect_err("syntax error should fail");
     assert!(err.contains("Test execution error"));
     let resp = state.tabs[0].response.as_ref().unwrap();
     assert_eq!(resp.script_errors.len(), 1);

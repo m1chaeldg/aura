@@ -2,7 +2,7 @@ use super::{RequestEditorAction, RequestEditorView};
 use crate::app_state::ActiveInputTarget;
 use crate::input_registry::{InputKey, InputRegistry};
 use crate::theme::{icon, subtle_surface};
-use aura_core::templating::{TemplateContext, resolve_builtin_dynamic};
+use aura_core::templating::{resolve_builtin_dynamic, TemplateContext};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::assets::IconName;
@@ -11,7 +11,7 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader};
 use gpui_kit::component::separator::Separator;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 const BUILTIN_DYNAMIC_DOCS: &[(&str, &str)] = &[
     ("{{$uuid}}", "Fresh UUID v4"),

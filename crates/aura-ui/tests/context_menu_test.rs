@@ -2,7 +2,7 @@ use gpui_kit::component::menu::PopupMenuItem;
 
 #[test]
 fn test_collection_context_actions() {
-    let actions = vec!["New Request", "New Folder", "Rename", "Delete"];
+    let actions = ["New Request", "New Folder", "Rename", "Delete"];
     assert_eq!(actions.len(), 4);
     assert_eq!(actions[0], "New Request");
     assert_eq!(actions[1], "New Folder");
@@ -12,7 +12,7 @@ fn test_collection_context_actions() {
 
 #[test]
 fn test_tab_context_actions() {
-    let actions = vec!["Close", "Close Others", "Duplicate"];
+    let actions = ["Close", "Close Others", "Duplicate"];
     assert_eq!(actions.len(), 3);
     assert_eq!(actions[0], "Close");
     assert_eq!(actions[1], "Close Others");

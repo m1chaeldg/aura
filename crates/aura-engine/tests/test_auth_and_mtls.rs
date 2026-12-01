@@ -1,6 +1,8 @@
-use aura_core::model::{AuthConfig, AuraRequest, ClientCertificateConfig, HttpMethod};
+use aura_core::model::{AuraRequest, AuthConfig, ClientCertificateConfig, HttpMethod};
 use aura_core::templating::TemplateContext;
-use aura_engine::oauth2::{complete_interactive_oauth2_session, prepare_interactive_oauth2_session};
+use aura_engine::oauth2::{
+    complete_interactive_oauth2_session, prepare_interactive_oauth2_session,
+};
 use aura_engine::{
     build_reqwest_identity, execute_request_with_options, fetch_aws_secrets_manager,
     fetch_hashicorp_vault_secret, maybe_refresh_oauth2_auth, resolve_secret_reference,
@@ -49,7 +51,11 @@ async fn test_digest_401_challenge_response_loopback() {
         }
     });
 
-    let mut req = AuraRequest::new("Digest", HttpMethod::GET, format!("http://{addr}/protected"));
+    let mut req = AuraRequest::new(
+        "Digest",
+        HttpMethod::GET,
+        format!("http://{addr}/protected"),
+    );
     req.auth = AuthConfig::Digest {
         username: "alice".into(),
         password: "wonderland".into(),
@@ -58,9 +64,13 @@ async fn test_digest_401_challenge_response_loopback() {
         qop: None,
         algorithm: None,
     };
-    let resp = execute_request_with_options(&mut req, &TemplateContext::default(), &ExecutionOptions::default())
-        .await
-        .expect("digest execution");
+    let resp = execute_request_with_options(
+        &mut req,
+        &TemplateContext::default(),
+        &ExecutionOptions::default(),
+    )
+    .await
+    .expect("digest execution");
     assert_eq!(resp.status, 200);
     assert!(resp.body.contains("digest-ok"));
 }
@@ -111,7 +121,11 @@ async fn test_ntlm_handshake_loopback() {
                 let ok = decoded.len() > 12
                     && &decoded[..8] == b"NTLMSSP\0"
                     && u32::from_le_bytes(decoded[8..12].try_into().unwrap()) == 3;
-                let body = if ok { r#"{"ntlm":"ok"}"# } else { r#"{"ntlm":"bad"}"# };
+                let body = if ok {
+                    r#"{"ntlm":"ok"}"#
+                } else {
+                    r#"{"ntlm":"bad"}"#
+                };
                 let r2 = format!(
                     "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     if ok { "200 OK" } else { "401 Unauthorized" },
@@ -129,9 +143,13 @@ async fn test_ntlm_handshake_loopback() {
         domain: "CORP".into(),
         workstation: "HOST1".into(),
     };
-    let resp = execute_request_with_options(&mut req, &TemplateContext::default(), &ExecutionOptions::default())
-        .await
-        .expect("ntlm execution");
+    let resp = execute_request_with_options(
+        &mut req,
+        &TemplateContext::default(),
+        &ExecutionOptions::default(),
+    )
+    .await
+    .expect("ntlm execution");
     assert_eq!(resp.status, 200);
     assert!(resp.body.contains("ntlm"));
 }
@@ -277,7 +295,10 @@ async fn test_hashicorp_vault_and_aws_secrets_manager_loopback() {
 
     // Set AWS env vars for signed GetSecretValue call
     std::env::set_var("AWS_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE");
-    std::env::set_var("AWS_SECRET_ACCESS_KEY", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
+    std::env::set_var(
+        "AWS_SECRET_ACCESS_KEY",
+        "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    );
     let aws_val = fetch_aws_secrets_manager(
         "prod/db",
         Some("db_pass"),
@@ -317,26 +338,38 @@ async fn test_hashicorp_vault_and_aws_secrets_manager_loopback() {
         ..Default::default()
     };
     let mut ctx = aura_core::templating::TemplateContext::new();
-    ctx.environment_vars
-        .insert("API_KEY".into(), "vault://prod@secret/data/prod#api_key".into());
+    ctx.environment_vars.insert(
+        "API_KEY".into(),
+        "vault://prod@secret/data/prod#api_key".into(),
+    );
     let scrubbed = aura_engine::resolve_template_secrets(&mut ctx, &named_cfg, true)
         .await
         .expect("named profile vault resolution");
-    assert_eq!(ctx.environment_vars.get("API_KEY").unwrap(), "vault_secret_value");
+    assert_eq!(
+        ctx.environment_vars.get("API_KEY").unwrap(),
+        "vault_secret_value"
+    );
     assert_eq!(scrubbed, vec!["vault_secret_value".to_string()]);
     assert!(aura_engine::secret_cache_len() >= 1);
 
     // Fail-fast on unknown profile
     let mut bad_ctx = aura_core::templating::TemplateContext::new();
-    bad_ctx
-        .environment_vars
-        .insert("BAD".into(), "vault://missing@secret/data/prod#api_key".into());
-    assert!(aura_engine::resolve_template_secrets(&mut bad_ctx, &named_cfg, true)
-        .await
-        .is_err());
+    bad_ctx.environment_vars.insert(
+        "BAD".into(),
+        "vault://missing@secret/data/prod#api_key".into(),
+    );
+    assert!(
+        aura_engine::resolve_template_secrets(&mut bad_ctx, &named_cfg, true)
+            .await
+            .is_err()
+    );
 
     // Inline secret token in request URL/header
-    let mut req = aura_core::model::AuraRequest::new("inline-sec", aura_core::model::HttpMethod::GET, "https://example.com");
+    let mut req = aura_core::model::AuraRequest::new(
+        "inline-sec",
+        aura_core::model::HttpMethod::GET,
+        "https://example.com",
+    );
     req.headers.push(aura_core::model::HeaderItem {
         key: "X-Api-Key".into(),
         value: "{{vault://prod@secret/data/prod#api_key}}".into(),
@@ -344,9 +377,10 @@ async fn test_hashicorp_vault_and_aws_secrets_manager_loopback() {
         description: None,
     });
     let mut inline_ctx = aura_core::templating::TemplateContext::new();
-    let inline_scrubbed = aura_engine::resolve_inline_secrets_in_request(&req, &mut inline_ctx, &named_cfg)
-        .await
-        .expect("inline secret resolution");
+    let inline_scrubbed =
+        aura_engine::resolve_inline_secrets_in_request(&req, &mut inline_ctx, &named_cfg)
+            .await
+            .expect("inline secret resolution");
     assert_eq!(inline_scrubbed, vec!["vault_secret_value".to_string()]);
     assert_eq!(
         inline_ctx.render(&req.headers[0].value),

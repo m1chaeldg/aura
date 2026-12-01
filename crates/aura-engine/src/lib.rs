@@ -15,6 +15,9 @@ pub mod tls;
 pub mod vaults;
 pub mod websocket;
 
+pub use aura_core::assertions::PerformanceAssertionConfig;
+pub use aura_core::data_feeder::{DataEofBehavior, DataFeederConfig, DataSharingMode};
+pub use aura_core::model::ThinkTimeConfig;
 pub use engine::{
     execute_request, execute_request_with_options, fetch_graphql_introspection, ExecutionOptions,
 };
@@ -30,9 +33,6 @@ pub use oauth2::{
     exchange_oauth2_token, maybe_refresh_oauth2_auth, run_oauth2_token_acquisition,
     OAuth2TokenResult,
 };
-pub use aura_core::assertions::PerformanceAssertionConfig;
-pub use aura_core::data_feeder::{DataEofBehavior, DataFeederConfig, DataSharingMode};
-pub use aura_core::model::ThinkTimeConfig;
 pub use runner::{
     run_collection, run_collection_with_cancel, run_collection_with_options, LoadProfileMode,
     LoadStage, ResolvedSchedule, RunnerConfig, RunnerExecutionRecord, RunnerReport, SlaThresholds,

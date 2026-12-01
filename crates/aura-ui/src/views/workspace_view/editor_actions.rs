@@ -316,7 +316,8 @@ impl AuraWorkspaceView {
                     tab.ensure_spec_buffer();
                     if let Some(content) = &tab.spec_buffer {
                         cx.write_to_clipboard(gpui::ClipboardItem::new_string(content.clone()));
-                        self.state.status_message = Some("Copied Aura spec to clipboard".to_string());
+                        self.state.status_message =
+                            Some("Copied Aura spec to clipboard".to_string());
                     }
                 }
             }
@@ -325,7 +326,8 @@ impl AuraWorkspaceView {
                     if let Some(text) = item.text() {
                         if let Some(tab) = self.state.tabs.get_mut(self.state.active_tab_index) {
                             tab.update_spec_buffer(text);
-                            self.state.status_message = Some("Pasted spec from clipboard".to_string());
+                            self.state.status_message =
+                                Some("Pasted spec from clipboard".to_string());
                         }
                     }
                 }
@@ -366,14 +368,18 @@ impl AuraWorkspaceView {
                 self.state.reset_setting_timeout();
                 let (resolved, _) = self.state.resolve_active_request_settings();
                 if let Some(input) = self.inputs.get_input(&InputKey::SettingTimeout) {
-                    input.update(cx, |s, cx| s.set_value(resolved.timeout_ms.to_string(), window, cx));
+                    input.update(cx, |s, cx| {
+                        s.set_value(resolved.timeout_ms.to_string(), window, cx)
+                    });
                 }
             }
             RequestEditorAction::ResetSettingMaxRedirects => {
                 self.state.reset_setting_max_redirects();
                 let (resolved, _) = self.state.resolve_active_request_settings();
                 if let Some(input) = self.inputs.get_input(&InputKey::SettingMaxRedirects) {
-                    input.update(cx, |s, cx| s.set_value(resolved.max_redirects.to_string(), window, cx));
+                    input.update(cx, |s, cx| {
+                        s.set_value(resolved.max_redirects.to_string(), window, cx)
+                    });
                 }
             }
             RequestEditorAction::ResetSettingFollowRedirects => {
@@ -390,8 +396,10 @@ impl AuraWorkspaceView {
                     return;
                 }
                 self.state.is_graphql_introspecting = true;
-                self.state.status_message =
-                    Some(format!("Introspecting GraphQL schema from {}...", tab.request.url));
+                self.state.status_message = Some(format!(
+                    "Introspecting GraphQL schema from {}...",
+                    tab.request.url
+                ));
                 let tab_id = tab.id.clone();
                 let req = tab.request.clone();
                 let ctx = self.state.active_template_context();
@@ -756,5 +764,4 @@ impl AuraWorkspaceView {
         })
         .detach();
     }
-
 }

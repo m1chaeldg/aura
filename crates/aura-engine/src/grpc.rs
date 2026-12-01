@@ -94,8 +94,9 @@ pub async fn reflect_grpc_services(
         let request = req_builder.body(())?;
         let (resp_fut, mut send_stream) = client.send_request(request, false)?;
 
-        let list_req =
-            frame_grpc_message(&encode_server_reflection_request(ServerReflectionRequestKind::ListServices));
+        let list_req = frame_grpc_message(&encode_server_reflection_request(
+            ServerReflectionRequestKind::ListServices,
+        ));
         send_stream.send_data(Bytes::from(list_req), false)?;
 
         let resp = match resp_fut.await {
@@ -117,7 +118,9 @@ pub async fn reflect_grpc_services(
                 continue;
             }
         };
-        let _ = body_stream.flow_control().release_capacity(first_chunk.len());
+        let _ = body_stream
+            .flow_control()
+            .release_capacity(first_chunk.len());
         let msgs = unframe_grpc_messages(&first_chunk)?;
         let Some(first_msg) = msgs.first() else {
             continue;
@@ -228,7 +231,8 @@ pub async fn execute_grpc_call(
     }
 
     let start = Instant::now();
-    let (mut client, parsed) = open_h2_client(&rendered_url, req.settings.effective_verify_ssl()).await?;
+    let (mut client, parsed) =
+        open_h2_client(&rendered_url, req.settings.effective_verify_ssl()).await?;
     client = client.ready().await?;
     let authority = match parsed.port() {
         Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),

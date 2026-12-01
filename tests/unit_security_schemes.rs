@@ -94,9 +94,9 @@ fn test_oauth1_hawk_edgegrid_wsse_signing() {
         &mut params,
     )
     .unwrap();
-    assert!(headers
-        .iter()
-        .any(|(k, v)| k == "Authorization" && v.starts_with("OAuth ") && v.contains("oauth_signature_method=\"HMAC-SHA256\"")));
+    assert!(headers.iter().any(|(k, v)| k == "Authorization"
+        && v.starts_with("OAuth ")
+        && v.contains("oauth_signature_method=\"HMAC-SHA256\"")));
 
     let mut q_headers = Vec::new();
     let mut q_params = Vec::new();
@@ -161,7 +161,9 @@ fn test_oauth1_hawk_edgegrid_wsse_signing() {
         &mut params,
     )
     .unwrap();
-    assert!(eg_headers[0].1.starts_with("EG1-HMAC-SHA256 client_token=akab-client;"));
+    assert!(eg_headers[0]
+        .1
+        .starts_with("EG1-HMAC-SHA256 client_token=akab-client;"));
     assert!(eg_headers[0].1.contains("signature="));
 
     // WSSE
@@ -175,9 +177,9 @@ fn test_oauth1_hawk_edgegrid_wsse_signing() {
     assert!(wsse_headers
         .iter()
         .any(|(k, v)| k == "Authorization" && v.contains("WSSE profile=\"UsernameToken\"")));
-    assert!(wsse_headers
-        .iter()
-        .any(|(k, v)| k == "X-WSSE" && v.contains("Username=\"wsse_user\"") && v.contains("PasswordDigest=")));
+    assert!(wsse_headers.iter().any(|(k, v)| k == "X-WSSE"
+        && v.contains("Username=\"wsse_user\"")
+        && v.contains("PasswordDigest=")));
 }
 
 #[test]

@@ -173,7 +173,7 @@ impl gpui::Render for DragItemPayload {
         _window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) -> impl gpui::IntoElement {
-        use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex};
+        use gpui_kit::component::{h_flex, ActiveTheme as _, Sizable as _};
         let name = self
             .path
             .file_name()
@@ -406,7 +406,9 @@ pub struct EnvironmentEditorState {
 
 impl EnvironmentEditorState {
     pub fn current(&self) -> Option<&EnvironmentDraft> {
-        self.drafts.iter().find(|d| d.profile.id == self.selected_id)
+        self.drafts
+            .iter()
+            .find(|d| d.profile.id == self.selected_id)
     }
 
     pub fn current_mut(&mut self) -> Option<&mut EnvironmentDraft> {

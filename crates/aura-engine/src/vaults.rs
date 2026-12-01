@@ -2,7 +2,7 @@
 //! and external secret vault integrations (HashiCorp Vault KV v1/v2, AWS Secrets Manager, KeePass .kdbx).
 
 use anyhow::{anyhow, Result};
-use aura_core::model::{AuthConfig, AuraRequest, BodyType};
+use aura_core::model::{AuraRequest, AuthConfig, BodyType};
 use aura_core::security::{resolve_aws_profile_credentials, sign_aws_sigv4, AwsSigV4Credentials};
 use aura_core::templating::{extract_template_keys, TemplateContext};
 use base64::engine::general_purpose::STANDARD;
@@ -325,7 +325,9 @@ pub fn keychain_set(service: &str, key: &str, secret: &str) -> Result<()> {
     {
         use std::io::Write;
         let mut child = std::process::Command::new("secret-tool")
-            .args(["store", "--label", &target, "service", &target, "account", key])
+            .args([
+                "store", "--label", &target, "service", &target, "account", key,
+            ])
             .stdin(std::process::Stdio::piped())
             .spawn()?;
         if let Some(mut stdin) = child.stdin.take() {
@@ -355,7 +357,9 @@ pub fn keychain_get(service: &str, key: &str) -> Result<Option<String>> {
             return Ok(None);
         }
         return Ok(Some(
-            String::from_utf8_lossy(&output.stdout).trim_end().to_string(),
+            String::from_utf8_lossy(&output.stdout)
+                .trim_end()
+                .to_string(),
         ));
     }
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -367,7 +371,9 @@ pub fn keychain_get(service: &str, key: &str) -> Result<Option<String>> {
             return Ok(None);
         }
         return Ok(Some(
-            String::from_utf8_lossy(&output.stdout).trim_end().to_string(),
+            String::from_utf8_lossy(&output.stdout)
+                .trim_end()
+                .to_string(),
         ));
     }
 }
@@ -484,7 +490,10 @@ pub async fn test_hashicorp_vault_connection(
     let status = resp.status();
     if !status.is_success() {
         let body = resp.text().await.unwrap_or_default();
-        return Err(anyhow!("Vault auth check failed (HTTP {}): {body}", status.as_u16()));
+        return Err(anyhow!(
+            "Vault auth check failed (HTTP {}): {body}",
+            status.as_u16()
+        ));
     }
     Ok("HashiCorp Vault connection & token verified".to_string())
 }
@@ -537,8 +546,14 @@ pub async fn fetch_aws_secrets_manager(
 
     let payload = serde_json::json!({ "SecretId": secret_id }).to_string();
     let mut headers = vec![
-        ("Content-Type".to_string(), "application/x-amz-json-1.1".to_string()),
-        ("X-Amz-Target".to_string(), "secretsmanager.GetSecretValue".to_string()),
+        (
+            "Content-Type".to_string(),
+            "application/x-amz-json-1.1".to_string(),
+        ),
+        (
+            "X-Amz-Target".to_string(),
+            "secretsmanager.GetSecretValue".to_string(),
+        ),
     ];
     sign_aws_sigv4(
         "POST",
@@ -618,7 +633,8 @@ pub fn test_aws_credentials(region: &str, profile: Option<&str>) -> Result<Strin
             profile.unwrap_or("default")
         ));
     }
-    if std::env::var("AWS_ACCESS_KEY_ID").is_ok() && std::env::var("AWS_SECRET_ACCESS_KEY").is_ok() {
+    if std::env::var("AWS_ACCESS_KEY_ID").is_ok() && std::env::var("AWS_SECRET_ACCESS_KEY").is_ok()
+    {
         return Ok(format!(
             "AWS environment credentials resolved for region {eff_region}"
         ));
@@ -675,8 +691,8 @@ fn open_keepass_db(
         key = key.with_password(pw);
     }
     if let Some(kf) = keyfile_path.map(str::trim).filter(|s| !s.is_empty()) {
-        let mut kf_file = File::open(kf)
-            .map_err(|e| anyhow!("Failed to open KeePass keyfile '{kf}': {e}"))?;
+        let mut kf_file =
+            File::open(kf).map_err(|e| anyhow!("Failed to open KeePass keyfile '{kf}': {e}"))?;
         key = key
             .with_keyfile(&mut kf_file)
             .map_err(|e| anyhow!("Invalid KeePass keyfile '{kf}': {e}"))?;
@@ -902,13 +918,23 @@ pub async fn resolve_secret_reference(
             None => (target, None),
         };
         let (db_path, pw, keyfile) = resolve_keepass_profile(vault_cfg, prof)?;
-        fetch_keepass_secret(&db_path, pw.as_deref(), keyfile.as_deref(), entry_path, field)
-            .await?
+        fetch_keepass_secret(
+            &db_path,
+            pw.as_deref(),
+            keyfile.as_deref(),
+            entry_path,
+            field,
+        )
+        .await?
     } else {
         trimmed.to_string()
     };
 
-    cache_put(trimmed.to_string(), resolved.clone(), vault_cfg.cache_ttl_secs);
+    cache_put(
+        trimmed.to_string(),
+        resolved.clone(),
+        vault_cfg.cache_ttl_secs,
+    );
     Ok(resolved)
 }
 
@@ -1050,7 +1076,10 @@ pub async fn resolve_inline_secrets_in_request(
     }
     collect_inline_secret_uris_from_auth(&req.auth, &mut candidate_keys);
     match &req.body {
-        BodyType::Json(s) | BodyType::Text(s) | BodyType::Xml(s) | BodyType::Raw { content: s, .. } => {
+        BodyType::Json(s)
+        | BodyType::Text(s)
+        | BodyType::Xml(s)
+        | BodyType::Raw { content: s, .. } => {
             candidate_keys.extend(extract_template_keys(s));
         }
         BodyType::Form(map) => {
@@ -1114,7 +1143,10 @@ mod tests {
 
     #[test]
     fn test_split_profile_prefix() {
-        assert_eq!(split_profile_prefix("prod@secret/app#k"), (Some("prod"), "secret/app#k"));
+        assert_eq!(
+            split_profile_prefix("prod@secret/app#k"),
+            (Some("prod"), "secret/app#k")
+        );
         assert_eq!(split_profile_prefix("secret/app#k"), (None, "secret/app#k"));
     }
 }

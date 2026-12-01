@@ -215,10 +215,9 @@ impl AuraAppState {
                 String::new()
             };
             let msg = match (col_part.is_empty(), env_part.is_empty()) {
-                (false, false) => format!(
-                    "Imported {} {col_part} and {env_part}",
-                    bundle.source_label
-                ),
+                (false, false) => {
+                    format!("Imported {} {col_part} and {env_part}", bundle.source_label)
+                }
                 (false, true) => format!("Imported {} {col_part}", bundle.source_label),
                 (true, false) => format!("Imported {} {env_part}", bundle.source_label),
                 (true, true) => format!("Imported {}", bundle.source_label),
@@ -287,10 +286,8 @@ pub fn persist_imported_bundle_to_disk(
         )?;
         request_count = count_collection_requests(col);
 
-        let meta = aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(
-            &target_dir,
-            None,
-        )?;
+        let meta =
+            aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(&target_dir, None)?;
         let _ = meta.save_collection_to_disk(&target_dir);
 
         collection_name = target_dir

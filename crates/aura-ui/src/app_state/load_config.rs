@@ -36,8 +36,18 @@ impl AuraAppState {
                 max_ms: self.load_think_b_str.trim().parse::<u64>().unwrap_or(0),
             },
             LoadThinkMode::Gaussian => ThinkTimeConfig::Gaussian {
-                mean_ms: self.load_think_a_str.trim().parse::<f64>().unwrap_or(0.0).max(0.0),
-                stddev_ms: self.load_think_b_str.trim().parse::<f64>().unwrap_or(0.0).max(0.0),
+                mean_ms: self
+                    .load_think_a_str
+                    .trim()
+                    .parse::<f64>()
+                    .unwrap_or(0.0)
+                    .max(0.0),
+                stddev_ms: self
+                    .load_think_b_str
+                    .trim()
+                    .parse::<f64>()
+                    .unwrap_or(0.0)
+                    .max(0.0),
             },
         };
         let sync_barrier = if self.load_barrier_enabled {
@@ -77,13 +87,43 @@ impl AuraAppState {
             None
         };
         let sample_assertions = aura_engine::PerformanceAssertionConfig {
-            max_duration_ms: self.load_max_duration_ms_str.trim().parse::<u64>().ok().filter(|&v| v > 0),
-            min_size_bytes: self.load_min_size_bytes_str.trim().parse::<usize>().ok().filter(|&v| v > 0),
-            max_size_bytes: self.load_max_size_bytes_str.trim().parse::<usize>().ok().filter(|&v| v > 0),
+            max_duration_ms: self
+                .load_max_duration_ms_str
+                .trim()
+                .parse::<u64>()
+                .ok()
+                .filter(|&v| v > 0),
+            min_size_bytes: self
+                .load_min_size_bytes_str
+                .trim()
+                .parse::<usize>()
+                .ok()
+                .filter(|&v| v > 0),
+            max_size_bytes: self
+                .load_max_size_bytes_str
+                .trim()
+                .parse::<usize>()
+                .ok()
+                .filter(|&v| v > 0),
         };
-        let max_p95_ms = self.load_sla_p95_str.trim().parse::<u64>().ok().filter(|&v| v > 0);
-        let max_p99_ms = self.load_sla_p99_str.trim().parse::<u64>().ok().filter(|&v| v > 0);
-        let max_error_rate_percent = self.load_sla_err_str.trim().parse::<f64>().ok().filter(|&v| v >= 0.0);
+        let max_p95_ms = self
+            .load_sla_p95_str
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|&v| v > 0);
+        let max_p99_ms = self
+            .load_sla_p99_str
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|&v| v > 0);
+        let max_error_rate_percent = self
+            .load_sla_err_str
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|&v| v >= 0.0);
         let sla_thresholds =
             if max_p95_ms.is_some() || max_p99_ms.is_some() || max_error_rate_percent.is_some() {
                 Some(aura_engine::SlaThresholds {

@@ -10,7 +10,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl ResponsePaneView {
     #[allow(clippy::too_many_arguments)]
@@ -26,21 +26,14 @@ impl ResponsePaneView {
         on_action: impl Fn(&mut V, ResponsePaneAction, &mut Window, &mut Context<V>) + 'static + Copy,
     ) -> Div {
         match ResponseDataService::extract_table_dataset(&resp.body) {
-            Err(err) => div().child(
-                Empty::new().header(
-                    EmptyHeader::new().description(
-                        EmptyDescription::new()
-                            .child(format!("Table viewer requires JSON data ({err}).")),
-                    ),
-                ),
-            ),
-            Ok(dataset) if dataset.columns.is_empty() => div().child(
-                Empty::new().header(
-                    EmptyHeader::new().description(
-                        EmptyDescription::new().child("JSON array is empty - no rows to display."),
-                    ),
-                ),
-            ),
+            Err(err) => div().child(Empty::new().header(EmptyHeader::new().description(
+                EmptyDescription::new().child(format!("Table viewer requires JSON data ({err}).")),
+            ))),
+            Ok(dataset) if dataset.columns.is_empty() => {
+                div().child(Empty::new().header(EmptyHeader::new().description(
+                    EmptyDescription::new().child("JSON array is empty - no rows to display."),
+                )))
+            }
             Ok(dataset) => {
                 let rows = ResponseDataService::filter_and_sort_table(
                     &dataset,
@@ -78,13 +71,11 @@ impl ResponsePaneView {
                             )
                             .when_some(search_input, |el, input| {
                                 el.child(
-                                    div()
-                                        .w(px(220.0))
-                                        .child(
-                                            Input::new(input)
-                                                .prefix(icon(IconName::Search).xsmall())
-                                                .xsmall(),
-                                        ),
+                                    div().w(px(220.0)).child(
+                                        Input::new(input)
+                                            .prefix(icon(IconName::Search).xsmall())
+                                            .xsmall(),
+                                    ),
                                 )
                             }),
                     )

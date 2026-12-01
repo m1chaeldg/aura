@@ -5,9 +5,7 @@ mod table_panel;
 mod tree_panel;
 mod visualize_panel;
 
-use crate::services::{
-    AggregationOp, ChartType, FormatService, ResponseLanguage,
-};
+use crate::services::{AggregationOp, ChartType, FormatService, ResponseLanguage};
 use crate::stores::{ResponseBodyMode, ResponseTab};
 use crate::theme::{icon, status_tag_variant, subtle_surface};
 use aura_core::model::{AuraResponse, TestAssertion};
@@ -22,7 +20,9 @@ use gpui_kit::component::list::ListItem;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::{Tag, TagVariant};
-use gpui_kit::component::{ActiveTheme as _, Selectable, Sizable, ThemeStyled as _, h_flex, v_flex};
+use gpui_kit::component::{
+    h_flex, v_flex, ActiveTheme as _, Selectable, Sizable, ThemeStyled as _,
+};
 use std::collections::HashSet;
 
 /// Actions emitted by `ResponsePaneView`.
@@ -264,15 +264,12 @@ impl ResponsePaneView {
                             .gap_2()
                             .child(Tag::info().small().child("In Progress"))
                             .child(
-                                Tag::secondary()
-                                    .outline()
-                                    .small()
-                                    .child(
-                                        h_flex()
-                                            .gap_1()
-                                            .child(icon(IconName::Clock).xsmall())
-                                            .child(elapsed_label.clone()),
-                                    ),
+                                Tag::secondary().outline().small().child(
+                                    h_flex()
+                                        .gap_1()
+                                        .child(icon(IconName::Clock).xsmall())
+                                        .child(elapsed_label.clone()),
+                                ),
                             ),
                     )
                     .child(
@@ -290,14 +287,12 @@ impl ResponsePaneView {
                     .gap_2()
                     .p_4()
                     .child(
-                        Tag::info()
-                            .outline()
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .child(icon(IconName::Clock).small())
-                                    .child(elapsed_label),
-                            ),
+                        Tag::info().outline().child(
+                            h_flex()
+                                .gap_1()
+                                .child(icon(IconName::Clock).small())
+                                .child(elapsed_label),
+                        ),
                     )
                     .child(
                         div()
@@ -306,12 +301,9 @@ impl ResponsePaneView {
                             .text_color(cx.theme().foreground)
                             .child("Sending request..."),
                     )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(text_muted)
-                            .child("Request is ongoing. The response will be displayed once completed."),
-                    ),
+                    .child(div().text_xs().text_color(text_muted).child(
+                        "Request is ongoing. The response will be displayed once completed.",
+                    )),
             )
     }
 
@@ -443,57 +435,47 @@ impl ResponsePaneView {
                                     .child(format!("{} {}", resp.status, resp.status_text)),
                             )
                             .child(
-                                Tag::secondary()
-                                    .outline()
-                                    .small()
-                                    .child(
-                                        h_flex()
-                                            .gap_1()
-                                            .child(icon(IconName::Clock).xsmall())
-                                            .child(match in_flight_elapsed_ms {
-                                                Some(ms) => Self::format_elapsed(ms),
-                                                None => format!("{} ms", resp.duration_ms),
-                                            }),
-                                    ),
+                                Tag::secondary().outline().small().child(
+                                    h_flex()
+                                        .gap_1()
+                                        .child(icon(IconName::Clock).xsmall())
+                                        .child(match in_flight_elapsed_ms {
+                                            Some(ms) => Self::format_elapsed(ms),
+                                            None => format!("{} ms", resp.duration_ms),
+                                        }),
+                                ),
                             )
                             .child(
-                                Tag::secondary()
-                                    .outline()
-                                    .small()
-                                    .child(
-                                        h_flex()
-                                            .gap_1()
-                                            .child(icon(IconName::Package).xsmall())
-                                            .child(Self::format_size(resp.size_bytes)),
-                                    ),
+                                Tag::secondary().outline().small().child(
+                                    h_flex()
+                                        .gap_1()
+                                        .child(icon(IconName::Package).xsmall())
+                                        .child(Self::format_size(resp.size_bytes)),
+                                ),
                             )
                             .when(!resp.captured_cookies.is_empty(), |el| {
                                 el.child(
-                                    Tag::info().small().child(format!(
-                                        "Cookies +{}",
-                                        resp.captured_cookies.len()
-                                    )),
+                                    Tag::info()
+                                        .small()
+                                        .child(format!("Cookies +{}", resp.captured_cookies.len())),
                                 )
                             })
                             .when(!resp.script_errors.is_empty(), |el| {
                                 el.child(
-                                    Tag::new()
-                                        .with_variant(TagVariant::Danger)
-                                        .small()
-                                        .child(
-                                            h_flex()
-                                                .gap_1()
-                                                .child(icon(IconName::TriangleAlert).xsmall())
-                                                .child(format!(
-                                                    "{} Script Error{}",
-                                                    resp.script_errors.len(),
-                                                    if resp.script_errors.len() == 1 {
-                                                        ""
-                                                    } else {
-                                                        "s"
-                                                    }
-                                                )),
-                                        ),
+                                    Tag::new().with_variant(TagVariant::Danger).small().child(
+                                        h_flex()
+                                            .gap_1()
+                                            .child(icon(IconName::TriangleAlert).xsmall())
+                                            .child(format!(
+                                                "{} Script Error{}",
+                                                resp.script_errors.len(),
+                                                if resp.script_errors.len() == 1 {
+                                                    ""
+                                                } else {
+                                                    "s"
+                                                }
+                                            )),
+                                    ),
                                 )
                             }),
                     )
@@ -530,17 +512,18 @@ impl ResponsePaneView {
                         let mut bar = TabBar::new("response-tabs");
                         for (tab, label) in tabs {
                             let is_active = tab == effective_tab;
-                            let mut item = Tab::new()
-                                .label(label)
-                                .selected(is_active)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    on_action(
-                                        this,
-                                        ResponsePaneAction::SelectTab(tab),
-                                        window,
-                                        cx,
-                                    );
-                                }));
+                            let mut item =
+                                Tab::new()
+                                    .label(label)
+                                    .selected(is_active)
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        on_action(
+                                            this,
+                                            ResponsePaneAction::SelectTab(tab),
+                                            window,
+                                            cx,
+                                        );
+                                    }));
                             if tab == ResponseTab::Tests && total_tests > 0 {
                                 let count_label = format!("{passed_tests}/{total_tests}");
                                 let badge = if passed_tests == total_tests {
@@ -648,12 +631,16 @@ impl ResponsePaneView {
                     .rounded_full()
                     .overflow_hidden()
                     .bg(cx.theme().secondary)
-                    .children(phases.iter().zip(colors.iter()).filter(|((_, ms), _)| *ms > 0).map(
-                        |((_, ms), color)| {
-                            let frac = (*ms as f32 / total).clamp(0.03, 1.0);
-                            div().h_full().flex_grow(frac).bg(*color)
-                        },
-                    )),
+                    .children(
+                        phases
+                            .iter()
+                            .zip(colors.iter())
+                            .filter(|((_, ms), _)| *ms > 0)
+                            .map(|((_, ms), color)| {
+                                let frac = (*ms as f32 / total).clamp(0.03, 1.0);
+                                div().h_full().flex_grow(frac).bg(*color)
+                            }),
+                    ),
             )
             .child(
                 h_flex()
@@ -674,10 +661,7 @@ impl ResponsePaneView {
             )
     }
 
-    fn render_script_errors_banner(
-        errors: &[aura_core::model::ScriptError],
-        cx: &App,
-    ) -> Div {
+    fn render_script_errors_banner(errors: &[aura_core::model::ScriptError], cx: &App) -> Div {
         let danger = cx.theme().danger;
         let radius = cx.theme().radius;
         v_flex()
@@ -691,15 +675,12 @@ impl ResponsePaneView {
                 v_flex()
                     .gap_1()
                     .child(
-                        Tag::new()
-                            .with_variant(TagVariant::Danger)
-                            .xsmall()
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .child(icon(IconName::TriangleAlert).xsmall())
-                                    .child(format!("{} Error", err.stage)),
-                            ),
+                        Tag::new().with_variant(TagVariant::Danger).xsmall().child(
+                            h_flex()
+                                .gap_1()
+                                .child(icon(IconName::TriangleAlert).xsmall())
+                                .child(format!("{} Error", err.stage)),
+                        ),
                     )
                     .child(
                         div()
@@ -868,7 +849,11 @@ impl ResponsePaneView {
                             .flex()
                             .items_center()
                             .gap_1()
-                            .child(mode_btn("resp-mode-pretty", "Pretty", ResponseBodyMode::Pretty))
+                            .child(mode_btn(
+                                "resp-mode-pretty",
+                                "Pretty",
+                                ResponseBodyMode::Pretty,
+                            ))
                             .child(mode_btn(
                                 "resp-mode-compress",
                                 "Compress",
@@ -1014,12 +999,7 @@ impl ResponsePaneView {
                                     .secondary()
                                     .rounded(ButtonRounded::Small)
                                     .on_click(cx.listener(move |this, _, window, cx| {
-                                        on_action(
-                                            this,
-                                            ResponsePaneAction::CopyBody,
-                                            window,
-                                            cx,
-                                        );
+                                        on_action(this, ResponsePaneAction::CopyBody, window, cx);
                                     })),
                             ),
                     ),
@@ -1115,56 +1095,59 @@ impl ResponsePaneView {
                             .child("Case-insensitive RFC 7230 headers"),
                     ),
             )
-            .child(v_flex().gap_1().min_w_0().children(
-                header_entries.into_iter().enumerate().map(|(idx, (k, v))| {
-                    h_flex()
-                        .items_start()
-                        .justify_between()
-                        .p_2()
-                        .rounded(radius)
-                        .bg(row_bg)
-                        .border_1()
-                        .border_color(border)
-                        .text_xs()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .items_start()
-                                .gap_2()
-                                .min_w_0()
-                                .flex_1()
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(key_color)
-                                        .flex_shrink_0()
-                                        .child(SelectableText::new(
-                                            ElementId::NamedInteger(
-                                                "resp-hdr-k".into(),
-                                                idx as u64,
-                                            ),
-                                            format!("{}:", k),
-                                        )),
-                                )
-                                .child(
-                                    div()
-                                        .font_family("monospace")
-                                        .text_color(fg_color)
-                                        .min_w_0()
-                                        .flex_1()
-                                        .whitespace_normal()
-                                        .child(SelectableText::new(
-                                            ElementId::NamedInteger(
-                                                "resp-hdr-v".into(),
-                                                idx as u64,
-                                            ),
-                                            v.clone(),
-                                        )),
-                                ),
-                        )
-                }),
-            ))
+            .child(
+                v_flex()
+                    .gap_1()
+                    .min_w_0()
+                    .children(header_entries.into_iter().enumerate().map(|(idx, (k, v))| {
+                        h_flex()
+                            .items_start()
+                            .justify_between()
+                            .p_2()
+                            .rounded(radius)
+                            .bg(row_bg)
+                            .border_1()
+                            .border_color(border)
+                            .text_xs()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_start()
+                                    .gap_2()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .child(
+                                        div()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(key_color)
+                                            .flex_shrink_0()
+                                            .child(SelectableText::new(
+                                                ElementId::NamedInteger(
+                                                    "resp-hdr-k".into(),
+                                                    idx as u64,
+                                                ),
+                                                format!("{}:", k),
+                                            )),
+                                    )
+                                    .child(
+                                        div()
+                                            .font_family("monospace")
+                                            .text_color(fg_color)
+                                            .min_w_0()
+                                            .flex_1()
+                                            .whitespace_normal()
+                                            .child(SelectableText::new(
+                                                ElementId::NamedInteger(
+                                                    "resp-hdr-v".into(),
+                                                    idx as u64,
+                                                ),
+                                                v.clone(),
+                                            )),
+                                    ),
+                            )
+                    })),
+            )
     }
 
     fn render_tests_tab<V: 'static>(
@@ -1210,27 +1193,21 @@ impl ResponsePaneView {
                             )
                             .when(total > 0, |el| {
                                 el.child(
-                                    Tag::new()
-                                        .with_variant(TagVariant::Success)
-                                        .xsmall()
-                                        .child(
-                                            h_flex()
-                                                .gap_1()
-                                                .child(icon(IconName::Check).size(px(11.0)))
-                                                .child(format!("{passed} Passed")),
-                                        ),
+                                    Tag::new().with_variant(TagVariant::Success).xsmall().child(
+                                        h_flex()
+                                            .gap_1()
+                                            .child(icon(IconName::Check).size(px(11.0)))
+                                            .child(format!("{passed} Passed")),
+                                    ),
                                 )
                                 .when(failed > 0, |el| {
                                     el.child(
-                                        Tag::new()
-                                            .with_variant(TagVariant::Danger)
-                                            .xsmall()
-                                            .child(
-                                                h_flex()
-                                                    .gap_1()
-                                                    .child(icon(IconName::X).size(px(11.0)))
-                                                    .child(format!("{failed} Failed")),
-                                            ),
+                                        Tag::new().with_variant(TagVariant::Danger).xsmall().child(
+                                            h_flex()
+                                                .gap_1()
+                                                .child(icon(IconName::X).size(px(11.0)))
+                                                .child(format!("{failed} Failed")),
+                                        ),
                                     )
                                 })
                             }),
@@ -1260,8 +1237,9 @@ impl ResponsePaneView {
             .child(if resp.assertions.is_empty() {
                 Empty::new()
                     .header(
-                        EmptyHeader::new()
-                            .description(EmptyDescription::new().child("No test assertions executed.")),
+                        EmptyHeader::new().description(
+                            EmptyDescription::new().child("No test assertions executed."),
+                        ),
                     )
                     .into_any_element()
             } else {
@@ -1296,10 +1274,7 @@ impl ResponsePaneView {
                         };
 
                         v_flex()
-                            .id(ElementId::NamedInteger(
-                                "resp-test-row".into(),
-                                idx as u64,
-                            ))
+                            .id(ElementId::NamedInteger("resp-test-row".into(), idx as u64))
                             .gap_1()
                             .px_2p5()
                             .py_1p5()
@@ -1447,8 +1422,9 @@ impl ResponsePaneView {
             .child(if resp.console_logs.is_empty() {
                 Empty::new()
                     .header(
-                        EmptyHeader::new()
-                            .description(EmptyDescription::new().child("No console output recorded.")),
+                        EmptyHeader::new().description(
+                            EmptyDescription::new().child("No console output recorded."),
+                        ),
                     )
                     .into_any_element()
             } else if let Some(ed) = console_editor {

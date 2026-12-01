@@ -11,8 +11,8 @@ pub use codec::{
 };
 pub use parser::{parse_proto_file, sample_json_for_message};
 pub use reflection::{
-    ServerReflectionRequestKind, ServerReflectionResult, decode_file_descriptor_proto_bytes,
-    decode_server_reflection_response, encode_server_reflection_request,
+    decode_file_descriptor_proto_bytes, decode_server_reflection_response,
+    encode_server_reflection_request, ServerReflectionRequestKind, ServerReflectionResult,
 };
 pub use schema::{
     ProtoEnum, ProtoField, ProtoMessage, ProtoMethod, ProtoSchema, ProtoService, RpcCardinality,

@@ -103,26 +103,42 @@ pub fn parse_load_cli_args(args: &[String]) -> Result<LoadCliOptions> {
                 env_path = Some(PathBuf::from(next_val(&mut i, arg)?));
             }
             "-u" | "--vus" | "--concurrency" => {
-                cfg.concurrency = next_val(&mut i, arg)?.parse::<usize>().context("invalid --vus")?;
+                cfg.concurrency = next_val(&mut i, arg)?
+                    .parse::<usize>()
+                    .context("invalid --vus")?;
             }
             "-n" | "--iterations" => {
-                cfg.total_iterations = next_val(&mut i, arg)?.parse::<usize>().context("invalid --iterations")?;
+                cfg.total_iterations = next_val(&mut i, arg)?
+                    .parse::<usize>()
+                    .context("invalid --iterations")?;
             }
             "-d" | "--duration" => {
-                cfg.duration_secs = Some(next_val(&mut i, arg)?.parse::<f64>().context("invalid --duration")?);
+                cfg.duration_secs = Some(
+                    next_val(&mut i, arg)?
+                        .parse::<f64>()
+                        .context("invalid --duration")?,
+                );
             }
             "--ramp-up" => {
-                cfg.ramp_up_secs = next_val(&mut i, arg)?.parse::<f64>().context("invalid --ramp-up")?;
+                cfg.ramp_up_secs = next_val(&mut i, arg)?
+                    .parse::<f64>()
+                    .context("invalid --ramp-up")?;
             }
             "--ramp-down" => {
-                cfg.ramp_down_secs = next_val(&mut i, arg)?.parse::<f64>().context("invalid --ramp-down")?;
+                cfg.ramp_down_secs = next_val(&mut i, arg)?
+                    .parse::<f64>()
+                    .context("invalid --ramp-down")?;
             }
             "--stages" => {
                 let raw = next_val(&mut i, arg)?;
                 cfg.stages = parse_stages_spec(&raw)?;
             }
             "--target-rps" => {
-                cfg.target_rps = Some(next_val(&mut i, arg)?.parse::<f64>().context("invalid --target-rps")?);
+                cfg.target_rps = Some(
+                    next_val(&mut i, arg)?
+                        .parse::<f64>()
+                        .context("invalid --target-rps")?,
+                );
             }
             "--think-uniform" => {
                 let raw = next_val(&mut i, arg)?;
@@ -221,8 +237,7 @@ pub fn parse_load_cli_args(args: &[String]) -> Result<LoadCliOptions> {
         ));
     }
 
-    let resolved_target = target_path
-        .unwrap_or_else(|| workspace_path.clone().unwrap_or_default());
+    let resolved_target = target_path.unwrap_or_else(|| workspace_path.clone().unwrap_or_default());
 
     Ok(LoadCliOptions {
         target_path: resolved_target,
@@ -276,7 +291,10 @@ pub fn collect_aura_requests(target: &Path) -> Result<Vec<AuraRequest>> {
         reqs.push(req);
     }
     if reqs.is_empty() {
-        return Err(anyhow!("No .aura or .toml request files found under {}", target.display()));
+        return Err(anyhow!(
+            "No .aura or .toml request files found under {}",
+            target.display()
+        ));
     }
     Ok(reqs)
 }
@@ -295,7 +313,10 @@ pub fn run_headless_load_sync(args: &[String]) -> i32 {
         return 0;
     }
 
-    let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
         Ok(r) => r,
         Err(e) => {
             eprintln!("Failed to initialize async runtime: {e}");
@@ -319,10 +340,7 @@ pub fn run_headless_load_sync(args: &[String]) -> i32 {
 }
 
 pub async fn execute_headless_load(opts: LoadCliOptions) -> Result<RunnerReport> {
-    let ws_root = opts
-        .workspace_path
-        .as_deref()
-        .unwrap_or(&opts.target_path);
+    let ws_root = opts.workspace_path.as_deref().unwrap_or(&opts.target_path);
 
     let mut cfg = opts.runner_config.clone();
     let mut ctx = TemplateContext::new();
@@ -334,7 +352,10 @@ pub async fn execute_headless_load(opts: LoadCliOptions) -> Result<RunnerReport>
         if opts.env_path.is_none() {
             if let Some(ref env_name) = profile.environment_name {
                 let envs = aura_sync::load_environments_from_dir(ws_root);
-                if let Some(env_prof) = envs.into_iter().find(|e| e.1.name.eq_ignore_ascii_case(env_name)) {
+                if let Some(env_prof) = envs
+                    .into_iter()
+                    .find(|e| e.1.name.eq_ignore_ascii_case(env_name))
+                {
                     for var in env_prof.1.variables {
                         if var.enabled {
                             ctx.environment_vars.insert(var.key, var.value);
@@ -351,12 +372,14 @@ pub async fn execute_headless_load(opts: LoadCliOptions) -> Result<RunnerReport>
             _ => None,
         };
         let paths = aura_sync::collect_ordered_request_paths(ws_root, scope_folder.as_deref())?;
-        let override_map: std::collections::HashMap<String, &aura_sync::LoadProfileRequestOverride> =
-            profile
-                .request_overrides
-                .iter()
-                .map(|o| (o.relative_path.clone(), o))
-                .collect();
+        let override_map: std::collections::HashMap<
+            String,
+            &aura_sync::LoadProfileRequestOverride,
+        > = profile
+            .request_overrides
+            .iter()
+            .map(|o| (o.relative_path.clone(), o))
+            .collect();
 
         let mut reqs = Vec::new();
         for p in paths {
@@ -367,8 +390,9 @@ pub async fn execute_headless_load(opts: LoadCliOptions) -> Result<RunnerReport>
                 }
             }
             let content = tokio::fs::read_to_string(&p).await?;
-            let mut req = aura::parser::parse_request(&content)
-                .or_else(|_| aura_sync::toml_to_request(&content, None).map_err(|e| anyhow!("{e}")))?;
+            let mut req = aura::parser::parse_request(&content).or_else(|_| {
+                aura_sync::toml_to_request(&content, None).map_err(|e| anyhow!("{e}"))
+            })?;
             if let Some(ov) = override_map.get(&rel) {
                 let flow = req.flow.get_or_insert_with(Default::default);
                 if let Some(w) = ov.weight_percent {
@@ -390,7 +414,9 @@ pub async fn execute_headless_load(opts: LoadCliOptions) -> Result<RunnerReport>
             reqs.push(req);
         }
         if reqs.is_empty() {
-            return Err(anyhow!("No included requests found for profile '{prof_name}'"));
+            return Err(anyhow!(
+                "No included requests found for profile '{prof_name}'"
+            ));
         }
         reqs
     } else {
@@ -461,7 +487,20 @@ fn print_cli_summary(report: &RunnerReport) {
 
     let aggs = compute_aggregate_report(&report.execution_log, report.total_duration_ms);
     if !aggs.is_empty() {
-        println!("\n{:<28} {:<7} {:>7} {:>8} {:>7} {:>7} {:>7} {:>7} {:>7} {:>8} {:>8}", "Endpoint", "Method", "Samples", "Avg(ms)", "Med", "p95", "p99", "Err%", "RPS", "KB/s", "Max");
+        println!(
+            "\n{:<28} {:<7} {:>7} {:>8} {:>7} {:>7} {:>7} {:>7} {:>7} {:>8} {:>8}",
+            "Endpoint",
+            "Method",
+            "Samples",
+            "Avg(ms)",
+            "Med",
+            "p95",
+            "p99",
+            "Err%",
+            "RPS",
+            "KB/s",
+            "Max"
+        );
         for a in aggs {
             println!(
                 "{:<28} {:<7} {:>7} {:>8.1} {:>7} {:>7} {:>7} {:>6.1}% {:>7.2} {:>8.2} {:>7}",
@@ -537,18 +576,16 @@ fn runner_config_from_workspace_profile(
         None
     };
 
-    let sla_thresholds = if p.sla_p95_ms.is_some()
-        || p.sla_p99_ms.is_some()
-        || p.sla_error_rate_percent.is_some()
-    {
-        Some(SlaThresholds {
-            max_p95_ms: p.sla_p95_ms,
-            max_p99_ms: p.sla_p99_ms,
-            max_error_rate_percent: p.sla_error_rate_percent,
-        })
-    } else {
-        None
-    };
+    let sla_thresholds =
+        if p.sla_p95_ms.is_some() || p.sla_p99_ms.is_some() || p.sla_error_rate_percent.is_some() {
+            Some(SlaThresholds {
+                max_p95_ms: p.sla_p95_ms,
+                max_p99_ms: p.sla_p99_ms,
+                max_error_rate_percent: p.sla_error_rate_percent,
+            })
+        } else {
+            None
+        };
 
     let (duration_secs, stages, ramp_down_secs) = match p.profile_mode.as_str() {
         "Duration" => (Some(p.duration_secs.unwrap_or(20.0)), Vec::new(), 0.0),

@@ -10,7 +10,7 @@ use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader};
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
@@ -60,10 +60,12 @@ impl RequestEditorView {
             )
             .when(items.is_empty(), |el| {
                 el.child(
-                    Empty::new().header(EmptyHeader::new().description(
-                        EmptyDescription::new()
-                            .child("No form fields defined. Click 'Add Field' to start."),
-                    )),
+                    Empty::new().header(
+                        EmptyHeader::new().description(
+                            EmptyDescription::new()
+                                .child("No form fields defined. Click 'Add Field' to start."),
+                        ),
+                    ),
                 )
             })
             .children(items.iter().enumerate().map(|(idx, item)| {
@@ -189,10 +191,12 @@ impl RequestEditorView {
             )
             .when(parts.is_empty(), |el| {
                 el.child(
-                    Empty::new().header(EmptyHeader::new().description(
-                        EmptyDescription::new()
-                            .child("No multipart fields defined. Click 'Add Part' to start."),
-                    )),
+                    Empty::new().header(
+                        EmptyHeader::new().description(
+                            EmptyDescription::new()
+                                .child("No multipart fields defined. Click 'Add Part' to start."),
+                        ),
+                    ),
                 )
             })
             .children(parts.iter().enumerate().map(|(idx, part)| {
@@ -229,15 +233,13 @@ impl RequestEditorView {
                                     .child(name),
                             )
                             .child(div().text_xs().text_color(muted).child("="))
-                            .child(
-                                div().text_xs().min_w_0().child(render_templated_text(
-                                    ElementId::NamedInteger("multipart-val".into(), idx as u64),
-                                    &display_val,
-                                    &tpl_ctx,
-                                    normal,
-                                    cx,
-                                )),
-                            ),
+                            .child(div().text_xs().min_w_0().child(render_templated_text(
+                                ElementId::NamedInteger("multipart-val".into(), idx as u64),
+                                &display_val,
+                                &tpl_ctx,
+                                normal,
+                                cx,
+                            ))),
                     )
                     .child(
                         Button::new(ElementId::NamedInteger("del-multipart".into(), idx as u64))

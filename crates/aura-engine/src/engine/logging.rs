@@ -33,10 +33,7 @@ pub(super) fn is_sensitive_header(name: &str) -> bool {
     )
 }
 
-pub(super) fn format_kv_for_log(
-    pairs: &[(String, String)],
-    redact_sensitive_keys: bool,
-) -> String {
+pub(super) fn format_kv_for_log(pairs: &[(String, String)], redact_sensitive_keys: bool) -> String {
     if pairs.is_empty() {
         return "[]".to_string();
     }
@@ -155,7 +152,10 @@ mod tests {
     fn test_format_kv_for_log_redacts_sensitive_headers() {
         let pairs = vec![
             ("Content-Type".to_string(), "application/json".to_string()),
-            ("Authorization".to_string(), "Bearer secret-token".to_string()),
+            (
+                "Authorization".to_string(),
+                "Bearer secret-token".to_string(),
+            ),
             ("X-API-Key".to_string(), "my-secret-key".to_string()),
         ];
         let formatted = format_kv_for_log(&pairs, true);

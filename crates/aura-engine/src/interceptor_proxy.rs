@@ -50,8 +50,9 @@ impl MitmAuthority {
         let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
             .map_err(|_| anyhow!("Failed to generate Root CA ECDSA P-256 keypair"))?;
         let ca_pkcs8 = pkcs8.as_ref().to_vec();
-        let ca_key_pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &ca_pkcs8, &rng)
-            .map_err(|_| anyhow!("Failed to parse generated Root CA keypair"))?;
+        let ca_key_pair =
+            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &ca_pkcs8, &rng)
+                .map_err(|_| anyhow!("Failed to parse generated Root CA keypair"))?;
 
         let ca_cert_der = build_signed_x509_cert(
             "Aura Proxy Root CA",
@@ -299,7 +300,9 @@ async fn read_http_frame<R: AsyncRead + Unpin>(
     }))
 }
 
-async fn read_http_message<R: AsyncRead + Unpin>(reader: &mut BufReader<R>) -> Result<Option<ParsedHttpMsg>> {
+async fn read_http_message<R: AsyncRead + Unpin>(
+    reader: &mut BufReader<R>,
+) -> Result<Option<ParsedHttpMsg>> {
     read_http_frame(reader, BodyEofPolicy::EmptyOnNoLength).await
 }
 
@@ -428,7 +431,10 @@ async fn forward_and_capture<C: AsyncRead + AsyncWrite + Unpin>(
     });
 
     let mut wire = format!("{method_str} {origin_path} HTTP/1.1\r\n");
-    if !ordered_headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+    if !ordered_headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("host"))
+    {
         let host_hdr = match parsed.port() {
             Some(p) => format!("{up_host}:{p}"),
             None => up_host.clone(),
@@ -454,7 +460,8 @@ async fn forward_and_capture<C: AsyncRead + AsyncWrite + Unpin>(
 
     let resp_msg = if up_is_https {
         // Upstream TLS allows self-signed loopback or standard endpoints cleanly in proxy mode
-        let connector: TlsConnector = crate::tls::build_tls_connector(false, vec![b"http/1.1".to_vec()])?;
+        let connector: TlsConnector =
+            crate::tls::build_tls_connector(false, vec![b"http/1.1".to_vec()])?;
         let sni = ServerName::try_from(up_host.clone())
             .map_err(|_| anyhow!("Invalid TLS server name '{up_host}'"))?;
         let mut tls_up = connector.connect(sni, tcp).await?;
@@ -488,7 +495,10 @@ async fn forward_and_capture<C: AsyncRead + AsyncWrite + Unpin>(
         }
         resp_wire.push_str(&format!("{k}: {v}\r\n"));
     }
-    resp_wire.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n", resp_msg.body.len()));
+    resp_wire.push_str(&format!(
+        "Content-Length: {}\r\nConnection: close\r\n\r\n",
+        resp_msg.body.len()
+    ));
     client_stream.write_all(resp_wire.as_bytes()).await?;
     client_stream.write_all(&resp_msg.body).await?;
 
@@ -729,7 +739,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_read_http_message_content_length() {
-        let raw = b"POST /items HTTP/1.1\r\nHost: example.com\r\nContent-Length: 11\r\n\r\nhello=world";
+        let raw =
+            b"POST /items HTTP/1.1\r\nHost: example.com\r\nContent-Length: 11\r\n\r\nhello=world";
         let mut reader = BufReader::new(&raw[..]);
         let msg = read_http_message(&mut reader).await.unwrap().unwrap();
         assert_eq!(msg.start_line, "POST /items HTTP/1.1");
@@ -763,7 +774,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_read_http_message_rejects_malformed_chunk_size() {
-        let raw = b"POST /bad HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nNOTHEX\r\nhello\r\n0\r\n\r\n";
+        let raw =
+            b"POST /bad HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nNOTHEX\r\nhello\r\n0\r\n\r\n";
         let mut reader = BufReader::new(&raw[..]);
         let res = read_http_message(&mut reader).await;
         assert!(res.is_err(), "Malformed chunk size must return Err");
@@ -788,9 +800,18 @@ mod tests {
 
     #[test]
     fn test_split_host_port() {
-        assert_eq!(split_host_port("example.com:8443", 443), ("example.com".to_string(), 8443));
-        assert_eq!(split_host_port("example.com", 443), ("example.com".to_string(), 443));
-        assert_eq!(split_host_port("[::1]:9000", 443), ("::1".to_string(), 9000));
+        assert_eq!(
+            split_host_port("example.com:8443", 443),
+            ("example.com".to_string(), 8443)
+        );
+        assert_eq!(
+            split_host_port("example.com", 443),
+            ("example.com".to_string(), 443)
+        );
+        assert_eq!(
+            split_host_port("[::1]:9000", 443),
+            ("::1".to_string(), 9000)
+        );
         assert_eq!(split_host_port("[::1]", 443), ("::1".to_string(), 443));
     }
 }

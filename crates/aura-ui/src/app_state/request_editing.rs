@@ -304,8 +304,9 @@ impl AuraAppState {
                 false
             }
             Err(_) => {
-                self.setting_timeout_error =
-                    Some("Timeout must be a valid integer (0 = unlimited, or 100 - 300000)".to_string());
+                self.setting_timeout_error = Some(
+                    "Timeout must be a valid integer (0 = unlimited, or 100 - 300000)".to_string(),
+                );
                 false
             }
         }
@@ -315,7 +316,8 @@ impl AuraAppState {
         self.setting_max_redirects_draft = Some(text.to_string());
         let trimmed = text.trim();
         if trimmed.is_empty() {
-            self.setting_max_redirects_error = Some("Max redirects is required (0 - 50)".to_string());
+            self.setting_max_redirects_error =
+                Some("Max redirects is required (0 - 50)".to_string());
             return false;
         }
         match trimmed.parse::<usize>() {
@@ -334,11 +336,13 @@ impl AuraAppState {
                 true
             }
             Ok(_) => {
-                self.setting_max_redirects_error = Some("Max redirects must be between 0 and 50".to_string());
+                self.setting_max_redirects_error =
+                    Some("Max redirects must be between 0 and 50".to_string());
                 false
             }
             Err(_) => {
-                self.setting_max_redirects_error = Some("Max redirects must be a valid integer (0 - 50)".to_string());
+                self.setting_max_redirects_error =
+                    Some("Max redirects must be a valid integer (0 - 50)".to_string());
                 false
             }
         }
@@ -507,7 +511,10 @@ impl AuraAppState {
             &collection_root,
             new_settings.as_ref(),
         )?;
-        if let Some(col) = self.workspace_store.collection_for_path_mut(&collection_root) {
+        if let Some(col) = self
+            .workspace_store
+            .collection_for_path_mut(&collection_root)
+        {
             col.settings = new_settings;
         }
         self.parent_settings_modal = None;
@@ -634,9 +641,15 @@ impl AuraAppState {
                     if let Some(eq_pos) = pair.find('=') {
                         let k = &pair[..eq_pos];
                         let v = &pair[eq_pos + 1..];
-                        new_params.push(aura_core::model::ParamItem::new(k.to_string(), v.to_string()));
+                        new_params.push(aura_core::model::ParamItem::new(
+                            k.to_string(),
+                            v.to_string(),
+                        ));
                     } else if !pair.is_empty() {
-                        new_params.push(aura_core::model::ParamItem::new(pair.to_string(), String::new()));
+                        new_params.push(aura_core::model::ParamItem::new(
+                            pair.to_string(),
+                            String::new(),
+                        ));
                     }
                 }
             }
@@ -652,7 +665,11 @@ impl AuraAppState {
             None => req.url.clone(),
         };
 
-        let enabled_params: Vec<_> = req.params.iter().filter(|p| p.enabled && !p.key.is_empty()).collect();
+        let enabled_params: Vec<_> = req
+            .params
+            .iter()
+            .filter(|p| p.enabled && !p.key.is_empty())
+            .collect();
         if enabled_params.is_empty() {
             req.url = base_url;
         } else {
@@ -854,8 +871,11 @@ impl AuraAppState {
 
     pub fn set_aws_use_profile(&mut self, use_profile_val: bool) {
         if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-            if let aura_core::model::AuthConfig::AwsSigV4 { use_profile, profile, .. } =
-                &mut tab.request.auth
+            if let aura_core::model::AuthConfig::AwsSigV4 {
+                use_profile,
+                profile,
+                ..
+            } = &mut tab.request.auth
             {
                 *use_profile = use_profile_val;
                 if use_profile_val && profile.trim().is_empty() {
@@ -975,5 +995,4 @@ impl AuraAppState {
     // =========================================================================
     // Editor Dialog Operations
     // =========================================================================
-
 }

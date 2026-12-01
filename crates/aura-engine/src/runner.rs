@@ -291,11 +291,7 @@ impl ResolvedSchedule {
                 .max()
                 .unwrap_or(1)
                 .max(1);
-            let total_secs: f64 = cfg
-                .stages
-                .iter()
-                .map(|s| s.duration_secs.max(0.01))
-                .sum();
+            let total_secs: f64 = cfg.stages.iter().map(|s| s.duration_secs.max(0.01)).sum();
             return Self {
                 max_vus,
                 is_time_boxed: true,
@@ -515,8 +511,14 @@ pub async fn run_collection(
     config: RunnerConfig,
     log_tx: Option<mpsc::UnboundedSender<RunnerExecutionRecord>>,
 ) -> RunnerReport {
-    run_collection_with_options(requests, context, ExecutionOptions::default(), config, log_tx)
-        .await
+    run_collection_with_options(
+        requests,
+        context,
+        ExecutionOptions::default(),
+        config,
+        log_tx,
+    )
+    .await
 }
 
 pub async fn run_collection_with_options(

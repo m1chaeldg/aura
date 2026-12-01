@@ -10,7 +10,7 @@ use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader};
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
@@ -94,11 +94,11 @@ impl RequestEditorView {
             .when(headers.is_empty(), |el| {
                 el.child(
                     Empty::new()
-                        .header(EmptyHeader::new().description(
-                            EmptyDescription::new().child(
+                        .header(
+                            EmptyHeader::new().description(EmptyDescription::new().child(
                                 "No custom headers defined. Click 'Add Header' or pick a preset.",
-                            ),
-                        ))
+                            )),
+                        )
                         .child(
                             Button::new("btn-add-first-header")
                                 .icon(icon(IconName::Plus))

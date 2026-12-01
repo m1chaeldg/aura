@@ -270,7 +270,8 @@ impl From<AuraRequest> for AuraFileRequest {
             flow: req.flow,
             body: req.body,
             scripts: ScriptHooks {
-                pre_request: (!req.scripts.pre_request.is_empty()).then_some(req.scripts.pre_request),
+                pre_request: (!req.scripts.pre_request.is_empty())
+                    .then_some(req.scripts.pre_request),
                 post_response: (!req.scripts.post_response.is_empty())
                     .then_some(req.scripts.post_response),
             },
@@ -298,5 +299,9 @@ fn split_tilde_key(key: String) -> (String, bool) {
 }
 
 fn encode_tilde_key(key: String, enabled: bool) -> String {
-    if enabled { key } else { format!("{key}~") }
+    if enabled {
+        key
+    } else {
+        format!("{key}~")
+    }
 }

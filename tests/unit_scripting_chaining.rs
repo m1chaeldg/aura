@@ -1,5 +1,5 @@
 use aura_core::assertions::{
-    evaluate_assertions, parse_assert_block, parse_assertion_line, parse_assertion_kv,
+    evaluate_assertions, parse_assert_block, parse_assertion_kv, parse_assertion_line,
     serialize_assertion_kv, AssertOperator, DeclarativeAssertion,
 };
 use aura_core::model::AuraResponse;

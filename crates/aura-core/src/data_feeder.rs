@@ -149,7 +149,10 @@ impl DataFeeder {
     }
 }
 
-pub fn load_data_rows_from_file(path: &Path, delimiter: char) -> Result<Vec<HashMap<String, String>>> {
+pub fn load_data_rows_from_file(
+    path: &Path,
+    delimiter: char,
+) -> Result<Vec<HashMap<String, String>>> {
     let content = std::fs::read_to_string(path)
         .with_context(|| format!("Failed to read data feeder file: {}", path.display()))?;
     parse_data_content(&content, path, delimiter)
@@ -184,7 +187,9 @@ pub fn parse_json_rows(raw: &str) -> Result<Vec<HashMap<String, String>>> {
         if let Some(map) = json_obj_to_string_map(&val) {
             return Ok(vec![map]);
         }
-        return Err(anyhow!("JSON data feeder must contain an array of objects or NDJSON lines"));
+        return Err(anyhow!(
+            "JSON data feeder must contain an array of objects or NDJSON lines"
+        ));
     }
 
     // NDJSON fallback (one JSON object per non-empty line)
@@ -222,10 +227,7 @@ pub fn parse_csv_rows(raw: &str, delimiter: char) -> Vec<HashMap<String, String>
     if records.len() < 2 {
         return Vec::new();
     }
-    let headers: Vec<String> = records[0]
-        .iter()
-        .map(|h| h.trim().to_string())
-        .collect();
+    let headers: Vec<String> = records[0].iter().map(|h| h.trim().to_string()).collect();
 
     let mut out = Vec::with_capacity(records.len() - 1);
     for row in records.into_iter().skip(1) {

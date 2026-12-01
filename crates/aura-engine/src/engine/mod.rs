@@ -11,7 +11,7 @@ use aura_core::graphql::{parse_introspection_response, GraphQLSchema, INTROSPECT
 use aura_core::grpc::parse_proto_file;
 use aura_core::interceptor::InterceptorManager;
 use aura_core::model::{
-    AuthConfig, AuraRequest, AuraResponse, BodyType, ClientCertificateConfig, HttpMethod,
+    AuraRequest, AuraResponse, AuthConfig, BodyType, ClientCertificateConfig, HttpMethod,
     ProxyConfig, RequestProtocol, SseEvent,
 };
 use aura_core::templating::TemplateContext;
@@ -19,7 +19,7 @@ use auth_render::{
     apply_rendered_auth, maybe_handle_auth_challenge, render_auth_config, AuthChallengeContext,
 };
 use body_builder::attach_request_body;
-use logging::{MAX_LOG_PAYLOAD_LEN, describe_reqwest_error, format_kv_for_log, truncate_for_log};
+use logging::{describe_reqwest_error, format_kv_for_log, truncate_for_log, MAX_LOG_PAYLOAD_LEN};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use script_runner::{build_script_http_handler, run_post_and_test_scripts, run_pre_request_script};
 use std::collections::HashMap;
@@ -135,13 +135,23 @@ pub async fn execute_request_with_options(
         .params
         .iter()
         .filter(|p| p.enabled)
-        .map(|p| (active_context.render(&p.key), active_context.render(&p.value)))
+        .map(|p| {
+            (
+                active_context.render(&p.key),
+                active_context.render(&p.value),
+            )
+        })
         .collect();
     let mut header_pairs: Vec<(String, String)> = req
         .headers
         .iter()
         .filter(|h| h.enabled)
-        .map(|h| (active_context.render(&h.key), active_context.render(&h.value)))
+        .map(|h| {
+            (
+                active_context.render(&h.key),
+                active_context.render(&h.value),
+            )
+        })
         .collect();
 
     if let Some(ref mgr) = options.interceptor {
@@ -204,12 +214,11 @@ pub async fn execute_request_with_options(
     let start_time = Instant::now();
     let resp = request_builder.send().await.map_err(|e| {
         let elapsed_ms = start_time.elapsed().as_millis() as u64;
-        let details =
-            describe_reqwest_error(
-                &e,
-                req.settings.effective_timeout_ms(),
-                req.settings.effective_max_redirects(),
-            );
+        let details = describe_reqwest_error(
+            &e,
+            req.settings.effective_timeout_ms(),
+            req.settings.effective_max_redirects(),
+        );
         tracing::error!(
             target: "aura_engine",
             method = %req.method,
@@ -478,8 +487,8 @@ async fn maybe_refresh_oauth2(req: &mut AuraRequest, active_context: &TemplateCo
         &mut rendered_oauth,
         req.settings.effective_verify_ssl(),
     )
-        .await
-        .unwrap_or(false)
+    .await
+    .unwrap_or(false)
     {
         if let (
             AuthConfig::OAuth2 {
@@ -510,11 +519,7 @@ async fn build_http_client(
     active_context: &TemplateContext,
     options: &ExecutionOptions,
     rendered_url: &str,
-) -> Result<(
-    reqwest::Client,
-    Option<crate::proxy::ActiveTunnel>,
-    u64,
-)> {
+) -> Result<(reqwest::Client, Option<crate::proxy::ActiveTunnel>, u64)> {
     let mut client_builder = reqwest::Client::builder()
         .danger_accept_invalid_certs(!req.settings.effective_verify_ssl());
     let timeout_ms = req.settings.effective_timeout_ms();
@@ -530,7 +535,10 @@ async fn build_http_client(
             enabled: matched_cert.enabled,
             domain: matched_cert.domain.clone(),
             cert_path: active_context.render(&matched_cert.cert_path),
-            key_path: matched_cert.key_path.as_ref().map(|k| active_context.render(k)),
+            key_path: matched_cert
+                .key_path
+                .as_ref()
+                .map(|k| active_context.render(k)),
             passphrase: matched_cert
                 .passphrase
                 .as_ref()

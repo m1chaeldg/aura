@@ -41,17 +41,23 @@ pub fn parse_mock_cli_args(args: &[String]) -> Result<MockCliOptions> {
             }
             "-c" | "--config" => {
                 i += 1;
-                let val = args.get(i).ok_or_else(|| anyhow!("Missing value for --config"))?;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| anyhow!("Missing value for --config"))?;
                 opts.config_path = Some(PathBuf::from(val));
             }
             "--host" => {
                 i += 1;
-                let val = args.get(i).ok_or_else(|| anyhow!("Missing value for --host"))?;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| anyhow!("Missing value for --host"))?;
                 opts.host = Some(val.clone());
             }
             "-p" | "--port" => {
                 i += 1;
-                let val = args.get(i).ok_or_else(|| anyhow!("Missing value for --port"))?;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| anyhow!("Missing value for --port"))?;
                 opts.port = Some(val.parse::<u16>().context("Invalid --port number")?);
             }
             "--max-body-bytes" => {

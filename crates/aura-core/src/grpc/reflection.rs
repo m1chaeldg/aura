@@ -231,8 +231,8 @@ fn decode_descriptor_enum(bytes: &[u8]) -> Result<ProtoEnum> {
         match ((tag >> 3) as u32, (tag & 0x7) as u8) {
             (1, 2) => {
                 let len = read_varint(bytes, &mut pos)? as usize;
-                name = String::from_utf8_lossy(&bytes[pos..(pos + len).min(bytes.len())])
-                    .to_string();
+                name =
+                    String::from_utf8_lossy(&bytes[pos..(pos + len).min(bytes.len())]).to_string();
                 pos += len.min(bytes.len() - pos);
             }
             (2, 2) => {
@@ -272,8 +272,8 @@ fn decode_descriptor_message(bytes: &[u8], pkg: &str) -> Result<ProtoMessage> {
         match ((tag >> 3) as u32, (tag & 0x7) as u8) {
             (1, 2) => {
                 let len = read_varint(bytes, &mut pos)? as usize;
-                name = String::from_utf8_lossy(&bytes[pos..(pos + len).min(bytes.len())])
-                    .to_string();
+                name =
+                    String::from_utf8_lossy(&bytes[pos..(pos + len).min(bytes.len())]).to_string();
                 pos += len.min(bytes.len() - pos);
             }
             (2, 2) => {
@@ -344,8 +344,8 @@ fn decode_descriptor_service(bytes: &[u8], pkg: &str) -> Result<ProtoService> {
         match ((tag >> 3) as u32, (tag & 0x7) as u8) {
             (1, 2) => {
                 let len = read_varint(bytes, &mut pos)? as usize;
-                name = String::from_utf8_lossy(&bytes[pos..(pos + len).min(bytes.len())])
-                    .to_string();
+                name =
+                    String::from_utf8_lossy(&bytes[pos..(pos + len).min(bytes.len())]).to_string();
                 pos += len.min(bytes.len() - pos);
             }
             (2, 2) => {

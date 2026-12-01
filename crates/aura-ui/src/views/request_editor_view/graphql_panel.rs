@@ -7,12 +7,12 @@ use aura_core::graphql::{lint_graphql_query, GraphQLSchema};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::Disableable as _;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::input::Editor;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tag::{Tag, TagVariant};
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
-use gpui_kit::base::Disableable as _;
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
@@ -31,10 +31,7 @@ impl RequestEditorView {
     ) -> Div {
         let diagnostics = lint_graphql_query(query, schema);
         let has_diagnostics = !diagnostics.is_empty();
-        let err_count = diagnostics
-            .iter()
-            .filter(|d| d.severity == "error")
-            .count();
+        let err_count = diagnostics.iter().filter(|d| d.severity == "error").count();
         let warn_count = diagnostics.len().saturating_sub(err_count);
 
         let schema_types_count = schema.map(|s| s.types.len()).unwrap_or(0);
@@ -108,11 +105,7 @@ impl RequestEditorView {
                         el.child(
                             Button::new("gql-toggle-schema-btn")
                                 .icon(icon(IconName::Braces))
-                                .label(if show_schema {
-                                    "Hide Schema"
-                                } else {
-                                    "Schema"
-                                })
+                                .label(if show_schema { "Hide Schema" } else { "Schema" })
                                 .xsmall()
                                 .ghost()
                                 .rounded(ButtonRounded::Small)
@@ -149,24 +142,26 @@ impl RequestEditorView {
                             .child("Autocomplete: Ctrl+Space"),
                     ),
             )
-            .child(if let Some(editor) = inputs.get_editor(&InputKey::GraphQLQuery) {
-                div()
-                    .h(px(280.0))
-                    .w_full()
-                    .rounded(cx.theme().radius)
-                    .border_1()
-                    .border_color(if err_count > 0 { danger_fg } else { border })
-                    .overflow_hidden()
-                    .child(Editor::new(editor).h(px(280.0)).w_full())
-                    .into_any_element()
-            } else {
-                div()
-                    .p_2()
-                    .text_xs()
-                    .text_color(normal)
-                    .child(query.to_string())
-                    .into_any_element()
-            });
+            .child(
+                if let Some(editor) = inputs.get_editor(&InputKey::GraphQLQuery) {
+                    div()
+                        .h(px(280.0))
+                        .w_full()
+                        .rounded(cx.theme().radius)
+                        .border_1()
+                        .border_color(if err_count > 0 { danger_fg } else { border })
+                        .overflow_hidden()
+                        .child(Editor::new(editor).h(px(280.0)).w_full())
+                        .into_any_element()
+                } else {
+                    div()
+                        .p_2()
+                        .text_xs()
+                        .text_color(normal)
+                        .child(query.to_string())
+                        .into_any_element()
+                },
+            );
 
         let variables_pane = v_flex()
             .w(px(260.0))
@@ -216,11 +211,8 @@ impl RequestEditorView {
                             let snippet = if f.args.is_empty() {
                                 f.name.clone()
                             } else {
-                                let args_s: Vec<String> = f
-                                    .args
-                                    .iter()
-                                    .map(|a| format!("{}: \"\"", a.name))
-                                    .collect();
+                                let args_s: Vec<String> =
+                                    f.args.iter().map(|a| format!("{}: \"\"", a.name)).collect();
                                 format!("{}({})", f.name, args_s.join(", "))
                             };
                             root_fields.push((t.name.clone(), f.return_type.clone(), snippet));
@@ -328,11 +320,7 @@ impl RequestEditorView {
                             h_flex()
                                 .gap_2()
                                 .text_xs()
-                                .child(
-                                    icon(IconName::CircleAlert)
-                                        .xsmall()
-                                        .text_color(col),
-                                )
+                                .child(icon(IconName::CircleAlert).xsmall().text_color(col))
                                 .child(
                                     div()
                                         .text_color(muted)
@@ -343,12 +331,9 @@ impl RequestEditorView {
                 )
             })
             .when(!has_diagnostics && schema.is_none(), |el| {
-                el.child(
-                    div()
-                        .text_xs()
-                        .text_color(success_fg)
-                        .child("Tip: Click 'Introspect Schema' to load types and schema-aware linting."),
-                )
+                el.child(div().text_xs().text_color(success_fg).child(
+                    "Tip: Click 'Introspect Schema' to load types and schema-aware linting.",
+                ))
             })
     }
 }

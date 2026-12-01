@@ -130,10 +130,10 @@ pub fn evaluate_native_extractors(
         }
 
         let extracted = match ext.kind {
-            NativeExtractorType::JsonPath => extract_jsonpath(&ext.expression, parsed_body.as_ref()),
-            NativeExtractorType::RegexBody => {
-                extract_regex(&ext.expression, &resp.body, ext.group)
+            NativeExtractorType::JsonPath => {
+                extract_jsonpath(&ext.expression, parsed_body.as_ref())
             }
+            NativeExtractorType::RegexBody => extract_regex(&ext.expression, &resp.body, ext.group),
             NativeExtractorType::RegexHeader => {
                 // Syntax: `header_name:regex` OR searches across `Header: Value` lines
                 if let Some((hdr, pat)) = ext.expression.split_once(':') {
@@ -214,9 +214,7 @@ fn extract_jsonpath(expr: &str, parsed: Option<&Value>) -> Option<String> {
 fn extract_regex(pattern: &str, haystack: &str, group: usize) -> Option<String> {
     let re = regex::Regex::new(pattern.trim()).ok()?;
     let caps = re.captures(haystack)?;
-    let chosen = caps
-        .get(group)
-        .or_else(|| caps.get(0))?;
+    let chosen = caps.get(group).or_else(|| caps.get(0))?;
     Some(chosen.as_str().to_string())
 }
 

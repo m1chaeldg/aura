@@ -9,8 +9,8 @@ use aura_core::model::HttpMethod;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::component::resizable::h_resizable;
-use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::tree::TreeState;
+use gpui_kit::component::ActiveTheme as _;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -84,7 +84,11 @@ impl AuraWorkspaceView {
             view.state.orientation = LayoutOrientation::Horizontal;
         }
         if let Some(ref manifest_path) = prefs.last_workspace_manifest_path {
-            if manifest_path.exists() && view.state.open_workspace_manifest_sync(manifest_path).is_ok()
+            if manifest_path.exists()
+                && view
+                    .state
+                    .open_workspace_manifest_sync(manifest_path)
+                    .is_ok()
             {
                 view.start_workspace_multi_watcher(cx);
             }
@@ -225,7 +229,6 @@ impl AuraWorkspaceView {
         }
         let _ = prefs.save();
     }
-
 }
 
 impl Default for AuraWorkspaceView {
@@ -237,13 +240,14 @@ impl Default for AuraWorkspaceView {
             focus_handle: None,
             watcher_cancel: None,
             auto_save_seq: 0,
-            sidebar_tree_state: unreachable!("AuraWorkspaceView::default() requires App context; use AuraWorkspaceView::new(cx)"),
+            sidebar_tree_state: unreachable!(
+                "AuraWorkspaceView::default() requires App context; use AuraWorkspaceView::new(cx)"
+            ),
             sidebar_tree_meta: Rc::new(HashMap::new()),
             sidebar_tree_sig: String::new(),
         }
     }
 }
-
 
 impl Render for AuraWorkspaceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -276,26 +280,21 @@ impl Render for AuraWorkspaceView {
             }))
             .child(self.render_top_toolbar(is_horizontal, cx))
             .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .child(
-                        h_resizable("workspace-main-split")
-                            .child(self.render_sidebar_panel(cx))
-                            .child(self.render_main_pane(
-                                active_tab,
-                                &active_title,
-                                active_method,
-                                is_horizontal,
-                                is_in_flight,
-                                cx,
-                            ))
-                            .when(self.state.is_ai_drawer_open, |el| {
-                                el.child(self.render_ai_drawer_panel(cx))
-                            }),
-                    ),
+                div().flex_1().min_h_0().min_w_0().overflow_hidden().child(
+                    h_resizable("workspace-main-split")
+                        .child(self.render_sidebar_panel(cx))
+                        .child(self.render_main_pane(
+                            active_tab,
+                            &active_title,
+                            active_method,
+                            is_horizontal,
+                            is_in_flight,
+                            cx,
+                        ))
+                        .when(self.state.is_ai_drawer_open, |el| {
+                            el.child(self.render_ai_drawer_panel(cx))
+                        }),
+                ),
             )
             .child(self.render_status_bar(is_horizontal, split_pct, cx))
             .when(self.state.is_command_palette_open, |el| {

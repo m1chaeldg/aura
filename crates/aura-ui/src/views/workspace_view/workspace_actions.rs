@@ -92,10 +92,7 @@ impl AuraWorkspaceView {
                 } else {
                     target.parent().unwrap_or(&target).to_path_buf()
                 };
-                let root = self
-                    .state
-                    .workspace_store
-                    .collection_root_for_path(&parent);
+                let root = self.state.workspace_store.collection_root_for_path(&parent);
                 let srv = self.state.workspace_service.clone();
                 cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                     let mut cx = cx.clone();
@@ -122,10 +119,7 @@ impl AuraWorkspaceView {
                 } else {
                     target.parent().unwrap_or(&target).to_path_buf()
                 };
-                let root = self
-                    .state
-                    .workspace_store
-                    .collection_root_for_path(&parent);
+                let root = self.state.workspace_store.collection_root_for_path(&parent);
                 let srv = self.state.workspace_service.clone();
                 cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                     let mut cx = cx.clone();
@@ -142,10 +136,7 @@ impl AuraWorkspaceView {
                 .detach();
             }
             SidebarMenuAction::Duplicate => {
-                let root = self
-                    .state
-                    .workspace_store
-                    .collection_root_for_path(&target);
+                let root = self.state.workspace_store.collection_root_for_path(&target);
                 let srv = self.state.workspace_service.clone();
                 cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                     let mut cx = cx.clone();
@@ -277,7 +268,9 @@ impl AuraWorkspaceView {
         cx: &mut Context<Self>,
     ) {
         if let (Some(source_root), Some(target_root)) = (
-            self.state.workspace_store.collection_root_for_path(&dragging),
+            self.state
+                .workspace_store
+                .collection_root_for_path(&dragging),
             self.state.workspace_store.collection_root_for_path(&target),
         ) {
             let srv = self.state.workspace_service.clone();

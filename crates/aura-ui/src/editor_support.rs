@@ -491,9 +491,9 @@ impl CompletionProvider for AuraCompletionProvider {
     }
 
     fn is_completion_trigger(&self, _offset: usize, new_text: &str, _cx: &mut App) -> bool {
-        new_text.chars().any(|c| {
-            c.is_alphanumeric() || matches!(c, '.' | '_' | '{' | '$' | '[' | '"' | '\'')
-        })
+        new_text
+            .chars()
+            .any(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '{' | '$' | '[' | '"' | '\''))
     }
 }
 

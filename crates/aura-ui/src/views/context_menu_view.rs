@@ -5,7 +5,7 @@ use gpui::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::separator::Separator;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, ThemeStyled as _, h_flex};
+use gpui_kit::component::{h_flex, ActiveTheme as _, Sizable as _, ThemeStyled as _};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SidebarMenuAction {
@@ -264,7 +264,11 @@ impl ContextMenuView {
             item = item.suffix(move |_, _| {
                 div()
                     .text_xs()
-                    .text_color(if is_disabled { muted.opacity(0.4) } else { muted })
+                    .text_color(if is_disabled {
+                        muted.opacity(0.4)
+                    } else {
+                        muted
+                    })
                     .child(sc)
                     .into_any_element()
             });

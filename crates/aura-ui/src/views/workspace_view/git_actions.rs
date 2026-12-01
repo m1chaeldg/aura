@@ -71,7 +71,12 @@ impl AuraWorkspaceView {
         .detach();
     }
 
-    pub(super) fn spawn_git_select_file(&mut self, path: String, staged: bool, cx: &mut Context<Self>) {
+    pub(super) fn spawn_git_select_file(
+        &mut self,
+        path: String,
+        staged: bool,
+        cx: &mut Context<Self>,
+    ) {
         let dir = self.state.git_workspace_dir();
         self.state.git_selected_file = Some((path.clone(), staged));
         self.state.git_error = None;
@@ -198,7 +203,12 @@ impl AuraWorkspaceView {
         });
     }
 
-    pub(super) fn spawn_git_discard(&mut self, path: String, is_untracked: bool, cx: &mut Context<Self>) {
+    pub(super) fn spawn_git_discard(
+        &mut self,
+        path: String,
+        is_untracked: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.spawn_git_mutation(true, false, false, cx, move |dir| {
             aura_sync::git_discard_file(&dir, &path, is_untracked)?;
             Ok(format!("Discarded changes in {path}"))

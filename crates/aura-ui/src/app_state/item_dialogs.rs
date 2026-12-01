@@ -1,7 +1,4 @@
-use super::{
-    AuraAppState, InlineRenameState,
-    MoveToDialogState, RenameDialogState,
-};
+use super::{AuraAppState, InlineRenameState, MoveToDialogState, RenameDialogState};
 use std::path::{Path, PathBuf};
 
 impl AuraAppState {
@@ -233,5 +230,4 @@ impl AuraAppState {
         }
         Ok(None)
     }
-
 }

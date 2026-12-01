@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use aura_core::templating::TemplateContext;
 use aura_ui::templating_ui::{
-    TemplateHoverProvider, TemplateSource, decode_token_id, encode_token_id, parse_template_spans,
-    sync_editor_template_decorations, sync_input_template_tokens, tooltip_text_for_span,
+    decode_token_id, encode_token_id, parse_template_spans, sync_editor_template_decorations,
+    sync_input_template_tokens, tooltip_text_for_span, TemplateHoverProvider, TemplateSource,
 };
 use gpui::{AppContext as _, Entity};
 use gpui_kit::component::input::{
@@ -15,8 +15,10 @@ use gpui_kit::component::input::{
 
 fn sample_context() -> TemplateContext {
     let mut ctx = TemplateContext::default();
-    ctx.request_vars
-        .insert("base_url".to_string(), "https://api.example.com".to_string());
+    ctx.request_vars.insert(
+        "base_url".to_string(),
+        "https://api.example.com".to_string(),
+    );
     ctx.environment_vars
         .insert("token".to_string(), "env-secret-123".to_string());
     ctx.collection_vars
@@ -74,9 +76,8 @@ async fn test_input_tokens_and_editor_hover_decorations(cx: &mut gpui::TestAppCo
     let shared_ctx = Rc::new(RefCell::new(ctx.clone()));
 
     let (window, cx) = cx.add_window_view(|window, cx| {
-        let input = cx.new(|cx| {
-            InputState::new(window, cx).default_value("{{base_url}}/{{unknown}}")
-        });
+        let input =
+            cx.new(|cx| InputState::new(window, cx).default_value("{{base_url}}/{{unknown}}"));
         let editor = cx.new(|cx| {
             EditorState::new(window, cx)
                 .language("json")
@@ -85,9 +86,8 @@ async fn test_input_tokens_and_editor_hover_decorations(cx: &mut gpui::TestAppCo
         TestHarnessView { input, editor }
     });
 
-    let (input_entity, editor_entity) = window.read_with(cx, |v, _| {
-        (v.input.clone(), v.editor.clone())
-    });
+    let (input_entity, editor_entity) =
+        window.read_with(cx, |v, _| (v.input.clone(), v.editor.clone()));
 
     cx.update(|_window, cx| {
         sync_input_template_tokens(&input_entity, &ctx, cx);

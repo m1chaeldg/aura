@@ -113,7 +113,9 @@ async fn test_loopback_websocket_bidirectional_messages() {
         other => panic!("Expected Connected, got {other:?}"),
     }
 
-    cmd_tx.send(WsCommand::SendText("ping".to_string())).unwrap();
+    cmd_tx
+        .send(WsCommand::SendText("ping".to_string()))
+        .unwrap();
     match ev_rx.recv().await {
         Some(WsEvent::Message { payload, .. }) => assert_eq!(payload, "echo:ping"),
         other => panic!("Expected echoed WS message, got {other:?}"),

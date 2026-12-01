@@ -26,8 +26,14 @@ fn test_editor_types_available() {
 fn test_editor_language_for_input_keys() {
     use aura_ui::input_registry::InputKey;
 
-    assert_eq!(InputKey::PreRequestScript.editor_language(), Some("javascript"));
-    assert_eq!(InputKey::PostResponseScript.editor_language(), Some("javascript"));
+    assert_eq!(
+        InputKey::PreRequestScript.editor_language(),
+        Some("javascript")
+    );
+    assert_eq!(
+        InputKey::PostResponseScript.editor_language(),
+        Some("javascript")
+    );
     assert_eq!(InputKey::TestScript.editor_language(), Some("javascript"));
     assert_eq!(InputKey::SpecText.editor_language(), Some("toml"));
     assert_eq!(InputKey::Url.editor_language(), None);
@@ -70,9 +76,7 @@ fn test_js_completion_includes_aura_variables_response_and_bdd() {
     assert!(pre_items
         .iter()
         .any(|i| i.label == "aura.variables.get(\"auth_token\")"));
-    assert!(!pre_items
-        .iter()
-        .any(|i| i.label.contains("disabled_var")));
+    assert!(!pre_items.iter().any(|i| i.label.contains("disabled_var")));
 
     let pre_no_resp = collect_completion_items(
         CompletionLanguage::JavaScript {

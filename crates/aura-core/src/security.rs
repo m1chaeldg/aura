@@ -143,7 +143,11 @@ pub fn apply_auth(
             let cred_id = if *use_profile {
                 format!(
                     "profile:{}{}",
-                    if profile.trim().is_empty() { "default" } else { profile.trim() },
+                    if profile.trim().is_empty() {
+                        "default"
+                    } else {
+                        profile.trim()
+                    },
                     credentials_path
                         .as_deref()
                         .filter(|p| !p.trim().is_empty())
@@ -276,11 +280,7 @@ pub fn apply_request_auth(
                 })
                 .unwrap_or_else(|_| "/".to_string());
             let hdr = crate::security_schemes::build_digest_authorization(
-                method,
-                &uri,
-                username,
-                password,
-                &challenge,
+                method, &uri, username, password, &challenge,
             );
             headers.push(("Authorization".to_string(), hdr));
         }

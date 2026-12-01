@@ -17,8 +17,7 @@ use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::component::resizable::{resizable_panel, v_resizable};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{ActiveTheme as _, Selectable, Sizable, h_flex, v_flex};
-
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Selectable, Sizable};
 
 mod auth_panel;
 mod auth_schemes_panel;
@@ -200,7 +199,10 @@ impl RequestEditorView {
         request: Option<&AuraRequest>,
         variable_rows: &[(String, String, bool)],
         template_ctx: &TemplateContext,
-        resolved_settings: (&aura_core::model::ResolvedRequestSettings, &aura_core::model::ResolvedSettingSources),
+        resolved_settings: (
+            &aura_core::model::ResolvedRequestSettings,
+            &aura_core::model::ResolvedSettingSources,
+        ),
         setting_timeout_error: Option<&str>,
         setting_max_redirects_error: Option<&str>,
         active_input: Option<&ActiveInputTarget>,
@@ -269,7 +271,9 @@ impl RequestEditorView {
                                 EditorTab::Body if body_name != "None" => {
                                     Some(format!(" ({body_name})"))
                                 }
-                                EditorTab::Auth if auth_name != "Inherit" && auth_name != "None" => {
+                                EditorTab::Auth
+                                    if auth_name != "Inherit" && auth_name != "None" =>
+                                {
                                     Some(format!(" ({auth_name})"))
                                 }
                                 EditorTab::Variables if vars_count > 0 => {
@@ -277,13 +281,20 @@ impl RequestEditorView {
                                 }
                                 _ => None,
                             };
-                            let label = format!("{}{}", Self::tab_title(tab), badge.unwrap_or_default());
-                            let item = Tab::new()
-                                .label(label)
-                                .selected(is_active)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    on_action(this, RequestEditorAction::SelectTab(tab), window, cx);
-                                }));
+                            let label =
+                                format!("{}{}", Self::tab_title(tab), badge.unwrap_or_default());
+                            let item =
+                                Tab::new()
+                                    .label(label)
+                                    .selected(is_active)
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        on_action(
+                                            this,
+                                            RequestEditorAction::SelectTab(tab),
+                                            window,
+                                            cx,
+                                        );
+                                    }));
                             bar = bar.child(item);
                         }
                         bar
@@ -304,7 +315,8 @@ impl RequestEditorView {
                 let is_full_height_panel = matches!(
                     active_tab,
                     EditorTab::Scripts | EditorTab::Tests | EditorTab::Spec
-                ) || (active_tab == EditorTab::Body && is_full_height_body);
+                ) || (active_tab == EditorTab::Body
+                    && is_full_height_body);
 
                 let content = Self::render_panel_content(
                     active_tab,
@@ -463,8 +475,10 @@ impl RequestEditorView {
             );
         }
 
-        let editor_pane = v_flex().size_full().min_h_0().child(
-            Self::render_inline_editor_flex(
+        let editor_pane = v_flex()
+            .size_full()
+            .min_h_0()
+            .child(Self::render_inline_editor_flex(
                 editor_id,
                 editor,
                 fallback,
@@ -472,8 +486,7 @@ impl RequestEditorView {
                 is_focused,
                 border,
                 normal,
-            ),
-        );
+            ));
 
         let reference_pane = div()
             .id((split_id, 1usize))
@@ -581,7 +594,10 @@ impl RequestEditorView {
         request: Option<&AuraRequest>,
         variable_rows: &[(String, String, bool)],
         template_ctx: &TemplateContext,
-        resolved_settings: (&aura_core::model::ResolvedRequestSettings, &aura_core::model::ResolvedSettingSources),
+        resolved_settings: (
+            &aura_core::model::ResolvedRequestSettings,
+            &aura_core::model::ResolvedSettingSources,
+        ),
         setting_timeout_error: Option<&str>,
         setting_max_redirects_error: Option<&str>,
         active_input: Option<&ActiveInputTarget>,
@@ -742,5 +758,4 @@ impl RequestEditorView {
     // =========================================================================
     // Headers Panel (Modal-Free Interactive Key-Value Grid)
     // =========================================================================
-
 }

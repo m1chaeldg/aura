@@ -1,9 +1,9 @@
 use aura_core::assertions::{AssertOperator, DeclarativeAssertion};
 use aura_core::model::{
-    AssertionResult, AuraFileRequest, AuraRequest, AuraResponse, AuthConfig, BodyType,
-    ExecutionReport, FlowControl, HeaderItem, HttpMethod, ParamItem, ProxyConfig, ProxyProtocol,
-    RequestProtocol, RequestTimingBreakdown, ThinkTimeConfig, VariableValue, Workspace,
-    pick_weighted_index,
+    pick_weighted_index, AssertionResult, AuraFileRequest, AuraRequest, AuraResponse, AuthConfig,
+    BodyType, ExecutionReport, FlowControl, HeaderItem, HttpMethod, ParamItem, ProxyConfig,
+    ProxyProtocol, RequestProtocol, RequestTimingBreakdown, ThinkTimeConfig, VariableValue,
+    Workspace,
 };
 use aura_core::templating::TemplateContext;
 use chrono::Utc;
@@ -31,12 +31,30 @@ fn test_request_protocol_parsing_and_display() {
     assert_eq!(RequestProtocol::Grpc.as_str(), "gRPC");
     assert_eq!(RequestProtocol::Soap.as_str(), "SOAP");
 
-    assert_eq!(RequestProtocol::from_str_lenient("gql"), RequestProtocol::Graphql);
-    assert_eq!(RequestProtocol::from_str_lenient("WSS"), RequestProtocol::Websocket);
-    assert_eq!(RequestProtocol::from_str_lenient("event-stream"), RequestProtocol::Sse);
-    assert_eq!(RequestProtocol::from_str_lenient("grpcs"), RequestProtocol::Grpc);
-    assert_eq!(RequestProtocol::from_str_lenient("wsdl"), RequestProtocol::Soap);
-    assert_eq!(RequestProtocol::from_str_lenient("unknown"), RequestProtocol::Http);
+    assert_eq!(
+        RequestProtocol::from_str_lenient("gql"),
+        RequestProtocol::Graphql
+    );
+    assert_eq!(
+        RequestProtocol::from_str_lenient("WSS"),
+        RequestProtocol::Websocket
+    );
+    assert_eq!(
+        RequestProtocol::from_str_lenient("event-stream"),
+        RequestProtocol::Sse
+    );
+    assert_eq!(
+        RequestProtocol::from_str_lenient("grpcs"),
+        RequestProtocol::Grpc
+    );
+    assert_eq!(
+        RequestProtocol::from_str_lenient("wsdl"),
+        RequestProtocol::Soap
+    );
+    assert_eq!(
+        RequestProtocol::from_str_lenient("unknown"),
+        RequestProtocol::Http
+    );
 }
 
 #[test]
@@ -116,7 +134,10 @@ fn test_auth_config_defaults_and_names() {
         let cfg = AuthConfig::default_for_type(input);
         assert_eq!(cfg.type_name(), expected_name);
     }
-    assert_eq!(AuthConfig::default_for_type("something_else"), AuthConfig::None);
+    assert_eq!(
+        AuthConfig::default_for_type("something_else"),
+        AuthConfig::None
+    );
 }
 
 #[test]
@@ -271,7 +292,11 @@ fn test_think_time_flow_control_and_weighted_index() {
 
 #[test]
 fn test_aura_file_request_round_trip() {
-    let mut req = AuraRequest::new("Get User", HttpMethod::POST, "https://api.example.com/users");
+    let mut req = AuraRequest::new(
+        "Get User",
+        HttpMethod::POST,
+        "https://api.example.com/users",
+    );
     req.protocol = RequestProtocol::Graphql;
     req.headers.push(HeaderItem::new("X-Active", "yes"));
     req.headers.push(HeaderItem::disabled("X-Muted", "no"));
@@ -290,10 +315,22 @@ fn test_aura_file_request_round_trip() {
 
     let file_req = AuraFileRequest::from(&req);
     assert_eq!(file_req.protocol, Some(RequestProtocol::Graphql));
-    assert_eq!(file_req.headers.get("X-Active").map(String::as_str), Some("yes"));
-    assert_eq!(file_req.headers.get("X-Muted~").map(String::as_str), Some("no"));
-    assert_eq!(file_req.query_params.get("debug~").map(String::as_str), Some("1"));
-    assert_eq!(file_req.variables.get("old~").map(String::as_str), Some("val"));
+    assert_eq!(
+        file_req.headers.get("X-Active").map(String::as_str),
+        Some("yes")
+    );
+    assert_eq!(
+        file_req.headers.get("X-Muted~").map(String::as_str),
+        Some("no")
+    );
+    assert_eq!(
+        file_req.query_params.get("debug~").map(String::as_str),
+        Some("1")
+    );
+    assert_eq!(
+        file_req.variables.get("old~").map(String::as_str),
+        Some("val")
+    );
     assert_eq!(file_req.auth, Some(AuthConfig::None));
 
     let restored = AuraRequest::from(&file_req);
@@ -302,7 +339,10 @@ fn test_aura_file_request_round_trip() {
     assert_eq!(restored.protocol, RequestProtocol::Graphql);
     assert_eq!(restored.headers.len(), 2);
     assert!(!restored.headers[1].enabled);
-    assert_eq!(restored.disabled_variables.get("old").map(String::as_str), Some("val"));
+    assert_eq!(
+        restored.disabled_variables.get("old").map(String::as_str),
+        Some("val")
+    );
     assert_eq!(restored.auth, AuthConfig::None);
     assert_eq!(restored.scripts.pre_request, "console.log('hi')");
     assert_eq!(restored.scripts.assertions.len(), 1);

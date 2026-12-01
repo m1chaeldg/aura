@@ -33,17 +33,23 @@ fn test_request_dirty_state_and_save_button_visibility() {
 
     // 1. Initial state: request is clean
     assert!(!state.is_active_tab_dirty());
-    assert!(!RequestHeaderView::is_save_button_visible(state.is_active_tab_dirty()));
+    assert!(!RequestHeaderView::is_save_button_visible(
+        state.is_active_tab_dirty()
+    ));
 
     // 2. Modifying HTTP method marks request dirty -> Save button visible
     state.cycle_method();
     assert!(state.is_active_tab_dirty());
-    assert!(RequestHeaderView::is_save_button_visible(state.is_active_tab_dirty()));
+    assert!(RequestHeaderView::is_save_button_visible(
+        state.is_active_tab_dirty()
+    ));
 
     // 3. Saving active request marks request clean -> Save button hidden
     state.save_active_tab();
     assert!(!state.is_active_tab_dirty());
-    assert!(!RequestHeaderView::is_save_button_visible(state.is_active_tab_dirty()));
+    assert!(!RequestHeaderView::is_save_button_visible(
+        state.is_active_tab_dirty()
+    ));
     assert_eq!(
         state.status_message.as_deref(),
         Some("Saved: Untitled Request")
@@ -53,17 +59,23 @@ fn test_request_dirty_state_and_save_button_visibility() {
     state.set_active_input(Some(ActiveInputTarget::Url));
     state.type_char_into_active('a');
     assert!(state.is_active_tab_dirty());
-    assert!(RequestHeaderView::is_save_button_visible(state.is_active_tab_dirty()));
+    assert!(RequestHeaderView::is_save_button_visible(
+        state.is_active_tab_dirty()
+    ));
 
     // 5. Backspacing in URL still keeps request dirty
     state.backspace_active();
     assert!(state.is_active_tab_dirty());
-    assert!(RequestHeaderView::is_save_button_visible(state.is_active_tab_dirty()));
+    assert!(RequestHeaderView::is_save_button_visible(
+        state.is_active_tab_dirty()
+    ));
 
     // 6. Manual save clears dirty again
     state.save_active_tab();
     assert!(!state.is_active_tab_dirty());
-    assert!(!RequestHeaderView::is_save_button_visible(state.is_active_tab_dirty()));
+    assert!(!RequestHeaderView::is_save_button_visible(
+        state.is_active_tab_dirty()
+    ));
 }
 
 #[test]

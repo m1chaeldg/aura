@@ -1,6 +1,4 @@
-use super::{
-    ActiveInputTarget, AuraAppState,
-};
+use super::{ActiveInputTarget, AuraAppState};
 
 impl AuraAppState {
     pub fn type_char_into_active(&mut self, c: char) {
@@ -534,9 +532,15 @@ impl AuraAppState {
         match target {
             ActiveInputTarget::Url => Some(tab.request.url.clone()),
             ActiveInputTarget::ParamKey(idx) => tab.request.params.get(*idx).map(|p| p.key.clone()),
-            ActiveInputTarget::ParamValue(idx) => tab.request.params.get(*idx).map(|p| p.value.clone()),
-            ActiveInputTarget::HeaderKey(idx) => tab.request.headers.get(*idx).map(|h| h.key.clone()),
-            ActiveInputTarget::HeaderValue(idx) => tab.request.headers.get(*idx).map(|h| h.value.clone()),
+            ActiveInputTarget::ParamValue(idx) => {
+                tab.request.params.get(*idx).map(|p| p.value.clone())
+            }
+            ActiveInputTarget::HeaderKey(idx) => {
+                tab.request.headers.get(*idx).map(|h| h.key.clone())
+            }
+            ActiveInputTarget::HeaderValue(idx) => {
+                tab.request.headers.get(*idx).map(|h| h.value.clone())
+            }
             ActiveInputTarget::AssertExpr(idx) => tab
                 .request
                 .scripts
@@ -549,11 +553,9 @@ impl AuraAppState {
                 .assertions
                 .get(*idx)
                 .map(|a| a.expected.clone()),
-            ActiveInputTarget::ExtractorVar(idx) => tab
-                .request
-                .extractors
-                .get(*idx)
-                .map(|e| e.variable.clone()),
+            ActiveInputTarget::ExtractorVar(idx) => {
+                tab.request.extractors.get(*idx).map(|e| e.variable.clone())
+            }
             ActiveInputTarget::ExtractorExpr(idx) => tab
                 .request
                 .extractors
@@ -640,11 +642,15 @@ impl AuraAppState {
                 _ => Some(tab.request.body.content_str().to_string()),
             },
             ActiveInputTarget::PreRequestScript => Some(tab.request.scripts.pre_request.clone()),
-            ActiveInputTarget::PostResponseScript => Some(tab.request.scripts.post_response.clone()),
-            ActiveInputTarget::TestScript => Some(tab.request.scripts.tests.clone()),
-            ActiveInputTarget::SpecText => {
-                Some(tab.spec_buffer.clone().unwrap_or_else(|| aura_parser::request_to_spec(&tab.request)))
+            ActiveInputTarget::PostResponseScript => {
+                Some(tab.request.scripts.post_response.clone())
             }
+            ActiveInputTarget::TestScript => Some(tab.request.scripts.tests.clone()),
+            ActiveInputTarget::SpecText => Some(
+                tab.spec_buffer
+                    .clone()
+                    .unwrap_or_else(|| aura_parser::request_to_spec(&tab.request)),
+            ),
             ActiveInputTarget::VariableKey(idx) => {
                 tab.variable_rows.get(*idx).map(|(k, _, _)| k.clone())
             }
@@ -743,7 +749,8 @@ impl AuraAppState {
                     }
                 }
                 ActiveInputTarget::FormParamKey(idx) => {
-                    if let aura_core::model::BodyType::FormUrlEncoded(items) = &mut tab.request.body {
+                    if let aura_core::model::BodyType::FormUrlEncoded(items) = &mut tab.request.body
+                    {
                         if let Some(item) = items.get_mut(idx) {
                             item.key = text;
                             tab.mark_dirty(true);
@@ -751,7 +758,8 @@ impl AuraAppState {
                     }
                 }
                 ActiveInputTarget::FormParamValue(idx) => {
-                    if let aura_core::model::BodyType::FormUrlEncoded(items) = &mut tab.request.body {
+                    if let aura_core::model::BodyType::FormUrlEncoded(items) = &mut tab.request.body
+                    {
                         if let Some(item) = items.get_mut(idx) {
                             item.value = text;
                             tab.mark_dirty(true);
@@ -767,7 +775,10 @@ impl AuraAppState {
                         aura_core::model::AuthConfig::Basic { password, .. } => password.clone(),
                         _ => String::new(),
                     };
-                    tab.request.auth = aura_core::model::AuthConfig::Basic { username: text, password: pwd };
+                    tab.request.auth = aura_core::model::AuthConfig::Basic {
+                        username: text,
+                        password: pwd,
+                    };
                     tab.mark_dirty(true);
                 }
                 ActiveInputTarget::AuthBasicPassword => {
@@ -775,23 +786,38 @@ impl AuraAppState {
                         aura_core::model::AuthConfig::Basic { username, .. } => username.clone(),
                         _ => String::new(),
                     };
-                    tab.request.auth = aura_core::model::AuthConfig::Basic { username: user, password: text };
+                    tab.request.auth = aura_core::model::AuthConfig::Basic {
+                        username: user,
+                        password: text,
+                    };
                     tab.mark_dirty(true);
                 }
                 ActiveInputTarget::AuthApiKeyName => {
                     let (val, in_hdr) = match &tab.request.auth {
-                        aura_core::model::AuthConfig::ApiKey { value, in_header, .. } => (value.clone(), *in_header),
+                        aura_core::model::AuthConfig::ApiKey {
+                            value, in_header, ..
+                        } => (value.clone(), *in_header),
                         _ => (String::new(), true),
                     };
-                    tab.request.auth = aura_core::model::AuthConfig::ApiKey { key: text, value: val, in_header: in_hdr };
+                    tab.request.auth = aura_core::model::AuthConfig::ApiKey {
+                        key: text,
+                        value: val,
+                        in_header: in_hdr,
+                    };
                     tab.mark_dirty(true);
                 }
                 ActiveInputTarget::AuthApiKeyValue => {
                     let (k, in_hdr) = match &tab.request.auth {
-                        aura_core::model::AuthConfig::ApiKey { key, in_header, .. } => (key.clone(), *in_header),
+                        aura_core::model::AuthConfig::ApiKey { key, in_header, .. } => {
+                            (key.clone(), *in_header)
+                        }
                         _ => (String::new(), true),
                     };
-                    tab.request.auth = aura_core::model::AuthConfig::ApiKey { key: k, value: text, in_header: in_hdr };
+                    tab.request.auth = aura_core::model::AuthConfig::ApiKey {
+                        key: k,
+                        value: text,
+                        in_header: in_hdr,
+                    };
                     tab.mark_dirty(true);
                 }
                 ActiveInputTarget::AuthAwsField(field_idx) => {
@@ -812,7 +838,9 @@ impl AuraAppState {
                             2 => *region = text,
                             3 => *service = text,
                             5 => *profile = text,
-                            6 => *credentials_path = if text.is_empty() { None } else { Some(text) },
+                            6 => {
+                                *credentials_path = if text.is_empty() { None } else { Some(text) }
+                            }
                             _ => *session_token = if text.is_empty() { None } else { Some(text) },
                         }
                         tab.mark_dirty(true);
@@ -906,5 +934,4 @@ impl AuraAppState {
             }
         }
     }
-
 }

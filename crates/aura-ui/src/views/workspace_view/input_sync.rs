@@ -1,9 +1,7 @@
 use super::AuraWorkspaceView;
 use crate::app_state::EditorDialogState;
 use crate::input_registry::InputKey;
-use crate::views::{
-    SidebarView,
-};
+use crate::views::SidebarView;
 use aura_core::model::{AuthConfig, BodyType};
 use gpui::*;
 use std::rc::Rc;
@@ -580,9 +578,17 @@ impl AuraWorkspaceView {
                         (1, secret_key.as_str(), "Enter Secret Key..."),
                         (2, region.as_str(), "us-east-1"),
                         (3, service.as_str(), "execute-api"),
-                        (4, session_token.as_deref().unwrap_or(""), "Enter Session Token..."),
+                        (
+                            4,
+                            session_token.as_deref().unwrap_or(""),
+                            "Enter Session Token...",
+                        ),
                         (5, profile.as_str(), "default"),
-                        (6, credentials_path.as_deref().unwrap_or(""), "~/.aws/credentials"),
+                        (
+                            6,
+                            credentials_path.as_deref().unwrap_or(""),
+                            "~/.aws/credentials",
+                        ),
                     ];
                     for (idx, val, ph) in fields {
                         inputs.ensure_input(
@@ -611,15 +617,55 @@ impl AuraWorkspaceView {
                 } => {
                     let fields = [
                         (0, access_token.as_str(), "Enter Access Token...", false),
-                        (1, grant_type.as_str(), "authorization_code | client_credentials | password | implicit", false),
-                        (2, token_url.as_deref().unwrap_or(""), "https://auth.example.com/oauth/token", false),
-                        (3, client_id.as_deref().unwrap_or(""), "Enter Client ID...", false),
-                        (4, client_secret.as_deref().unwrap_or(""), "Enter Client Secret...", true),
-                        (5, auth_url.as_deref().unwrap_or(""), "https://auth.example.com/authorize", false),
-                        (6, redirect_uri.as_deref().unwrap_or(""), "http://127.0.0.1:8765/callback", false),
+                        (
+                            1,
+                            grant_type.as_str(),
+                            "authorization_code | client_credentials | password | implicit",
+                            false,
+                        ),
+                        (
+                            2,
+                            token_url.as_deref().unwrap_or(""),
+                            "https://auth.example.com/oauth/token",
+                            false,
+                        ),
+                        (
+                            3,
+                            client_id.as_deref().unwrap_or(""),
+                            "Enter Client ID...",
+                            false,
+                        ),
+                        (
+                            4,
+                            client_secret.as_deref().unwrap_or(""),
+                            "Enter Client Secret...",
+                            true,
+                        ),
+                        (
+                            5,
+                            auth_url.as_deref().unwrap_or(""),
+                            "https://auth.example.com/authorize",
+                            false,
+                        ),
+                        (
+                            6,
+                            redirect_uri.as_deref().unwrap_or(""),
+                            "http://127.0.0.1:8765/callback",
+                            false,
+                        ),
                         (7, scope.as_deref().unwrap_or(""), "read write", false),
-                        (8, username.as_deref().unwrap_or(""), "Resource owner username", false),
-                        (9, password.as_deref().unwrap_or(""), "Resource owner password", true),
+                        (
+                            8,
+                            username.as_deref().unwrap_or(""),
+                            "Resource owner username",
+                            false,
+                        ),
+                        (
+                            9,
+                            password.as_deref().unwrap_or(""),
+                            "Resource owner password",
+                            true,
+                        ),
                     ];
                     for (idx, val, ph, masked) in fields {
                         inputs.ensure_input(
@@ -644,10 +690,25 @@ impl AuraWorkspaceView {
                     let fields = [
                         (0, username.as_str(), "Digest username", false),
                         (1, password.as_str(), "Digest password", true),
-                        (2, realm.as_deref().unwrap_or(""), "Auto from 401 WWW-Authenticate", false),
-                        (3, nonce.as_deref().unwrap_or(""), "Auto from 401 WWW-Authenticate", false),
+                        (
+                            2,
+                            realm.as_deref().unwrap_or(""),
+                            "Auto from 401 WWW-Authenticate",
+                            false,
+                        ),
+                        (
+                            3,
+                            nonce.as_deref().unwrap_or(""),
+                            "Auto from 401 WWW-Authenticate",
+                            false,
+                        ),
                         (4, qop.as_deref().unwrap_or(""), "auth", false),
-                        (5, algorithm.as_deref().unwrap_or(""), "MD5 | MD5-sess | SHA-256", false),
+                        (
+                            5,
+                            algorithm.as_deref().unwrap_or(""),
+                            "MD5 | MD5-sess | SHA-256",
+                            false,
+                        ),
                     ];
                     for (idx, val, ph, masked) in fields {
                         inputs.ensure_input(
@@ -699,7 +760,12 @@ impl AuraWorkspaceView {
                         (1, consumer_secret.as_str(), "Consumer Secret", true),
                         (2, token.as_str(), "Access Token (optional)", false),
                         (3, token_secret.as_str(), "Token Secret (optional)", true),
-                        (4, callback_url.as_deref().unwrap_or(""), "Callback URL (optional)", false),
+                        (
+                            4,
+                            callback_url.as_deref().unwrap_or(""),
+                            "Callback URL (optional)",
+                            false,
+                        ),
                         (5, realm.as_deref().unwrap_or(""), "Realm (optional)", false),
                     ];
                     for (idx, val, ph, masked) in fields {
@@ -725,8 +791,18 @@ impl AuraWorkspaceView {
                     let fields = [
                         (0, id.as_str(), "Hawk Auth ID", false),
                         (1, key.as_str(), "Hawk Auth Key", true),
-                        (2, ext.as_deref().unwrap_or(""), "App-specific data (ext)", false),
-                        (3, app.as_deref().unwrap_or(""), "Application ID (app)", false),
+                        (
+                            2,
+                            ext.as_deref().unwrap_or(""),
+                            "App-specific data (ext)",
+                            false,
+                        ),
+                        (
+                            3,
+                            app.as_deref().unwrap_or(""),
+                            "Application ID (app)",
+                            false,
+                        ),
                         (4, dlg.as_deref().unwrap_or(""), "Delegated By (dlg)", false),
                     ];
                     for (idx, val, ph, masked) in fields {
@@ -767,9 +843,7 @@ impl AuraWorkspaceView {
                     }
                 }
                 AuthConfig::Wsse {
-                    username,
-                    password,
-                    ..
+                    username, password, ..
                 } => {
                     let fields = [
                         (0, username.as_str(), "WSSE Username", false),
@@ -793,9 +867,24 @@ impl AuraWorkspaceView {
             // Per-request mTLS client certificate fields
             let req_cert = tab.request.settings.client_cert.as_ref();
             let cert_fields = [
-                (0, req_cert.map(|c| c.cert_path.as_str()).unwrap_or(""), "Path to .pem, .pfx, or .p12 certificate", false),
-                (1, req_cert.and_then(|c| c.key_path.as_deref()).unwrap_or(""), "Path to PEM private key (optional)", false),
-                (2, req_cert.and_then(|c| c.passphrase.as_deref()).unwrap_or(""), "PKCS#12 passphrase (optional)", true),
+                (
+                    0,
+                    req_cert.map(|c| c.cert_path.as_str()).unwrap_or(""),
+                    "Path to .pem, .pfx, or .p12 certificate",
+                    false,
+                ),
+                (
+                    1,
+                    req_cert.and_then(|c| c.key_path.as_deref()).unwrap_or(""),
+                    "Path to PEM private key (optional)",
+                    false,
+                ),
+                (
+                    2,
+                    req_cert.and_then(|c| c.passphrase.as_deref()).unwrap_or(""),
+                    "PKCS#12 passphrase (optional)",
+                    true,
+                ),
             ];
             for (idx, val, ph, masked) in cert_fields {
                 inputs.ensure_input(
@@ -818,11 +907,31 @@ impl AuraWorkspaceView {
                 .map(|p| p.bypass_list.join(", "))
                 .unwrap_or_default();
             let proxy_fields = [
-                (0, req_proxy.map(|p| p.host.as_str()).unwrap_or(""), "127.0.0.1 or proxy.corp.local", false),
+                (
+                    0,
+                    req_proxy.map(|p| p.host.as_str()).unwrap_or(""),
+                    "127.0.0.1 or proxy.corp.local",
+                    false,
+                ),
                 (1, req_proxy_port.as_str(), "8080", false),
-                (2, req_proxy.map(|p| p.username.as_str()).unwrap_or(""), "Proxy username", false),
-                (3, req_proxy.map(|p| p.password.as_str()).unwrap_or(""), "Proxy password", true),
-                (4, req_proxy_bypass.as_str(), "localhost, 127.0.0.1, *.local", false),
+                (
+                    2,
+                    req_proxy.map(|p| p.username.as_str()).unwrap_or(""),
+                    "Proxy username",
+                    false,
+                ),
+                (
+                    3,
+                    req_proxy.map(|p| p.password.as_str()).unwrap_or(""),
+                    "Proxy password",
+                    true,
+                ),
+                (
+                    4,
+                    req_proxy_bypass.as_str(),
+                    "localhost, 127.0.0.1, *.local",
+                    false,
+                ),
             ];
             for (idx, val, ph, masked) in proxy_fields {
                 inputs.ensure_input(
@@ -840,7 +949,9 @@ impl AuraWorkspaceView {
                 InputKey::PreRequestScript,
                 &tab.request.scripts.pre_request,
                 "// Write pre-request script here...",
-                InputKey::PreRequestScript.editor_language().unwrap_or("javascript"),
+                InputKey::PreRequestScript
+                    .editor_language()
+                    .unwrap_or("javascript"),
                 window,
                 cx,
                 Self::handle_editor_event,
@@ -849,7 +960,9 @@ impl AuraWorkspaceView {
                 InputKey::PostResponseScript,
                 &tab.request.scripts.post_response,
                 "// Write post-response script here...",
-                InputKey::PostResponseScript.editor_language().unwrap_or("javascript"),
+                InputKey::PostResponseScript
+                    .editor_language()
+                    .unwrap_or("javascript"),
                 window,
                 cx,
                 Self::handle_editor_event,
@@ -858,7 +971,9 @@ impl AuraWorkspaceView {
                 InputKey::TestScript,
                 &tab.request.scripts.tests,
                 "// Write Jasmine/Chai assertions...",
-                InputKey::TestScript.editor_language().unwrap_or("javascript"),
+                InputKey::TestScript
+                    .editor_language()
+                    .unwrap_or("javascript"),
                 window,
                 cx,
                 Self::handle_editor_event,
@@ -978,7 +1093,10 @@ impl AuraWorkspaceView {
                     .map(|(_, v)| v.as_str());
                 let detected_lang =
                     crate::services::FormatService::detect_language(&resp.body, content_type);
-                let effective_lang = self.state.response_language_override.unwrap_or(detected_lang);
+                let effective_lang = self
+                    .state
+                    .response_language_override
+                    .unwrap_or(detected_lang);
                 let body_formatted = crate::services::FormatService::format_response_body(
                     &resp.body,
                     effective_lang,
@@ -1091,7 +1209,11 @@ impl AuraWorkspaceView {
                             inputs.ensure_input(
                                 InputKey::EnvVarValue(idx),
                                 &var.value,
-                                if var.is_secret { "secret value or vault:// / aws-sm:// / keepass:// URI" } else { "value" },
+                                if var.is_secret {
+                                    "secret value or vault:// / aws-sm:// / keepass:// URI"
+                                } else {
+                                    "value"
+                                },
                                 is_masked,
                                 window,
                                 cx,
@@ -1728,10 +1850,7 @@ impl AuraWorkspaceView {
                 Self::handle_input_event,
             );
 
-            let active_flow = self
-                .state
-                .active_request()
-                .and_then(|r| r.flow.as_ref());
+            let active_flow = self.state.active_request().and_then(|r| r.flow.as_ref());
             let w_str = active_flow
                 .and_then(|f| f.weight_percent)
                 .map(|v| v.to_string())
@@ -1803,8 +1922,14 @@ impl AuraWorkspaceView {
             );
             for (idx, entry) in self.state.load_discovered_requests.iter().enumerate() {
                 let flow = entry.request.flow.as_ref();
-                let wt = flow.and_then(|f| f.weight_percent).map(|v| v.to_string()).unwrap_or_default();
-                let lc = flow.and_then(|f| f.loop_count).map(|v| v.to_string()).unwrap_or_default();
+                let wt = flow
+                    .and_then(|f| f.weight_percent)
+                    .map(|v| v.to_string())
+                    .unwrap_or_default();
+                let lc = flow
+                    .and_then(|f| f.loop_count)
+                    .map(|v| v.to_string())
+                    .unwrap_or_default();
                 let if_c = flow.and_then(|f| f.condition_if.as_deref()).unwrap_or("");
                 let wh_c = flow.and_then(|f| f.loop_while.as_deref()).unwrap_or("");
                 inputs.ensure_input(
@@ -1955,4 +2080,3 @@ fn append_tree_sig(node: &crate::stores::workspace_store::WorkspaceTreeNode, out
         }
     }
 }
-

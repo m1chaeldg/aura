@@ -83,7 +83,10 @@ fn test_git_init_status_diff_stage_unstage_commit_and_branch() {
     let clean_snap = git_status(repo).expect("status after commit");
     assert_eq!(clean_snap.total_changes(), 0);
     assert_eq!(clean_snap.recent_commits.len(), 1);
-    assert_eq!(clean_snap.recent_commits[0].message, "Initial login request");
+    assert_eq!(
+        clean_snap.recent_commits[0].message,
+        "Initial login request"
+    );
     let default_branch = clean_snap.branch.clone();
 
     // Modify file and inspect working diff + discard
@@ -94,7 +97,9 @@ fn test_git_init_status_diff_stage_unstage_commit_and_branch() {
 
     git_discard_file(repo, "login.aura", false).expect("discard edits");
     assert_eq!(
-        fs::read_to_string(&file_path).unwrap().replace("\r\n", "\n"),
+        fs::read_to_string(&file_path)
+            .unwrap()
+            .replace("\r\n", "\n"),
         "name = \"Login\"\nmethod = \"POST\"\n"
     );
 

@@ -1,6 +1,4 @@
-use super::{
-    AuraAppState, EditorDialogState,
-};
+use super::{AuraAppState, EditorDialogState};
 
 impl AuraAppState {
     pub fn open_add_header_dialog(&mut self) {
@@ -498,11 +496,33 @@ impl AuraAppState {
     pub fn dialog_get_text(&self) -> Option<String> {
         let dialog = self.editor_dialog.as_ref()?;
         match dialog {
-            EditorDialogState::AddHeader { key, value, is_value_focused }
-            | EditorDialogState::EditHeader { key, value, is_value_focused, .. }
-            | EditorDialogState::AddParam { key, value, is_value_focused }
-            | EditorDialogState::EditParam { key, value, is_value_focused, .. }
-            | EditorDialogState::AddFormParam { key, value, is_value_focused } => {
+            EditorDialogState::AddHeader {
+                key,
+                value,
+                is_value_focused,
+            }
+            | EditorDialogState::EditHeader {
+                key,
+                value,
+                is_value_focused,
+                ..
+            }
+            | EditorDialogState::AddParam {
+                key,
+                value,
+                is_value_focused,
+            }
+            | EditorDialogState::EditParam {
+                key,
+                value,
+                is_value_focused,
+                ..
+            }
+            | EditorDialogState::AddFormParam {
+                key,
+                value,
+                is_value_focused,
+            } => {
                 if *is_value_focused {
                     Some(value.clone())
                 } else {
@@ -511,45 +531,68 @@ impl AuraAppState {
             }
             EditorDialogState::EditBody { content } => Some(content.clone()),
             EditorDialogState::EditBearerAuth { token } => Some(token.clone()),
-            EditorDialogState::EditBasicAuth { username, password, is_password_focused } => {
+            EditorDialogState::EditBasicAuth {
+                username,
+                password,
+                is_password_focused,
+            } => {
                 if *is_password_focused {
                     Some(password.clone())
                 } else {
                     Some(username.clone())
                 }
             }
-            EditorDialogState::EditApiKeyAuth { key, value, is_value_focused, .. } => {
+            EditorDialogState::EditApiKeyAuth {
+                key,
+                value,
+                is_value_focused,
+                ..
+            } => {
                 if *is_value_focused {
                     Some(value.clone())
                 } else {
                     Some(key.clone())
                 }
             }
-            EditorDialogState::EditAwsSigV4 { access_key, secret_key, region, service, session_token, active_field } => {
-                match active_field {
-                    0 => Some(access_key.clone()),
-                    1 => Some(secret_key.clone()),
-                    2 => Some(region.clone()),
-                    3 => Some(service.clone()),
-                    _ => Some(session_token.clone()),
-                }
-            }
-            EditorDialogState::EditOAuth2 { grant_type, access_token, token_url, client_id, client_secret, active_field } => {
-                match active_field {
-                    0 => Some(access_token.clone()),
-                    1 => Some(grant_type.clone()),
-                    2 => Some(token_url.clone()),
-                    3 => Some(client_id.clone()),
-                    _ => Some(client_secret.clone()),
-                }
-            }
-            EditorDialogState::AddMultipartField { name, value, file_path, active_field, .. } => {
-                match active_field {
-                    0 => Some(name.clone()),
-                    1 => Some(value.clone()),
-                    _ => Some(file_path.clone()),
-                }
-            }
+            EditorDialogState::EditAwsSigV4 {
+                access_key,
+                secret_key,
+                region,
+                service,
+                session_token,
+                active_field,
+            } => match active_field {
+                0 => Some(access_key.clone()),
+                1 => Some(secret_key.clone()),
+                2 => Some(region.clone()),
+                3 => Some(service.clone()),
+                _ => Some(session_token.clone()),
+            },
+            EditorDialogState::EditOAuth2 {
+                grant_type,
+                access_token,
+                token_url,
+                client_id,
+                client_secret,
+                active_field,
+            } => match active_field {
+                0 => Some(access_token.clone()),
+                1 => Some(grant_type.clone()),
+                2 => Some(token_url.clone()),
+                3 => Some(client_id.clone()),
+                _ => Some(client_secret.clone()),
+            },
+            EditorDialogState::AddMultipartField {
+                name,
+                value,
+                file_path,
+                active_field,
+                ..
+            } => match active_field {
+                0 => Some(name.clone()),
+                1 => Some(value.clone()),
+                _ => Some(file_path.clone()),
+            },
         }
     }
 
@@ -557,11 +600,33 @@ impl AuraAppState {
     pub fn dialog_set_text(&mut self, text: String) {
         if let Some(ref mut dialog) = self.editor_dialog {
             match dialog {
-                EditorDialogState::AddHeader { key, value, is_value_focused }
-                | EditorDialogState::EditHeader { key, value, is_value_focused, .. }
-                | EditorDialogState::AddParam { key, value, is_value_focused }
-                | EditorDialogState::EditParam { key, value, is_value_focused, .. }
-                | EditorDialogState::AddFormParam { key, value, is_value_focused } => {
+                EditorDialogState::AddHeader {
+                    key,
+                    value,
+                    is_value_focused,
+                }
+                | EditorDialogState::EditHeader {
+                    key,
+                    value,
+                    is_value_focused,
+                    ..
+                }
+                | EditorDialogState::AddParam {
+                    key,
+                    value,
+                    is_value_focused,
+                }
+                | EditorDialogState::EditParam {
+                    key,
+                    value,
+                    is_value_focused,
+                    ..
+                }
+                | EditorDialogState::AddFormParam {
+                    key,
+                    value,
+                    is_value_focused,
+                } => {
                     if *is_value_focused {
                         *value = text;
                     } else {
@@ -570,45 +635,68 @@ impl AuraAppState {
                 }
                 EditorDialogState::EditBody { content } => *content = text,
                 EditorDialogState::EditBearerAuth { token } => *token = text,
-                EditorDialogState::EditBasicAuth { username, password, is_password_focused } => {
+                EditorDialogState::EditBasicAuth {
+                    username,
+                    password,
+                    is_password_focused,
+                } => {
                     if *is_password_focused {
                         *password = text;
                     } else {
                         *username = text;
                     }
                 }
-                EditorDialogState::EditApiKeyAuth { key, value, is_value_focused, .. } => {
+                EditorDialogState::EditApiKeyAuth {
+                    key,
+                    value,
+                    is_value_focused,
+                    ..
+                } => {
                     if *is_value_focused {
                         *value = text;
                     } else {
                         *key = text;
                     }
                 }
-                EditorDialogState::EditAwsSigV4 { access_key, secret_key, region, service, session_token, active_field } => {
-                    match active_field {
-                        0 => *access_key = text,
-                        1 => *secret_key = text,
-                        2 => *region = text,
-                        3 => *service = text,
-                        _ => *session_token = text,
-                    }
-                }
-                EditorDialogState::EditOAuth2 { grant_type, access_token, token_url, client_id, client_secret, active_field } => {
-                    match active_field {
-                        0 => *access_token = text,
-                        1 => *grant_type = text,
-                        2 => *token_url = text,
-                        3 => *client_id = text,
-                        _ => *client_secret = text,
-                    }
-                }
-                EditorDialogState::AddMultipartField { name, value, file_path, active_field, .. } => {
-                    match active_field {
-                        0 => *name = text,
-                        1 => *value = text,
-                        _ => *file_path = text,
-                    }
-                }
+                EditorDialogState::EditAwsSigV4 {
+                    access_key,
+                    secret_key,
+                    region,
+                    service,
+                    session_token,
+                    active_field,
+                } => match active_field {
+                    0 => *access_key = text,
+                    1 => *secret_key = text,
+                    2 => *region = text,
+                    3 => *service = text,
+                    _ => *session_token = text,
+                },
+                EditorDialogState::EditOAuth2 {
+                    grant_type,
+                    access_token,
+                    token_url,
+                    client_id,
+                    client_secret,
+                    active_field,
+                } => match active_field {
+                    0 => *access_token = text,
+                    1 => *grant_type = text,
+                    2 => *token_url = text,
+                    3 => *client_id = text,
+                    _ => *client_secret = text,
+                },
+                EditorDialogState::AddMultipartField {
+                    name,
+                    value,
+                    file_path,
+                    active_field,
+                    ..
+                } => match active_field {
+                    0 => *name = text,
+                    1 => *value = text,
+                    _ => *file_path = text,
+                },
             }
         }
     }
@@ -617,11 +705,33 @@ impl AuraAppState {
     pub fn dialog_paste_text(&mut self, text: &str) {
         if let Some(ref mut dialog) = self.editor_dialog {
             match dialog {
-                EditorDialogState::AddHeader { key, value, is_value_focused }
-                | EditorDialogState::EditHeader { key, value, is_value_focused, .. }
-                | EditorDialogState::AddParam { key, value, is_value_focused }
-                | EditorDialogState::EditParam { key, value, is_value_focused, .. }
-                | EditorDialogState::AddFormParam { key, value, is_value_focused } => {
+                EditorDialogState::AddHeader {
+                    key,
+                    value,
+                    is_value_focused,
+                }
+                | EditorDialogState::EditHeader {
+                    key,
+                    value,
+                    is_value_focused,
+                    ..
+                }
+                | EditorDialogState::AddParam {
+                    key,
+                    value,
+                    is_value_focused,
+                }
+                | EditorDialogState::EditParam {
+                    key,
+                    value,
+                    is_value_focused,
+                    ..
+                }
+                | EditorDialogState::AddFormParam {
+                    key,
+                    value,
+                    is_value_focused,
+                } => {
                     if *is_value_focused {
                         value.push_str(text);
                     } else {
@@ -630,45 +740,68 @@ impl AuraAppState {
                 }
                 EditorDialogState::EditBody { content } => content.push_str(text),
                 EditorDialogState::EditBearerAuth { token } => token.push_str(text),
-                EditorDialogState::EditBasicAuth { username, password, is_password_focused } => {
+                EditorDialogState::EditBasicAuth {
+                    username,
+                    password,
+                    is_password_focused,
+                } => {
                     if *is_password_focused {
                         password.push_str(text);
                     } else {
                         username.push_str(text);
                     }
                 }
-                EditorDialogState::EditApiKeyAuth { key, value, is_value_focused, .. } => {
+                EditorDialogState::EditApiKeyAuth {
+                    key,
+                    value,
+                    is_value_focused,
+                    ..
+                } => {
                     if *is_value_focused {
                         value.push_str(text);
                     } else {
                         key.push_str(text);
                     }
                 }
-                EditorDialogState::EditAwsSigV4 { access_key, secret_key, region, service, session_token, active_field } => {
-                    match active_field {
-                        0 => access_key.push_str(text),
-                        1 => secret_key.push_str(text),
-                        2 => region.push_str(text),
-                        3 => service.push_str(text),
-                        _ => session_token.push_str(text),
-                    }
-                }
-                EditorDialogState::EditOAuth2 { grant_type, access_token, token_url, client_id, client_secret, active_field } => {
-                    match active_field {
-                        0 => access_token.push_str(text),
-                        1 => grant_type.push_str(text),
-                        2 => token_url.push_str(text),
-                        3 => client_id.push_str(text),
-                        _ => client_secret.push_str(text),
-                    }
-                }
-                EditorDialogState::AddMultipartField { name, value, file_path, active_field, .. } => {
-                    match active_field {
-                        0 => name.push_str(text),
-                        1 => value.push_str(text),
-                        _ => file_path.push_str(text),
-                    }
-                }
+                EditorDialogState::EditAwsSigV4 {
+                    access_key,
+                    secret_key,
+                    region,
+                    service,
+                    session_token,
+                    active_field,
+                } => match active_field {
+                    0 => access_key.push_str(text),
+                    1 => secret_key.push_str(text),
+                    2 => region.push_str(text),
+                    3 => service.push_str(text),
+                    _ => session_token.push_str(text),
+                },
+                EditorDialogState::EditOAuth2 {
+                    grant_type,
+                    access_token,
+                    token_url,
+                    client_id,
+                    client_secret,
+                    active_field,
+                } => match active_field {
+                    0 => access_token.push_str(text),
+                    1 => grant_type.push_str(text),
+                    2 => token_url.push_str(text),
+                    3 => client_id.push_str(text),
+                    _ => client_secret.push_str(text),
+                },
+                EditorDialogState::AddMultipartField {
+                    name,
+                    value,
+                    file_path,
+                    active_field,
+                    ..
+                } => match active_field {
+                    0 => name.push_str(text),
+                    1 => value.push_str(text),
+                    _ => file_path.push_str(text),
+                },
             }
         }
     }
@@ -713,5 +846,4 @@ impl AuraAppState {
             }
         }
     }
-
 }

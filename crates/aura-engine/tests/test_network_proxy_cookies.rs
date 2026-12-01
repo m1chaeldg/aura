@@ -37,7 +37,9 @@ async fn test_cookie_jar_persistence_and_phase_timing_loopback() {
             let req_text = String::from_utf8_lossy(&buf[..n]).to_string();
             let has_cookies = req_text.lines().any(|l| {
                 let low = l.to_ascii_lowercase();
-                low.starts_with("cookie:") && l.contains("role=admin") && l.contains("session=abc123")
+                low.starts_with("cookie:")
+                    && l.contains("role=admin")
+                    && l.contains("session=abc123")
             });
             let (status, body) = if has_cookies {
                 ("200 OK", r#"{"cookie_ok":true}"#)
@@ -177,7 +179,11 @@ async fn test_socks5_proxy_with_auth_and_bypass_loopback() {
     });
 
     // Request through SOCKS5 proxy
-    let mut req = AuraRequest::new("ViaSocks", HttpMethod::GET, format!("http://{origin_addr}/proxied"));
+    let mut req = AuraRequest::new(
+        "ViaSocks",
+        HttpMethod::GET,
+        format!("http://{origin_addr}/proxied"),
+    );
     let opts = ExecutionOptions {
         global_proxy: Some(ProxyConfig {
             enabled: true,
@@ -211,11 +217,15 @@ async fn test_socks5_proxy_with_auth_and_bypass_loopback() {
         }),
         ..Default::default()
     };
-    let mut bypass_req =
-        AuraRequest::new("Bypass", HttpMethod::GET, format!("http://{origin_addr}/direct"));
-    let resp_direct = execute_request_with_options(&mut bypass_req, &TemplateContext::default(), &bypass_opts)
-        .await
-        .expect("bypassed request reaches origin directly");
+    let mut bypass_req = AuraRequest::new(
+        "Bypass",
+        HttpMethod::GET,
+        format!("http://{origin_addr}/direct"),
+    );
+    let resp_direct =
+        execute_request_with_options(&mut bypass_req, &TemplateContext::default(), &bypass_opts)
+            .await
+            .expect("bypassed request reaches origin directly");
     assert_eq!(resp_direct.status, 200);
 }
 
@@ -229,8 +239,13 @@ async fn test_capture_proxy_http_and_https_mitm_and_rewrites() {
             let mut buf = [0u8; 4096];
             let n = sock.read(&mut buf).await.unwrap_or(0);
             let txt = String::from_utf8_lossy(&buf[..n]).to_string();
-            let rewritten = txt.contains("GET /v2/orders") && txt.to_ascii_lowercase().contains("x-injected: mitm");
-            let body = if rewritten { r#"{"captured":"http-ok"}"# } else { r#"{"captured":"miss"}"# };
+            let rewritten = txt.contains("GET /v2/orders")
+                && txt.to_ascii_lowercase().contains("x-injected: mitm");
+            let body = if rewritten {
+                r#"{"captured":"http-ok"}"#
+            } else {
+                r#"{"captured":"miss"}"#
+            };
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
@@ -321,7 +336,8 @@ async fn test_capture_proxy_http_and_https_mitm_and_rewrites() {
     });
 
     // Client trusts ONLY our MITM Root CA PEM (proving MITM CA + per-host signed cert are valid!)
-    let ca_cert = reqwest::Certificate::from_pem(proxy.ca_cert_pem.as_bytes()).expect("valid CA PEM");
+    let ca_cert =
+        reqwest::Certificate::from_pem(proxy.ca_cert_pem.as_bytes()).expect("valid CA PEM");
     let https_client = reqwest::Client::builder()
         .proxy(reqwest::Proxy::all(format!("http://{}", proxy.listen_addr)).unwrap())
         .tls_built_in_root_certs(false)
@@ -375,7 +391,10 @@ fn make_minimal_test_cert(
     }
     let ver = tlv(0xa0, &tlv(0x02, &[2]));
     let ser = tlv(0x02, &[7]);
-    let alg = seq(&[&tlv(0x06, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02])]);
+    let alg = seq(&[&tlv(
+        0x06,
+        &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02],
+    )]);
     let cn = seq(&[&tlv(
         0x31,
         &seq(&[&tlv(0x06, &[0x55, 0x04, 0x03]), &tlv(0x0c, b"127.0.0.1")]),

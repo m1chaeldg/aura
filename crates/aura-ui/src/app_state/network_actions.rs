@@ -34,7 +34,11 @@ impl AuraAppState {
     }
 
     pub fn save_draft_cookie(&mut self) -> Result<(), String> {
-        let domain = self.draft_cookie_domain.trim().trim_start_matches('.').to_ascii_lowercase();
+        let domain = self
+            .draft_cookie_domain
+            .trim()
+            .trim_start_matches('.')
+            .to_ascii_lowercase();
         let name = self.draft_cookie_name.trim().to_string();
         let path = if self.draft_cookie_path.trim().is_empty() {
             "/".to_string()
@@ -106,7 +110,11 @@ impl AuraAppState {
 
     pub fn toggle_request_proxy_enabled(&mut self) {
         if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-            let proxy = tab.request.settings.proxy.get_or_insert_with(ProxyConfig::default);
+            let proxy = tab
+                .request
+                .settings
+                .proxy
+                .get_or_insert_with(ProxyConfig::default);
             proxy.enabled = !proxy.enabled;
             tab.mark_dirty(true);
         }
@@ -114,7 +122,11 @@ impl AuraAppState {
 
     pub fn set_request_proxy_protocol(&mut self, proto: ProxyProtocol) {
         if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-            let proxy = tab.request.settings.proxy.get_or_insert_with(ProxyConfig::default);
+            let proxy = tab
+                .request
+                .settings
+                .proxy
+                .get_or_insert_with(ProxyConfig::default);
             proxy.protocol = proto;
             tab.mark_dirty(true);
         }
@@ -122,7 +134,11 @@ impl AuraAppState {
 
     pub fn toggle_request_proxy_auth(&mut self) {
         if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-            let proxy = tab.request.settings.proxy.get_or_insert_with(ProxyConfig::default);
+            let proxy = tab
+                .request
+                .settings
+                .proxy
+                .get_or_insert_with(ProxyConfig::default);
             proxy.auth_enabled = !proxy.auth_enabled;
             tab.mark_dirty(true);
         }

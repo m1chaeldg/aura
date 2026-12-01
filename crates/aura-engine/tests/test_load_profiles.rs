@@ -104,10 +104,7 @@ async fn test_duration_based_soak_execution_and_ramp() {
         report.peak_vus
     );
     assert!(
-        report
-            .execution_log
-            .iter()
-            .any(|r| r.active_vus < 4),
+        report.execution_log.iter().any(|r| r.active_vus < 4),
         "expected ramp-up/down phase with <4 VUs: {:?}",
         report.execution_log
     );
@@ -132,12 +129,30 @@ async fn test_stepped_spike_profile_scales_vus_up_and_back_down() {
     assert_eq!(report.failed_requests, 0);
     assert_eq!(report.peak_vus, 6);
 
-    let has_stage1 = report.execution_log.iter().any(|r| r.active_vus == 1 && r.elapsed_ms < 220);
+    let has_stage1 = report
+        .execution_log
+        .iter()
+        .any(|r| r.active_vus == 1 && r.elapsed_ms < 220);
     let has_stage2 = report.execution_log.iter().any(|r| r.active_vus == 6);
-    let has_stage3 = report.execution_log.iter().any(|r| r.active_vus == 1 && r.elapsed_ms >= 470);
-    assert!(has_stage1, "missing baseline stage 1 sample: {:?}", report.execution_log);
-    assert!(has_stage2, "missing peak spike stage 2 sample: {:?}", report.execution_log);
-    assert!(has_stage3, "missing recovery stage 3 sample: {:?}", report.execution_log);
+    let has_stage3 = report
+        .execution_log
+        .iter()
+        .any(|r| r.active_vus == 1 && r.elapsed_ms >= 470);
+    assert!(
+        has_stage1,
+        "missing baseline stage 1 sample: {:?}",
+        report.execution_log
+    );
+    assert!(
+        has_stage2,
+        "missing peak spike stage 2 sample: {:?}",
+        report.execution_log
+    );
+    assert!(
+        has_stage3,
+        "missing recovery stage 3 sample: {:?}",
+        report.execution_log
+    );
 }
 
 #[tokio::test]
@@ -173,9 +188,12 @@ async fn test_target_throughput_shaping_constant_rps() {
 #[tokio::test]
 async fn test_random_uniform_and_gaussian_timers() {
     for _ in 0..25 {
-        let u = (ThinkTimeConfig::Uniform { min_ms: 40, max_ms: 80 })
-            .sample_duration()
-            .unwrap();
+        let u = (ThinkTimeConfig::Uniform {
+            min_ms: 40,
+            max_ms: 80,
+        })
+        .sample_duration()
+        .unwrap();
         assert!((40..=80).contains(&(u.as_millis() as u64)));
 
         let g = (ThinkTimeConfig::Gaussian {
@@ -286,7 +304,11 @@ async fn test_once_only_and_weighted_and_loop_if_while_controllers() {
                 let raw = String::from_utf8_lossy(&buf[..n]).to_string();
                 let line = raw.lines().next().unwrap_or("");
                 let path = line.split_whitespace().nth(1).unwrap_or("/");
-                *counts_srv.lock().unwrap().entry(path.to_string()).or_default() += 1;
+                *counts_srv
+                    .lock()
+                    .unwrap()
+                    .entry(path.to_string())
+                    .or_default() += 1;
 
                 let (status, body) = if path == "/login" {
                     (200, r#"{"token":"vu-tok"}"#.to_string())
@@ -321,7 +343,11 @@ async fn test_once_only_and_weighted_and_loop_if_while_controllers() {
         ..Default::default()
     });
 
-    let mut r_skipped = AuraRequest::new("Admin Skipped", HttpMethod::GET, format!("{base_url}/admin"));
+    let mut r_skipped = AuraRequest::new(
+        "Admin Skipped",
+        HttpMethod::GET,
+        format!("{base_url}/admin"),
+    );
     r_skipped.flow = Some(FlowControl {
         condition_if: Some("vars.role == admin".to_string()),
         ..Default::default()
@@ -359,20 +385,49 @@ async fn test_once_only_and_weighted_and_loop_if_while_controllers() {
 
     {
         let map = counts.lock().unwrap();
-        assert_eq!(map.get("/login").copied(), Some(1), "Once-Only login should run exactly once per VU");
-        assert_eq!(map.get("/admin").copied(), None, "If controller should skip /admin");
-        assert_eq!(map.get("/item").copied(), Some(12), "Loop count 3 * 4 iterations = 12");
-        assert_eq!(map.get("/poll").copied(), Some(3), "While loop should stop on 3rd poll when ready=true");
+        assert_eq!(
+            map.get("/login").copied(),
+            Some(1),
+            "Once-Only login should run exactly once per VU"
+        );
+        assert_eq!(
+            map.get("/admin").copied(),
+            None,
+            "If controller should skip /admin"
+        );
+        assert_eq!(
+            map.get("/item").copied(),
+            Some(12),
+            "Loop count 3 * 4 iterations = 12"
+        );
+        assert_eq!(
+            map.get("/poll").copied(),
+            Some(3),
+            "While loop should stop on 3rd poll when ready=true"
+        );
     }
 
     // 2. Throughput / Weighted Controller (70% / 20% / 10%)
     counts.lock().unwrap().clear();
     let mut w_items = AuraRequest::new("Items", HttpMethod::GET, format!("{base_url}/w_items"));
-    w_items.flow = Some(FlowControl { weight_percent: Some(70), ..Default::default() });
+    w_items.flow = Some(FlowControl {
+        weight_percent: Some(70),
+        ..Default::default()
+    });
     let mut w_cart = AuraRequest::new("Cart", HttpMethod::POST, format!("{base_url}/w_cart"));
-    w_cart.flow = Some(FlowControl { weight_percent: Some(20), ..Default::default() });
-    let mut w_checkout = AuraRequest::new("Checkout", HttpMethod::POST, format!("{base_url}/w_checkout"));
-    w_checkout.flow = Some(FlowControl { weight_percent: Some(10), ..Default::default() });
+    w_cart.flow = Some(FlowControl {
+        weight_percent: Some(20),
+        ..Default::default()
+    });
+    let mut w_checkout = AuraRequest::new(
+        "Checkout",
+        HttpMethod::POST,
+        format!("{base_url}/w_checkout"),
+    );
+    w_checkout.flow = Some(FlowControl {
+        weight_percent: Some(10),
+        ..Default::default()
+    });
 
     let w_cfg = RunnerConfig {
         total_iterations: 100,
@@ -393,7 +448,10 @@ async fn test_once_only_and_weighted_and_loop_if_while_controllers() {
     let cart_n = map.get("/w_cart").copied().unwrap_or(0);
     let chk_n = map.get("/w_checkout").copied().unwrap_or(0);
     assert_eq!(items_n + cart_n + chk_n, 100);
-    assert!(items_n >= 45 && items_n > cart_n && items_n > chk_n, "items={items_n} cart={cart_n} chk={chk_n}");
+    assert!(
+        items_n >= 45 && items_n > cart_n && items_n > chk_n,
+        "items={items_n} cart={cart_n} chk={chk_n}"
+    );
     assert!(cart_n > 0 && chk_n > 0, "cart={cart_n} chk={chk_n}");
 
     // Pure flow condition evaluator sanity check
@@ -475,7 +533,10 @@ async fn test_data_feeder_csv_parameterization_and_native_extractors_and_sla_gat
     let csv_report = run_collection(vec![req_csv], TemplateContext::default(), csv_cfg, None).await;
     let _ = std::fs::remove_file(&csv_path);
 
-    assert_eq!(csv_report.total_requests, 3, "StopVuOnEof should halt after 3 CSV rows");
+    assert_eq!(
+        csv_report.total_requests, 3,
+        "StopVuOnEof should halt after 3 CSV rows"
+    );
     assert_eq!(csv_report.successful_requests, 3);
     {
         let q = seen_queries.lock().unwrap();
@@ -486,7 +547,11 @@ async fn test_data_feeder_csv_parameterization_and_native_extractors_and_sla_gat
 
     // 2. Native Zero-JS Extractors correlation (/session -> /verify with token/header/cookie)
     seen_queries.lock().unwrap().clear();
-    let mut r_sess = AuraRequest::new("Get Session", HttpMethod::GET, format!("{base_url}/session"));
+    let mut r_sess = AuraRequest::new(
+        "Get Session",
+        HttpMethod::GET,
+        format!("{base_url}/session"),
+    );
     r_sess.extractors = vec![
         NativeExtractor::new("tok", NativeExtractorType::JsonPath, "$.data.token"),
         NativeExtractor::new("tr", NativeExtractorType::Header, "X-Trace"),
@@ -546,4 +611,3 @@ async fn test_data_feeder_csv_parameterization_and_native_extractors_and_sla_gat
         sla_report.sla_violations
     );
 }
-

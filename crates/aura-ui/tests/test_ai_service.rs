@@ -1,10 +1,10 @@
 use aura_ui::preferences::{AiCliProfile, AiPreferences, AuraPreferences};
 use aura_ui::services::ai_discovery::{
-    AiDiscoveryResult, discover_local_clis_in_dirs, merge_discovery_into_preferences,
+    discover_local_clis_in_dirs, merge_discovery_into_preferences, AiDiscoveryResult,
 };
 use aura_ui::services::ai_service::{
-    AiContextSnapshot, AuraAgentAction, build_context_prompt, parse_agent_actions,
-    parse_anthropic_response, parse_openai_response, resolve_api_key,
+    build_context_prompt, parse_agent_actions, parse_anthropic_response, parse_openai_response,
+    resolve_api_key, AiContextSnapshot, AuraAgentAction,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -33,7 +33,11 @@ fn test_discover_local_clis_in_dirs() {
     let bin_dir = tmp.path().join("bin");
     fs::create_dir_all(&bin_dir).unwrap();
 
-    let claude_name = if cfg!(windows) { "claude.exe" } else { "claude" };
+    let claude_name = if cfg!(windows) {
+        "claude.exe"
+    } else {
+        "claude"
+    };
     let agy_name = if cfg!(windows) { "agy.cmd" } else { "agy" };
 
     let claude_path = bin_dir.join(claude_name);
@@ -80,7 +84,10 @@ fn test_merge_discovery_sets_default_active_provider() {
 #[test]
 fn test_context_prompt_redacts_secrets_by_default() {
     let mut env_vars = BTreeMap::new();
-    env_vars.insert("BASE_URL".to_string(), "https://api.example.com".to_string());
+    env_vars.insert(
+        "BASE_URL".to_string(),
+        "https://api.example.com".to_string(),
+    );
     env_vars.insert("API_TOKEN".to_string(), "super-secret-123".to_string());
 
     let ctx = AiContextSnapshot {
@@ -130,7 +137,10 @@ Done!"#;
     assert!(!display.contains("aura-action"));
     assert_eq!(actions.len(), 3);
     assert!(matches!(actions[0], AuraAgentAction::UpdateBody { .. }));
-    assert!(matches!(actions[1], AuraAgentAction::UpdateTestScript { .. }));
+    assert!(matches!(
+        actions[1],
+        AuraAgentAction::UpdateTestScript { .. }
+    ));
     assert!(matches!(actions[2], AuraAgentAction::RunCommand { .. }));
 }
 
@@ -152,7 +162,10 @@ fn test_parse_openai_and_anthropic_tool_calls() {
     let resp = parse_openai_response(openai_json).unwrap();
     assert_eq!(resp.display_text, "Updating pre-script.");
     assert_eq!(resp.actions.len(), 1);
-    assert!(matches!(resp.actions[0], AuraAgentAction::UpdatePreScript { .. }));
+    assert!(matches!(
+        resp.actions[0],
+        AuraAgentAction::UpdatePreScript { .. }
+    ));
 
     let anthropic_json = r#"{
         "content": [
@@ -163,7 +176,10 @@ fn test_parse_openai_and_anthropic_tool_calls() {
     let resp = parse_anthropic_response(anthropic_json).unwrap();
     assert_eq!(resp.display_text, "Updating spec.");
     assert_eq!(resp.actions.len(), 1);
-    assert!(matches!(resp.actions[0], AuraAgentAction::UpdateSpec { .. }));
+    assert!(matches!(
+        resp.actions[0],
+        AuraAgentAction::UpdateSpec { .. }
+    ));
 }
 
 #[test]
@@ -213,9 +229,18 @@ fn test_app_state_apply_agent_actions_and_context_snapshot() {
         .unwrap();
 
     let tab = &state.tabs[state.active_tab_index];
-    assert_eq!(tab.request.body, BodyType::Json("{\"item\":\"book\"}".to_string()));
-    assert_eq!(tab.request.scripts.pre_request, "aura.variables.set('ts', '1');");
-    assert_eq!(tab.request.scripts.post_response, "aura.variables.set('id', '42');");
+    assert_eq!(
+        tab.request.body,
+        BodyType::Json("{\"item\":\"book\"}".to_string())
+    );
+    assert_eq!(
+        tab.request.scripts.pre_request,
+        "aura.variables.set('ts', '1');"
+    );
+    assert_eq!(
+        tab.request.scripts.post_response,
+        "aura.variables.set('id', '42');"
+    );
     assert_eq!(tab.request.scripts.tests, "aura.test('ok', () => {});");
 
     let snap = state.build_ai_context_snapshot();

@@ -46,8 +46,8 @@ impl AuraWorkspaceView {
             .collect();
 
         let bg_task = cx.background_executor().spawn(async move {
-            let paths = collect_ordered_request_paths(&root, scope_folder.as_deref())
-                .unwrap_or_default();
+            let paths =
+                collect_ordered_request_paths(&root, scope_folder.as_deref()).unwrap_or_default();
             let mut entries = Vec::with_capacity(paths.len());
             for abs_path in paths {
                 let (req_opt, is_dirty_tab) = if let Some(dirty_req) = dirty_tabs.get(&abs_path) {
@@ -102,7 +102,8 @@ impl AuraWorkspaceView {
 
     pub(super) fn spawn_save_load_profile(&mut self, cx: &mut Context<Self>) {
         let Some(root) = self.state.workspace_store.workspace_root.clone() else {
-            self.state.load_error = Some("Open a workspace to save load test profiles.".to_string());
+            self.state.load_error =
+                Some("Open a workspace to save load test profiles.".to_string());
             cx.notify();
             return;
         };
@@ -124,7 +125,8 @@ impl AuraWorkspaceView {
                         Ok(profiles) => {
                             this.state.load_saved_profiles = profiles;
                             this.state.load_error = None;
-                            this.state.status_message = Some(format!("Saved load profile '{name}'"));
+                            this.state.status_message =
+                                Some(format!("Saved load profile '{name}'"));
                         }
                         Err(e) => {
                             this.state.load_error = Some(format!("Failed to save profile: {e:#}"));
@@ -171,8 +173,12 @@ impl AuraWorkspaceView {
         let requests = self.state.effective_load_requests();
         if requests.is_empty() {
             self.state.load_error = Some(match &self.state.load_target_scope {
-                LoadTargetScope::ActiveRequest => "No active request tab open to benchmark.".to_string(),
-                LoadTargetScope::Workspace => "No included requests found in the active workspace.".to_string(),
+                LoadTargetScope::ActiveRequest => {
+                    "No active request tab open to benchmark.".to_string()
+                }
+                LoadTargetScope::Workspace => {
+                    "No included requests found in the active workspace.".to_string()
+                }
                 LoadTargetScope::Folder { relative_path } => {
                     format!("No included requests found in folder '{relative_path}'.")
                 }
@@ -296,7 +302,11 @@ impl AuraWorkspaceView {
         .detach();
     }
 
-    pub(super) fn spawn_export_load_report(&mut self, fmt: LoadExportFormat, cx: &mut Context<Self>) {
+    pub(super) fn spawn_export_load_report(
+        &mut self,
+        fmt: LoadExportFormat,
+        cx: &mut Context<Self>,
+    ) {
         let report_opt = self.state.load_report.clone();
         let records = report_opt
             .as_ref()
@@ -338,12 +348,15 @@ impl AuraWorkspaceView {
                         Ok(aura_engine::export_samples_jtl_csv(&report.execution_log))
                     }
                     LoadExportFormat::Json => aura_engine::export_samples_json(&report),
-                    LoadExportFormat::Html => {
-                        Ok(aura_engine::generate_html_report("Aura Load Test Report", &report))
-                    }
+                    LoadExportFormat::Html => Ok(aura_engine::generate_html_report(
+                        "Aura Load Test Report",
+                        &report,
+                    )),
                 };
                 let write_res = match content_res {
-                    Ok(body) => tokio::fs::write(&path, body).await.map_err(anyhow::Error::from),
+                    Ok(body) => tokio::fs::write(&path, body)
+                        .await
+                        .map_err(anyhow::Error::from),
                     Err(e) => Err(e),
                 };
                 let _ = this.update(&mut cx, |this, cx| {
@@ -375,15 +388,9 @@ async fn run_on_tokio_runtime(
     cancel: CancellationToken,
 ) -> anyhow::Result<aura_engine::RunnerReport> {
     if tokio::runtime::Handle::try_current().is_ok() {
-        return Ok(run_collection_with_cancel(
-            requests,
-            context,
-            options,
-            config,
-            log_tx,
-            cancel,
-        )
-        .await);
+        return Ok(
+            run_collection_with_cancel(requests, context, options, config, log_tx, cancel).await,
+        );
     }
 
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -391,11 +398,6 @@ async fn run_on_tokio_runtime(
         .worker_threads(2)
         .build()?;
     Ok(rt.block_on(run_collection_with_cancel(
-        requests,
-        context,
-        options,
-        config,
-        log_tx,
-        cancel,
+        requests, context, options, config, log_tx, cancel,
     )))
 }

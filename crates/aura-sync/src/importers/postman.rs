@@ -27,9 +27,9 @@ pub fn import_postman_collection_with_envs(json_str: &str) -> Result<PostmanImpo
     let root: Value = serde_json::from_str(json_str).context("Invalid JSON for Postman file")?;
 
     // Detect Postman Environment JSON (`_postman_variable_scope == "environment"` or `values` array without `item`)
-    let is_env = root.get("_postman_variable_scope").and_then(|v| v.as_str()) == Some("environment")
-        || (root.get("values").and_then(|v| v.as_array()).is_some()
-            && root.get("item").is_none());
+    let is_env = root.get("_postman_variable_scope").and_then(|v| v.as_str())
+        == Some("environment")
+        || (root.get("values").and_then(|v| v.as_array()).is_some() && root.get("item").is_none());
 
     if is_env {
         let env = parse_postman_environment_value(&root)?;
@@ -115,16 +115,13 @@ fn parse_postman_collection_value(root: &Value) -> Result<Collection> {
                 continue;
             }
             if let Some(k) = v["key"].as_str() {
-                let val = v["value"]
-                    .as_str()
-                    .map(String::from)
-                    .unwrap_or_else(|| {
-                        if v["value"].is_null() {
-                            String::new()
-                        } else {
-                            v["value"].to_string()
-                        }
-                    });
+                let val = v["value"].as_str().map(String::from).unwrap_or_else(|| {
+                    if v["value"].is_null() {
+                        String::new()
+                    } else {
+                        v["value"].to_string()
+                    }
+                });
                 variables.insert(k.to_string(), val);
             }
         }
@@ -214,7 +211,10 @@ fn parse_postman_request(name: &str, req_val: &Value) -> Option<AuraRequest> {
         if !desc.trim().is_empty() {
             aura_req.description = Some(desc.to_string());
         }
-    } else if let Some(desc_obj) = req_val["description"].get("content").and_then(|c| c.as_str()) {
+    } else if let Some(desc_obj) = req_val["description"]
+        .get("content")
+        .and_then(|c| c.as_str())
+    {
         if !desc_obj.trim().is_empty() {
             aura_req.description = Some(desc_obj.to_string());
         }
@@ -561,7 +561,8 @@ fn parse_postman_auth(auth_val: &Value) -> AuthConfig {
             password: postman_auth_kv_opt(auth_val, "oauth2", "password"),
             refresh_token: postman_auth_kv_opt(auth_val, "oauth2", "refreshToken"),
             expires_at: None,
-            use_pkce: postman_auth_kv(auth_val, "oauth2", "grant_type") == "authorization_code_with_pkce",
+            use_pkce: postman_auth_kv(auth_val, "oauth2", "grant_type")
+                == "authorization_code_with_pkce",
             auto_refresh: false,
         },
         _ => AuthConfig::Inherit,

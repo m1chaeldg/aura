@@ -160,7 +160,11 @@ fn test_collection_settings_toml_roundtrip_and_ignored_by_reconcile() {
 
     let tmp = tempdir().expect("tempdir");
     let root = tmp.path();
-    fs::write(root.join("Ping.aura"), "version = \"1.0\"\nname = \"Ping\"\n").unwrap();
+    fs::write(
+        root.join("Ping.aura"),
+        "version = \"1.0\"\nname = \"Ping\"\n",
+    )
+    .unwrap();
 
     assert_eq!(load_collection_settings(root), None);
 

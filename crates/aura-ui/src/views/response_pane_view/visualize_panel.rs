@@ -11,7 +11,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader};
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 fn chart_palette(cx: &App) -> [Hsla; 6] {
     [
@@ -47,8 +47,9 @@ impl ResponsePaneView {
             }
             Err(err) => {
                 return div().child(Empty::new().header(EmptyHeader::new().description(
-                    EmptyDescription::new()
-                        .child(format!("Visualize BI requires JSON array/object data ({err}).")),
+                    EmptyDescription::new().child(format!(
+                        "Visualize BI requires JSON array/object data ({err})."
+                    )),
                 )));
             }
         };
@@ -72,12 +73,8 @@ impl ResponsePaneView {
             agg_op
         };
 
-        let points = ResponseBiService::aggregate_series(
-            &dataset,
-            &x_col,
-            y_col.as_deref(),
-            effective_op,
-        );
+        let points =
+            ResponseBiService::aggregate_series(&dataset, &x_col, y_col.as_deref(), effective_op);
 
         let y_summary = y_col
             .as_deref()
@@ -104,13 +101,7 @@ impl ResponsePaneView {
         let pivot_col = pivot_col_pref
             .filter(|c| dataset.columns.iter().any(|dc| dc == c))
             .map(str::to_string)
-            .or_else(|| {
-                dataset
-                    .columns
-                    .iter()
-                    .find(|c| *c != &x_col)
-                    .cloned()
-            })
+            .or_else(|| dataset.columns.iter().find(|c| *c != &x_col).cloned())
             .unwrap_or_else(|| x_col.clone());
 
         let pivot_data = if chart_type == ChartType::Pivot {
@@ -217,7 +208,12 @@ impl ResponsePaneView {
                                     .primary()
                                     .rounded(ButtonRounded::Small)
                                     .on_click(cx.listener(move |this, _, window, cx| {
-                                        on_action(this, ResponsePaneAction::CycleBiAggOp, window, cx);
+                                        on_action(
+                                            this,
+                                            ResponsePaneAction::CycleBiAggOp,
+                                            window,
+                                            cx,
+                                        );
                                     })),
                             ),
                     ),
@@ -284,21 +280,17 @@ impl ResponsePaneView {
                         ChartType::Bar => Self::render_bar_chart(&points, muted, cx),
                         ChartType::Line => Self::render_line_chart(&points, border, muted, cx),
                         ChartType::Donut => Self::render_donut_chart(&points, muted, cx),
-                        ChartType::Pivot => {
-                            Self::render_pivot_table(pivot_data.as_ref().unwrap(), border, muted, cx)
-                        }
+                        ChartType::Pivot => Self::render_pivot_table(
+                            pivot_data.as_ref().unwrap(),
+                            border,
+                            muted,
+                            cx,
+                        ),
                     }),
             )
     }
 
-    fn kpi_card(
-        title: &str,
-        value: String,
-        sub: &str,
-        border: Hsla,
-        muted: Hsla,
-        cx: &App,
-    ) -> Div {
+    fn kpi_card(title: &str, value: String, sub: &str, border: Hsla, muted: Hsla, cx: &App) -> Div {
         v_flex()
             .flex_1()
             .min_w(px(120.0))
@@ -396,7 +388,11 @@ impl ResponsePaneView {
                     .justify_between()
                     .text_xs()
                     .text_color(muted)
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("SERIES TREND"))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("SERIES TREND"),
+                    )
                     .child(div().child(format!(
                         "Min: {}  ·  Max: {}",
                         format_num(min_val),
@@ -427,13 +423,7 @@ impl ResponsePaneView {
                             .items_center()
                             .justify_end()
                             .gap_1()
-                            .child(
-                                div()
-                                    .w(px(8.0))
-                                    .h(px(8.0))
-                                    .rounded_full()
-                                    .bg(dot_color),
-                            )
+                            .child(div().w(px(8.0)).h(px(8.0)).rounded_full().bg(dot_color))
                             .child(div().w(px(2.0)).h(px(col_h)).bg(stem_color))
                     })),
             )
@@ -497,26 +487,18 @@ impl ResponsePaneView {
                                     .child(div().w(px(10.0)).h(px(10.0)).rounded_sm().bg(color))
                                     .child(div().text_color(fg).child(pt.label.clone())),
                             )
-                            .child(
-                                div()
-                                    .font_family("monospace")
-                                    .text_color(fg)
-                                    .child(format!(
-                                        "{} ({:.1}%)",
-                                        format_num(pt.value),
-                                        pt.share_pct
-                                    )),
-                            )
+                            .child(div().font_family("monospace").text_color(fg).child(format!(
+                                "{} ({:.1}%)",
+                                format_num(pt.value),
+                                pt.share_pct
+                            )))
                     })),
             )
     }
 
     fn render_pivot_table(pivot: &PivotTable, border: Hsla, muted: Hsla, cx: &App) -> Div {
         if pivot.rows.is_empty() || pivot.col_headers.is_empty() {
-            return div()
-                .text_xs()
-                .text_color(muted)
-                .child("No data to pivot.");
+            return div().text_xs().text_color(muted).child("No data to pivot.");
         }
 
         let head_bg = cx.theme().list_head;
@@ -580,46 +562,52 @@ impl ResponsePaneView {
                             .child("Total"),
                     ),
             )
-            .children(pivot.rows.iter().enumerate().map(|(r_idx, (r_label, vals, r_tot))| {
-                let row_bg = if r_idx % 2 == 0 { list_bg } else { even_bg };
-                h_flex()
-                    .bg(row_bg)
-                    .border_x_1()
-                    .border_b_1()
-                    .border_color(border)
-                    .text_xs()
-                    .child(
-                        div()
-                            .w(px(130.0))
-                            .flex_shrink_0()
-                            .px_2()
-                            .py_1()
-                            .text_color(fg)
-                            .truncate()
-                            .child(r_label.clone()),
-                    )
-                    .children(vals.iter().map(|cell| {
-                        div()
-                            .flex_1()
-                            .min_w(px(72.0))
-                            .px_2()
-                            .py_1()
-                            .font_family("monospace")
-                            .text_color(if cell.is_some() { fg } else { muted })
-                            .child(cell.map(format_num).unwrap_or_else(|| "—".to_string()))
-                    }))
-                    .child(
-                        div()
-                            .w(px(80.0))
-                            .flex_shrink_0()
-                            .px_2()
-                            .py_1()
-                            .font_family("monospace")
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(total_color)
-                            .child(format_num(*r_tot)),
-                    )
-            }))
+            .children(
+                pivot
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .map(|(r_idx, (r_label, vals, r_tot))| {
+                        let row_bg = if r_idx % 2 == 0 { list_bg } else { even_bg };
+                        h_flex()
+                            .bg(row_bg)
+                            .border_x_1()
+                            .border_b_1()
+                            .border_color(border)
+                            .text_xs()
+                            .child(
+                                div()
+                                    .w(px(130.0))
+                                    .flex_shrink_0()
+                                    .px_2()
+                                    .py_1()
+                                    .text_color(fg)
+                                    .truncate()
+                                    .child(r_label.clone()),
+                            )
+                            .children(vals.iter().map(|cell| {
+                                div()
+                                    .flex_1()
+                                    .min_w(px(72.0))
+                                    .px_2()
+                                    .py_1()
+                                    .font_family("monospace")
+                                    .text_color(if cell.is_some() { fg } else { muted })
+                                    .child(cell.map(format_num).unwrap_or_else(|| "—".to_string()))
+                            }))
+                            .child(
+                                div()
+                                    .w(px(80.0))
+                                    .flex_shrink_0()
+                                    .px_2()
+                                    .py_1()
+                                    .font_family("monospace")
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(total_color)
+                                    .child(format_num(*r_tot)),
+                            )
+                    }),
+            )
             .child(
                 h_flex()
                     .bg(head_bg)

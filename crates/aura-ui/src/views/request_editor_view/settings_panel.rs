@@ -2,13 +2,15 @@ use super::{RequestEditorAction, RequestEditorView};
 use crate::app_state::ActiveInputTarget;
 use crate::input_registry::{InputKey, InputRegistry};
 use crate::theme::subtle_surface;
-use aura_core::model::{AuraRequest, ResolvedRequestSettings, ResolvedSettingSources, SettingSource};
+use aura_core::model::{
+    AuraRequest, ResolvedRequestSettings, ResolvedSettingSources, SettingSource,
+};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::component::button::{Button, ButtonRounded};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
@@ -46,7 +48,9 @@ impl RequestEditorView {
             .map(|p| p.protocol)
             .unwrap_or(aura_core::model::ProxyProtocol::Http);
         let proxy_host = req_proxy.map(|p| p.host.as_str()).unwrap_or("");
-        let proxy_port = req_proxy.map(|p| p.port.to_string()).unwrap_or_else(|| "8080".to_string());
+        let proxy_port = req_proxy
+            .map(|p| p.port.to_string())
+            .unwrap_or_else(|| "8080".to_string());
         let proxy_auth = req_proxy.map(|p| p.auth_enabled).unwrap_or(false);
         let proxy_user = req_proxy.map(|p| p.username.as_str()).unwrap_or("");
         let proxy_pass = req_proxy.map(|p| p.password.as_str()).unwrap_or("");
@@ -65,34 +69,33 @@ impl RequestEditorView {
         let radius = cx.theme().radius;
         let view_entity = cx.entity().clone();
 
-        let render_source_badge = |reset_id: &'static str,
-                                   src: &SettingSource,
-                                   reset_action: RequestEditorAction| {
-            let entity = view_entity.clone();
-            let is_overridden = !src.is_inherited();
-            h_flex()
-                .gap_1()
-                .items_center()
-                .child(if is_overridden {
-                    Tag::warning().xsmall().child("Overridden")
-                } else {
-                    Tag::secondary().xsmall().child(src.label())
-                })
-                .when(is_overridden, |el| {
-                    el.child(
-                        Button::new(reset_id)
-                            .label("Inherit")
-                            .xsmall()
-                            .outline()
-                            .rounded(ButtonRounded::Small)
-                            .on_click(move |_, window, app| {
-                                entity.update(app, |this, cx| {
-                                    on_action(this, reset_action.clone(), window, cx);
-                                });
-                            }),
-                    )
-                })
-        };
+        let render_source_badge =
+            |reset_id: &'static str, src: &SettingSource, reset_action: RequestEditorAction| {
+                let entity = view_entity.clone();
+                let is_overridden = !src.is_inherited();
+                h_flex()
+                    .gap_1()
+                    .items_center()
+                    .child(if is_overridden {
+                        Tag::warning().xsmall().child("Overridden")
+                    } else {
+                        Tag::secondary().xsmall().child(src.label())
+                    })
+                    .when(is_overridden, |el| {
+                        el.child(
+                            Button::new(reset_id)
+                                .label("Inherit")
+                                .xsmall()
+                                .outline()
+                                .rounded(ButtonRounded::Small)
+                                .on_click(move |_, window, app| {
+                                    entity.update(app, |this, cx| {
+                                        on_action(this, reset_action.clone(), window, cx);
+                                    });
+                                }),
+                        )
+                    })
+            };
 
         let render_toggle_row =
             |id: &'static str,
@@ -129,16 +132,13 @@ impl RequestEditorView {
                             )
                             .child(div().text_xs().text_color(muted).child(desc)),
                     )
-                    .child(
-                        Switch::new(id)
-                            .checked(enabled)
-                            .small()
-                            .on_change(move |_, window, app| {
-                                entity.update(app, |this, cx| {
-                                    on_action(this, action.clone(), window, cx);
-                                });
-                            }),
-                    )
+                    .child(Switch::new(id).checked(enabled).small().on_change(
+                        move |_, window, app| {
+                            entity.update(app, |this, cx| {
+                                on_action(this, action.clone(), window, cx);
+                            });
+                        },
+                    ))
             };
 
         v_flex()

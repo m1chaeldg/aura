@@ -157,7 +157,10 @@ pub fn parse_proto_file(source: &str) -> Result<ProtoSchema> {
 
         if let Some(rest) = stmt.strip_prefix("package ") {
             schema.package = Some(rest.trim().trim_matches('"').to_string());
-        } else if stmt.starts_with("syntax ") || stmt.starts_with("import ") || stmt.starts_with("option ") {
+        } else if stmt.starts_with("syntax ")
+            || stmt.starts_with("import ")
+            || stmt.starts_with("option ")
+        {
             continue;
         } else if let Some(ref mut svc) = current_service {
             if let Some(method) = parse_rpc_line(stmt, &svc.full_name) {
@@ -215,12 +218,12 @@ fn parse_rpc_line(stmt: &str, svc_full_name: &str) -> Option<ProtoMethod> {
     let after_open_resp = &after_req[open_resp + 1..];
     let close_resp = after_open_resp.find(')')?;
     let resp_spec = after_open_resp[..close_resp].trim();
-    let (server_streaming, output_type) =
-        if let Some(stripped) = resp_spec.strip_prefix("stream ") {
-            (true, stripped.trim().to_string())
-        } else {
-            (false, resp_spec.to_string())
-        };
+    let (server_streaming, output_type) = if let Some(stripped) = resp_spec.strip_prefix("stream ")
+    {
+        (true, stripped.trim().to_string())
+    } else {
+        (false, resp_spec.to_string())
+    };
 
     let full_path = format!("/{svc_full_name}/{name}");
     Some(ProtoMethod {
@@ -257,7 +260,9 @@ fn parse_proto_field_line(stmt: &str) -> Option<ProtoField> {
 
     let tokens: Vec<&str> = left_trimmed.split_whitespace().collect();
     match tokens.as_slice() {
-        [qual, ftype, fname] if *qual == "repeated" || *qual == "optional" || *qual == "required" => {
+        [qual, ftype, fname]
+            if *qual == "repeated" || *qual == "optional" || *qual == "required" =>
+        {
             Some(ProtoField {
                 name: (*fname).to_string(),
                 number,
@@ -337,8 +342,8 @@ fn sample_scalar_value(ftype: &str) -> Value {
         "bool" => Value::Bool(false),
         "bytes" => Value::String("".to_string()),
         "float" | "double" => Value::from(0.0),
-        "int32" | "int64" | "uint32" | "uint64" | "sint32" | "sint64" | "fixed32"
-        | "fixed64" | "sfixed32" | "sfixed64" => Value::from(0),
+        "int32" | "int64" | "uint32" | "uint64" | "sint32" | "sint64" | "fixed32" | "fixed64"
+        | "sfixed32" | "sfixed64" => Value::from(0),
         _ => Value::String("value".to_string()),
     }
 }

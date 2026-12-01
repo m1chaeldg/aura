@@ -1,8 +1,8 @@
 use super::AuraWorkspaceView;
 use crate::preferences::{AiCliProfile, AiHttpKind, AiHttpProfile, AuraPreferences};
 use crate::services::{
-    AiChatMessage, AiChatRole, AiService, AuraAgentAction, discover_all,
-    merge_discovery_into_preferences,
+    discover_all, merge_discovery_into_preferences, AiChatMessage, AiChatRole, AiService,
+    AuraAgentAction,
 };
 use crate::views::ai_assistant_view::{AiAssistantAction, AiAssistantView};
 use gpui::*;
@@ -11,9 +11,14 @@ use tokio_util::sync::CancellationToken;
 
 impl AuraWorkspaceView {
     pub(super) fn render_ai_drawer_panel(&self, cx: &mut Context<Self>) -> ResizablePanel {
-        AiAssistantView::render(&self.state, &self.inputs, cx, |this, action, _window, cx| {
-            this.handle_ai_assistant_action(action, cx);
-        })
+        AiAssistantView::render(
+            &self.state,
+            &self.inputs,
+            cx,
+            |this, action, _window, cx| {
+                this.handle_ai_assistant_action(action, cx);
+            },
+        )
     }
 
     pub fn handle_ai_assistant_action(
@@ -101,7 +106,8 @@ impl AuraWorkspaceView {
             return;
         }
         self.state.ai_discovery_in_flight = true;
-        self.state.ai_status_message = Some("Scanning PATH & local endpoints for AI CLIs...".to_string());
+        self.state.ai_status_message =
+            Some("Scanning PATH & local endpoints for AI CLIs...".to_string());
         cx.notify();
 
         cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
@@ -131,7 +137,10 @@ impl AuraWorkspaceView {
         let cancel = CancellationToken::new();
         self.state.ai_cancel_token = Some(cancel.clone());
         self.state.ai_is_busy = true;
-        self.state.ai_status_message = Some(format!("Running {}...", self.state.active_ai_provider_label()));
+        self.state.ai_status_message = Some(format!(
+            "Running {}...",
+            self.state.active_ai_provider_label()
+        ));
         self.state.ai_prompt_draft.clear();
         self.state.ai_chat_history.push(AiChatMessage {
             role: AiChatRole::User,

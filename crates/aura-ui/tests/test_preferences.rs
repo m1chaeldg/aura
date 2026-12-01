@@ -32,10 +32,12 @@ fn test_preferences_save_and_load_cycle() {
     assert_eq!(default_prefs.last_workspace_path, None);
 
     // Save custom path and layout
-    let mut prefs = AuraPreferences::default();
-    prefs.last_workspace_path = Some(PathBuf::from("/custom/workspace/path"));
-    prefs.split_ratio = 0.65;
-    prefs.layout_orientation = "vertical".to_string();
+    let prefs = AuraPreferences {
+        last_workspace_path: Some(PathBuf::from("/custom/workspace/path")),
+        split_ratio: 0.65,
+        layout_orientation: "vertical".to_string(),
+        ..Default::default()
+    };
     prefs.save_to_file(&pref_file).expect("save");
 
     // Load back

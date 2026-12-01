@@ -434,7 +434,13 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<MockRuntimeState>) 
         }
     }
 
-    write_http_response(&mut stream, resp.status, &resp.headers, resp.body.as_bytes()).await
+    write_http_response(
+        &mut stream,
+        resp.status,
+        &resp.headers,
+        resp.body.as_bytes(),
+    )
+    .await
 }
 
 async fn execute_matched_response(
@@ -539,8 +545,8 @@ fn execute_dataset_response(
             }
             "PUT" | "PATCH" => {
                 if let Some(id) = id_opt {
-                    let parsed: serde_json::Value = serde_json::from_str(&req.body)
-                        .unwrap_or_else(|_| serde_json::json!({}));
+                    let parsed: serde_json::Value =
+                        serde_json::from_str(&req.body).unwrap_or_else(|_| serde_json::json!({}));
                     if let Some(updated) = ds.update_by_id(id, parsed) {
                         return RenderedHttpResponse {
                             status: 200,
@@ -673,7 +679,8 @@ async fn execute_script_response(
         Err(e) => RenderedHttpResponse {
             status: 500,
             headers: json_headers(),
-            body: serde_json::json!({ "error": format!("Mock script join error: {e}") }).to_string(),
+            body: serde_json::json!({ "error": format!("Mock script join error: {e}") })
+                .to_string(),
         },
     }
 }
@@ -702,8 +709,8 @@ async fn handle_unmatched(
         MockUnmatchedPolicy::ProxyPassthrough { target_base_url } => {
             let base = target_base_url.trim_end_matches('/');
             let url = format!("{base}{}", req.raw_path);
-            let method = reqwest::Method::from_bytes(req.method.as_bytes())
-                .unwrap_or(reqwest::Method::GET);
+            let method =
+                reqwest::Method::from_bytes(req.method.as_bytes()).unwrap_or(reqwest::Method::GET);
             let mut builder = client.request(method, &url);
             for (k, v) in &req.headers {
                 if !k.eq_ignore_ascii_case("host") && !k.eq_ignore_ascii_case("content-length") {
@@ -749,8 +756,13 @@ fn json_headers() -> HashMap<String, String> {
     HashMap::from([("Content-Type".to_string(), "application/json".to_string())])
 }
 
-fn ensure_content_type(mut headers: HashMap<String, String>, body: &str) -> HashMap<String, String> {
-    let has_ct = headers.keys().any(|k| k.eq_ignore_ascii_case("content-type"));
+fn ensure_content_type(
+    mut headers: HashMap<String, String>,
+    body: &str,
+) -> HashMap<String, String> {
+    let has_ct = headers
+        .keys()
+        .any(|k| k.eq_ignore_ascii_case("content-type"));
     if !has_ct {
         let trimmed = body.trim_start();
         let ct = if trimmed.starts_with('{') || trimmed.starts_with('[') {

@@ -246,8 +246,8 @@ impl WorkspaceStore {
         self.workspace_name = name;
         self.workspace_manifest_path = manifest_path;
         self.linked_collections = collections;
-        self.active_collection_id = active_collection_id
-            .or_else(|| self.linked_collections.first().map(|c| c.id.clone()));
+        self.active_collection_id =
+            active_collection_id.or_else(|| self.linked_collections.first().map(|c| c.id.clone()));
         if let Some(active) = self.active_collection().cloned() {
             self.workspace_root = Some(active.root_path);
             self.metadata = Some(active.metadata);
@@ -272,7 +272,10 @@ impl WorkspaceStore {
     }
 
     /// Mutable variant of `collection_for_path`.
-    pub fn collection_for_path_mut(&mut self, path: &Path) -> Option<&mut WorkspaceCollectionState> {
+    pub fn collection_for_path_mut(
+        &mut self,
+        path: &Path,
+    ) -> Option<&mut WorkspaceCollectionState> {
         let idx = self
             .linked_collections
             .iter()
@@ -448,9 +451,7 @@ impl WorkspaceStore {
             let entry = entry?;
             let path = entry.path();
             if path.is_dir() {
-                let Some(col_name) = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
+                let Some(col_name) = path.file_name().map(|n| n.to_string_lossy().into_owned())
                 else {
                     continue;
                 };

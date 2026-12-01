@@ -8,7 +8,7 @@ use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::dialog::{Dialog, DialogFooter};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl AuraWorkspaceView {
     pub(super) fn render_mock_server_modal(&self, el: Div, cx: &mut Context<Self>) -> Div {
@@ -66,7 +66,11 @@ impl AuraWorkspaceView {
                                 ))
                                 .child(
                                     Button::new("mock-toggle-btn")
-                                        .label(if running { "Stop Mock Server" } else { "Start Mock Server" })
+                                        .label(if running {
+                                            "Stop Mock Server"
+                                        } else {
+                                            "Start Mock Server"
+                                        })
                                         .small()
                                         .primary()
                                         .rounded(ButtonRounded::Medium)
@@ -85,12 +89,11 @@ impl AuraWorkspaceView {
                                             cx.notify();
                                         })),
                                 )
-                                .child(
-                                    Tag::new()
-                                        .xsmall()
-                                        .rounded(px(4.0))
-                                        .child(if running { "LIVE" } else { "STOPPED" }),
-                                )
+                                .child(Tag::new().xsmall().rounded(px(4.0)).child(if running {
+                                    "LIVE"
+                                } else {
+                                    "STOPPED"
+                                }))
                                 .child(div().text_xs().text_color(muted).child(listen_addr)),
                         )
                         // User Dataset & Unmatched Policy Row
@@ -113,17 +116,17 @@ impl AuraWorkspaceView {
                                         .outline()
                                         .rounded(ButtonRounded::Medium)
                                         .on_click(cx.listener(|this, _, _, cx| {
-                                            this.state.mock_config.unmatched =
-                                                if matches!(
-                                                    this.state.mock_config.unmatched,
-                                                    MockUnmatchedPolicy::NotFound
-                                                ) {
-                                                    MockUnmatchedPolicy::ProxyPassthrough {
-                                                        target_base_url: "https://postman-echo.com".to_string(),
-                                                    }
-                                                } else {
-                                                    MockUnmatchedPolicy::NotFound
-                                                };
+                                            this.state.mock_config.unmatched = if matches!(
+                                                this.state.mock_config.unmatched,
+                                                MockUnmatchedPolicy::NotFound
+                                            ) {
+                                                MockUnmatchedPolicy::ProxyPassthrough {
+                                                    target_base_url: "https://postman-echo.com"
+                                                        .to_string(),
+                                                }
+                                            } else {
+                                                MockUnmatchedPolicy::NotFound
+                                            };
                                             cx.notify();
                                         })),
                                 ),
@@ -233,7 +236,12 @@ impl AuraWorkspaceView {
                                         .border_color(border)
                                         .child(Tag::new().xsmall().child(method))
                                         .child(div().flex_1().text_xs().text_color(fg).child(path))
-                                        .child(div().text_xs().text_color(muted).child(format!("{status} · {mode}")))
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(muted)
+                                                .child(format!("{status} · {mode}")),
+                                        )
                                         .child(
                                             Button::new(("mock-toggle-route", idx))
                                                 .label(if enabled { "On" } else { "Off" })
@@ -268,7 +276,10 @@ impl AuraWorkspaceView {
                                                 .text_xs()
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(fg)
-                                                .child(format!("Recent Mock Requests ({})", hit_logs.len())),
+                                                .child(format!(
+                                                    "Recent Mock Requests ({})",
+                                                    hit_logs.len()
+                                                )),
                                         )
                                         .child(
                                             Button::new("mock-clear-logs-btn")
@@ -276,7 +287,8 @@ impl AuraWorkspaceView {
                                                 .xsmall()
                                                 .ghost()
                                                 .on_click(cx.listener(|this, _, _, cx| {
-                                                    if let Some(h) = &this.state.mock_server_handle {
+                                                    if let Some(h) = &this.state.mock_server_handle
+                                                    {
                                                         h.clear_hit_logs();
                                                     }
                                                     cx.notify();
@@ -289,7 +301,9 @@ impl AuraWorkspaceView {
                                         .text_xs()
                                         .text_color(muted)
                                         .child(Tag::new().xsmall().child(log.method.clone()))
-                                        .child(div().flex_1().text_color(fg).child(log.path.clone()))
+                                        .child(
+                                            div().flex_1().text_color(fg).child(log.path.clone()),
+                                        )
                                         .child(format!("{} ({} ms)", log.status, log.duration_ms))
                                 })),
                         ),

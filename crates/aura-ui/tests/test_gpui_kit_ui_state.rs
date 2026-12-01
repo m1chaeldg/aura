@@ -39,8 +39,11 @@ fn test_sidebar_view_builds_tree_items_from_collections() {
         variables: Default::default(),
         auth: Default::default(),
     };
-    col.requests
-        .push(AuraRequest::new("Health", HttpMethod::GET, "https://example.com/health"));
+    col.requests.push(AuraRequest::new(
+        "Health",
+        HttpMethod::GET,
+        "https://example.com/health",
+    ));
     state.collections.push(col);
 
     let (items, meta) = SidebarView::build_tree_items(&state);

@@ -19,9 +19,19 @@ pub enum WsCommand {
 
 #[derive(Debug, Clone)]
 pub enum WsEvent {
-    Connected { url: String, timestamp: DateTime<Utc> },
-    Message { payload: String, is_binary: bool, timestamp: DateTime<Utc> },
-    Closed { reason: String, timestamp: DateTime<Utc> },
+    Connected {
+        url: String,
+        timestamp: DateTime<Utc>,
+    },
+    Message {
+        payload: String,
+        is_binary: bool,
+        timestamp: DateTime<Utc>,
+    },
+    Closed {
+        reason: String,
+        timestamp: DateTime<Utc>,
+    },
     Error(String),
 }
 
@@ -99,13 +109,20 @@ pub async fn connect_websocket(
     url_str: &str,
     headers: Vec<(String, String)>,
     verify_ssl: bool,
-) -> Result<(mpsc::UnboundedSender<WsCommand>, mpsc::UnboundedReceiver<WsEvent>)> {
+) -> Result<(
+    mpsc::UnboundedSender<WsCommand>,
+    mpsc::UnboundedReceiver<WsEvent>,
+)> {
     let parsed = url::Url::parse(url_str)?;
     let scheme = parsed.scheme().to_ascii_lowercase();
     let is_tls = match scheme.as_str() {
         "wss" | "https" => true,
         "ws" | "http" => false,
-        other => return Err(anyhow!("Unsupported WebSocket scheme '{other}' (expected ws:// or wss://)")),
+        other => {
+            return Err(anyhow!(
+                "Unsupported WebSocket scheme '{other}' (expected ws:// or wss://)"
+            ))
+        }
     };
     let host = parsed
         .host_str()
@@ -133,8 +150,7 @@ pub async fn connect_websocket(
         Box::new(tcp)
     };
 
-    let sec_key =
-        base64::engine::general_purpose::STANDARD.encode(uuid::Uuid::new_v4().as_bytes());
+    let sec_key = base64::engine::general_purpose::STANDARD.encode(uuid::Uuid::new_v4().as_bytes());
     let expected_accept = compute_ws_accept_key(&sec_key);
 
     let mut req = format!(
@@ -173,7 +189,10 @@ pub async fn connect_websocket(
         .lines()
         .find(|l| l.to_ascii_lowercase().starts_with("sec-websocket-accept:"))
     {
-        let got = accept_line.split_once(':').map(|x| x.1.trim()).unwrap_or("");
+        let got = accept_line
+            .split_once(':')
+            .map(|x| x.1.trim())
+            .unwrap_or("");
         if got != expected_accept {
             return Err(anyhow!("Invalid Sec-WebSocket-Accept from server"));
         }
@@ -202,7 +221,11 @@ pub async fn connect_websocket(
                     }
                     0x2 => {
                         let _ = ev_tx_read.send(WsEvent::Message {
-                            payload: format!("[binary {} bytes] {}", payload.len(), base64::engine::general_purpose::STANDARD.encode(&payload)),
+                            payload: format!(
+                                "[binary {} bytes] {}",
+                                payload.len(),
+                                base64::engine::general_purpose::STANDARD.encode(&payload)
+                            ),
                             is_binary: true,
                             timestamp: Utc::now(),
                         });

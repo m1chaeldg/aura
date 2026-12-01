@@ -13,7 +13,7 @@ use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::separator::Separator;
 use gpui_kit::component::sheet::Sheet;
 use gpui_kit::component::tag::{Tag, TagVariant};
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex};
+use gpui_kit::component::{h_flex, ActiveTheme as _, Sizable};
 
 pub struct LogViewerView;
 
@@ -190,26 +190,28 @@ impl LogViewerView {
                                             (Some(LogLevel::TRACE), "TRACE"),
                                         ]
                                         .into_iter()
-                                        .map(|(lvl, label)| {
-                                            let is_active = active_level == lvl;
-                                            let btn = Button::new(ElementId::Name(
-                                                format!("log-lvl-{label}").into(),
-                                            ))
-                                            .label(label)
-                                            .xsmall()
-                                            .rounded(ButtonRounded::Small)
-                                            .on_click(cx.listener(
-                                                move |this, _, _window, cx| {
-                                                    this.state.set_log_filter_level(lvl);
-                                                    cx.notify();
-                                                },
-                                            ));
-                                            if is_active {
-                                                btn.primary()
-                                            } else {
-                                                btn.secondary()
-                                            }
-                                        }),
+                                        .map(
+                                            |(lvl, label)| {
+                                                let is_active = active_level == lvl;
+                                                let btn = Button::new(ElementId::Name(
+                                                    format!("log-lvl-{label}").into(),
+                                                ))
+                                                .label(label)
+                                                .xsmall()
+                                                .rounded(ButtonRounded::Small)
+                                                .on_click(cx.listener(
+                                                    move |this, _, _window, cx| {
+                                                        this.state.set_log_filter_level(lvl);
+                                                        cx.notify();
+                                                    },
+                                                ));
+                                                if is_active {
+                                                    btn.primary()
+                                                } else {
+                                                    btn.secondary()
+                                                }
+                                            },
+                                        ),
                                     ),
                             )
                             // Subsystem Filter Pills
@@ -230,26 +232,29 @@ impl LogViewerView {
                                             (Some("aura_parser".to_string()), "Parser"),
                                         ]
                                         .into_iter()
-                                        .map(|(sub, label)| {
-                                            let is_active = active_subsystem == sub;
-                                            let btn = Button::new(ElementId::Name(
-                                                format!("log-sub-{label}").into(),
-                                            ))
-                                            .label(label)
-                                            .xsmall()
-                                            .rounded(ButtonRounded::Small)
-                                            .on_click(cx.listener(
-                                                move |this, _, _window, cx| {
-                                                    this.state.set_log_filter_subsystem(sub.clone());
-                                                    cx.notify();
-                                                },
-                                            ));
-                                            if is_active {
-                                                btn.primary()
-                                            } else {
-                                                btn.secondary()
-                                            }
-                                        }),
+                                        .map(
+                                            |(sub, label)| {
+                                                let is_active = active_subsystem == sub;
+                                                let btn = Button::new(ElementId::Name(
+                                                    format!("log-sub-{label}").into(),
+                                                ))
+                                                .label(label)
+                                                .xsmall()
+                                                .rounded(ButtonRounded::Small)
+                                                .on_click(cx.listener(
+                                                    move |this, _, _window, cx| {
+                                                        this.state
+                                                            .set_log_filter_subsystem(sub.clone());
+                                                        cx.notify();
+                                                    },
+                                                ));
+                                                if is_active {
+                                                    btn.primary()
+                                                } else {
+                                                    btn.secondary()
+                                                }
+                                            },
+                                        ),
                                     ),
                             ),
                     )
@@ -290,11 +295,9 @@ impl LogViewerView {
                 .flex_col()
                 .flex_1()
                 .bg(surface_tile_3)
-                .child(
-                    Empty::new().header(EmptyHeader::new().description(
-                        EmptyDescription::new().child("No log entries matching criteria."),
-                    )),
-                )
+                .child(Empty::new().header(EmptyHeader::new().description(
+                    EmptyDescription::new().child("No log entries matching criteria."),
+                )))
                 .into_any_element();
         }
 
@@ -392,8 +395,7 @@ impl LogViewerView {
                                     LogLevel::WARN => TagVariant::Warning,
                                     LogLevel::ERROR => TagVariant::Danger,
                                 };
-                                let time_str =
-                                    entry.timestamp.format("%H:%M:%S%.3f").to_string();
+                                let time_str = entry.timestamp.format("%H:%M:%S%.3f").to_string();
                                 let msg = entry.message.trim_end().to_string();
 
                                 div()
@@ -438,19 +440,15 @@ impl LogViewerView {
                                             .text_color(accent_blue)
                                             .child(entry.subsystem.clone()),
                                     )
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .text_color(text_color)
-                                            .child(SelectableText::new(
-                                                ElementId::NamedInteger(
-                                                    "log-entry-msg".into(),
-                                                    idx as u64,
-                                                ),
-                                                msg,
-                                            )),
-                                    )
+                                    .child(div().flex_1().min_w_0().text_color(text_color).child(
+                                        SelectableText::new(
+                                            ElementId::NamedInteger(
+                                                "log-entry-msg".into(),
+                                                idx as u64,
+                                            ),
+                                            msg,
+                                        ),
+                                    ))
                                     .into_any_element()
                             })
                             .collect()

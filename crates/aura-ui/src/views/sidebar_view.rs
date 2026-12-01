@@ -15,7 +15,7 @@ use gpui_kit::component::list::ListItem;
 use gpui_kit::component::sidebar::{SidebarFooter, SidebarHeader};
 use gpui_kit::component::tag::{Tag, TagVariant};
 use gpui_kit::component::tree::{tree, TreeEntry, TreeItem, TreeState};
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex};
+use gpui_kit::component::{h_flex, ActiveTheme as _, Sizable};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -58,7 +58,8 @@ impl SidebarView {
 
         if !state.workspace_store.tree.is_empty() {
             for node in &state.workspace_store.tree {
-                if let crate::stores::workspace_store::WorkspaceTreeNode::Folder { name, .. } = node {
+                if let crate::stores::workspace_store::WorkspaceTreeNode::Folder { name, .. } = node
+                {
                     if aura_sync::workspace_meta::is_ignored_workspace_dir(name) {
                         continue;
                     }
@@ -224,11 +225,9 @@ impl SidebarView {
 
         let content_el: AnyElement = if is_empty {
             Empty::new()
-                .header(
-                    EmptyHeader::new().description(
-                        EmptyDescription::new().child("No requests or collections in workspace."),
-                    ),
-                )
+                .header(EmptyHeader::new().description(
+                    EmptyDescription::new().child("No requests or collections in workspace."),
+                ))
                 .into_any_element()
         } else {
             let view_entity = cx.entity().clone();
@@ -243,91 +242,106 @@ impl SidebarView {
                 .map(|c| c.root_path.clone())
                 .collect();
 
-            tree(tree_state, move |ix, entry: &TreeEntry, is_selected, _window, _app| {
-                let id_str = entry.item().id.as_ref();
-                let depth = entry.depth();
-                let padding_left = px(8.0 + (depth as f32 * 12.0));
-                let meta_entry = node_meta.get(id_str).cloned();
+            tree(
+                tree_state,
+                move |ix, entry: &TreeEntry, is_selected, _window, _app| {
+                    let id_str = entry.item().id.as_ref();
+                    let depth = entry.depth();
+                    let padding_left = px(8.0 + (depth as f32 * 12.0));
+                    let meta_entry = node_meta.get(id_str).cloned();
 
-                match meta_entry {
-                    Some(SidebarNodeMeta::Folder {
-                        name,
-                        path,
-                        is_expanded,
-                    }) => {
-                        let is_node_selected =
-                            is_selected || selected_path.as_deref() == Some(path.as_path());
-                        let is_rename = rename_path.as_deref() == Some(path.as_path());
-                        let is_inside_drop = drag_state
-                            .as_ref()
-                            .map(|d| {
-                                d.hover_target_path == path
-                                    && d.placement == DragPlacement::Inside
-                            })
-                            .unwrap_or(false);
+                    match meta_entry {
+                        Some(SidebarNodeMeta::Folder {
+                            name,
+                            path,
+                            is_expanded,
+                        }) => {
+                            let is_node_selected =
+                                is_selected || selected_path.as_deref() == Some(path.as_path());
+                            let is_rename = rename_path.as_deref() == Some(path.as_path());
+                            let is_inside_drop = drag_state
+                                .as_ref()
+                                .map(|d| {
+                                    d.hover_target_path == path
+                                        && d.placement == DragPlacement::Inside
+                                })
+                                .unwrap_or(false);
 
-                        let is_col_root = collection_roots.contains(&path);
-                        let path_click = path.clone();
-                        let path_ctx = path.clone();
-                        let path_add = path.clone();
-                        let path_drop = path.clone();
-                        let view_click = view_entity.clone();
-                        let view_ctx = view_entity.clone();
-                        let view_add = view_entity.clone();
-                        let view_more = view_entity.clone();
-                        let view_drop = view_entity.clone();
+                            let is_col_root = collection_roots.contains(&path);
+                            let path_click = path.clone();
+                            let path_ctx = path.clone();
+                            let path_add = path.clone();
+                            let path_drop = path.clone();
+                            let view_click = view_entity.clone();
+                            let view_ctx = view_entity.clone();
+                            let view_add = view_entity.clone();
+                            let view_more = view_entity.clone();
+                            let view_drop = view_entity.clone();
 
-                        let mut item = ListItem::new(ElementId::NamedInteger("tree-folder".into(), ix as u64))
-                            .selected(is_node_selected)
-                            .pl(padding_left)
-                            .pr_2()
-                            .py_1()
-                            .text_xs()
-                            .on_drag(
-                                crate::app_state::DragItemPayload {
-                                    path: path.clone(),
-                                    is_folder: true,
-                                },
-                                |payload, _, _, cx| cx.new(|_| payload.clone()),
-                            )
-                            .on_drop(move |payload: &crate::app_state::DragItemPayload, window, app| {
-                                if payload.path != path_drop && !path_drop.starts_with(&payload.path) {
-                                    view_drop.update(app, |this, cx| {
-                                        on_drop_item(
-                                            this,
-                                            &payload.path,
-                                            &path_drop,
-                                            DragPlacement::Inside,
-                                            window,
-                                            cx,
-                                        );
+                            let mut item =
+                                ListItem::new(ElementId::NamedInteger(
+                                    "tree-folder".into(),
+                                    ix as u64,
+                                ))
+                                .selected(is_node_selected)
+                                .pl(padding_left)
+                                .pr_2()
+                                .py_1()
+                                .text_xs()
+                                .on_drag(
+                                    crate::app_state::DragItemPayload {
+                                        path: path.clone(),
+                                        is_folder: true,
+                                    },
+                                    |payload, _, _, cx| cx.new(|_| payload.clone()),
+                                )
+                                .on_drop(
+                                    move |payload: &crate::app_state::DragItemPayload,
+                                          window,
+                                          app| {
+                                        if payload.path != path_drop
+                                            && !path_drop.starts_with(&payload.path)
+                                        {
+                                            view_drop.update(app, |this, cx| {
+                                                on_drop_item(
+                                                    this,
+                                                    &payload.path,
+                                                    &path_drop,
+                                                    DragPlacement::Inside,
+                                                    window,
+                                                    cx,
+                                                );
+                                            });
+                                        }
+                                    },
+                                )
+                                .on_click(move |_, window, app| {
+                                    if !is_rename {
+                                        view_click.update(app, |this, cx| {
+                                            on_toggle_folder(this, &path_click, window, cx);
+                                        });
+                                    }
+                                })
+                                .on_mouse_down(MouseButton::Right, move |event, window, app| {
+                                    let clamped = clamp_menu_pos(event.position, window);
+                                    view_ctx.update(app, |this, cx| {
+                                        on_context_menu(this, &path_ctx, true, clamped, window, cx);
                                     });
-                                }
-                            })
-                            .on_click(move |_, window, app| {
-                                if !is_rename {
-                                    view_click.update(app, |this, cx| {
-                                        on_toggle_folder(this, &path_click, window, cx);
-                                    });
-                                }
-                            })
-                            .on_mouse_down(MouseButton::Right, move |event, window, app| {
-                                let clamped = clamp_menu_pos(event.position, window);
-                                view_ctx.update(app, |this, cx| {
-                                    on_context_menu(this, &path_ctx, true, clamped, window, cx);
-                                });
-                            })
-                            .suffix(move |_, _| {
-                                let p_add = path_add.clone();
-                                let p_more = path.clone();
-                                let v_add = view_add.clone();
-                                let v_more = view_more.clone();
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_0p5()
-                                    .child(
-                                        Button::new(ElementId::NamedInteger("folder-add".into(), ix as u64))
+                                })
+                                .suffix(move |_, _| {
+                                    let p_add = path_add.clone();
+                                    let p_more = path.clone();
+                                    let v_add = view_add.clone();
+                                    let v_more = view_more.clone();
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_0p5()
+                                        .child(
+                                            Button::new(ElementId::NamedInteger(
+                                                "folder-add".into(),
+                                                ix as u64,
+                                            ))
                                             .label("+")
                                             .xsmall()
                                             .ghost()
@@ -336,9 +350,12 @@ impl SidebarView {
                                                     on_new_in_folder(this, &p_add, window, cx);
                                                 });
                                             }),
-                                    )
-                                    .child(
-                                        Button::new(ElementId::NamedInteger("folder-more".into(), ix as u64))
+                                        )
+                                        .child(
+                                            Button::new(ElementId::NamedInteger(
+                                                "folder-more".into(),
+                                                ix as u64,
+                                            ))
                                             .label("⋯")
                                             .xsmall()
                                             .ghost()
@@ -347,95 +364,101 @@ impl SidebarView {
                                             })
                                             .on_click(move |event, window, app| {
                                                 app.stop_propagation();
-                                                let clamped = clamp_menu_pos(event.position(), window);
+                                                let clamped =
+                                                    clamp_menu_pos(event.position(), window);
                                                 v_more.update(app, |this, cx| {
-                                                    on_context_menu(this, &p_more, true, clamped, window, cx);
+                                                    on_context_menu(
+                                                        this, &p_more, true, clamped, window, cx,
+                                                    );
                                                 });
                                             }),
-                                    )
-                                    .into_any_element()
-                            });
+                                        )
+                                        .into_any_element()
+                                });
 
-                        if is_inside_drop {
-                            item = item.border_1().border_color(primary_color);
-                        }
+                            if is_inside_drop {
+                                item = item.border_1().border_color(primary_color);
+                            }
 
-                        let chevron_icon = if is_expanded {
-                            IconName::ChevronDown
-                        } else {
-                            IconName::ChevronRight
-                        };
-                        let folder_icon = if is_expanded {
-                            IconName::FolderOpen
-                        } else {
-                            IconName::Folder
-                        };
+                            let chevron_icon = if is_expanded {
+                                IconName::ChevronDown
+                            } else {
+                                IconName::ChevronRight
+                            };
+                            let folder_icon = if is_expanded {
+                                IconName::FolderOpen
+                            } else {
+                                IconName::Folder
+                            };
 
-                        item.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .overflow_hidden()
-                                .child(icon(chevron_icon).xsmall().text_color(text_muted))
-                                .child(icon(folder_icon).xsmall().text_color(
-                                    if is_col_root || is_expanded {
-                                        primary_color
-                                    } else {
-                                        text_muted
-                                    },
-                                ))
-                                .child(if is_rename {
-                                    if let Some(ref input) = rename_input_cloned {
-                                        Input::new(input)
-                                            .id("sidebar-inline-rename-folder")
-                                            .xsmall()
-                                            .w_full()
+                            item.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .overflow_hidden()
+                                    .child(icon(chevron_icon).xsmall().text_color(text_muted))
+                                    .child(icon(folder_icon).xsmall().text_color(
+                                        if is_col_root || is_expanded {
+                                            primary_color
+                                        } else {
+                                            text_muted
+                                        },
+                                    ))
+                                    .child(if is_rename {
+                                        if let Some(ref input) = rename_input_cloned {
+                                            Input::new(input)
+                                                .id("sidebar-inline-rename-folder")
+                                                .xsmall()
+                                                .w_full()
+                                                .into_any_element()
+                                        } else {
+                                            div().child(name).into_any_element()
+                                        }
+                                    } else if is_col_root {
+                                        div()
+                                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                                            .child(name)
                                             .into_any_element()
                                     } else {
                                         div().child(name).into_any_element()
-                                    }
-                                } else if is_col_root {
-                                    div()
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .child(name)
-                                        .into_any_element()
-                                } else {
-                                    div().child(name).into_any_element()
-                                }),
-                        )
-                    }
-                    Some(SidebarNodeMeta::Request {
-                        name,
-                        method,
-                        col_id,
-                        req_id_or_path,
-                        disk_path,
-                    }) => {
-                        let is_node_selected = is_selected
-                            || disk_path
+                                    }),
+                            )
+                        }
+                        Some(SidebarNodeMeta::Request {
+                            name,
+                            method,
+                            col_id,
+                            req_id_or_path,
+                            disk_path,
+                        }) => {
+                            let is_node_selected = is_selected
+                                || disk_path
+                                    .as_deref()
+                                    .map(|p| selected_path.as_deref() == Some(p))
+                                    .unwrap_or(false);
+                            let is_rename = disk_path
                                 .as_deref()
-                                .map(|p| selected_path.as_deref() == Some(p))
+                                .map(|p| rename_path.as_deref() == Some(p))
                                 .unwrap_or(false);
-                        let is_rename = disk_path
-                            .as_deref()
-                            .map(|p| rename_path.as_deref() == Some(p))
-                            .unwrap_or(false);
 
-                        let c_id = col_id.clone();
-                        let r_id = req_id_or_path.clone();
-                        let view_click = view_entity.clone();
-                        let disk_for_ctx = disk_path.clone();
-                        let disk_for_dup = disk_path.clone();
-                        let disk_for_more = disk_path.clone();
-                        let disk_for_drag = disk_path.clone();
-                        let disk_for_drop = disk_path.clone();
-                        let view_ctx = view_entity.clone();
-                        let view_dup = view_entity.clone();
-                        let view_more = view_entity.clone();
-                        let view_drop = view_entity.clone();
+                            let c_id = col_id.clone();
+                            let r_id = req_id_or_path.clone();
+                            let view_click = view_entity.clone();
+                            let disk_for_ctx = disk_path.clone();
+                            let disk_for_dup = disk_path.clone();
+                            let disk_for_more = disk_path.clone();
+                            let disk_for_drag = disk_path.clone();
+                            let disk_for_drop = disk_path.clone();
+                            let view_ctx = view_entity.clone();
+                            let view_dup = view_entity.clone();
+                            let view_more = view_entity.clone();
+                            let view_drop = view_entity.clone();
 
-                        let mut item = ListItem::new(ElementId::NamedInteger("tree-req".into(), ix as u64))
+                            let mut item = ListItem::new(ElementId::NamedInteger(
+                                "tree-req".into(),
+                                ix as u64,
+                            ))
                             .selected(is_node_selected)
                             .pl(padding_left)
                             .pr_2()
@@ -449,57 +472,67 @@ impl SidebarView {
                                 }
                             });
 
-                        if let Some(dp) = disk_for_drag {
-                            item = item.on_drag(
-                                crate::app_state::DragItemPayload {
-                                    path: dp,
-                                    is_folder: false,
-                                },
-                                |payload, _, _, cx| cx.new(|_| payload.clone()),
-                            );
-                        }
+                            if let Some(dp) = disk_for_drag {
+                                item = item.on_drag(
+                                    crate::app_state::DragItemPayload {
+                                        path: dp,
+                                        is_folder: false,
+                                    },
+                                    |payload, _, _, cx| cx.new(|_| payload.clone()),
+                                );
+                            }
 
-                        if let Some(dp) = disk_for_drop {
-                            item = item.on_drop(move |payload: &crate::app_state::DragItemPayload, window, app| {
-                                if payload.path != dp {
-                                    if let Some(parent_dir) = dp.parent() {
-                                        let target_dir = parent_dir.to_path_buf();
-                                        view_drop.update(app, |this, cx| {
-                                            on_drop_item(
-                                                this,
-                                                &payload.path,
-                                                &target_dir,
-                                                DragPlacement::Above,
-                                                window,
-                                                cx,
-                                            );
+                            if let Some(dp) = disk_for_drop {
+                                item = item.on_drop(
+                                    move |payload: &crate::app_state::DragItemPayload,
+                                          window,
+                                          app| {
+                                        if payload.path != dp {
+                                            if let Some(parent_dir) = dp.parent() {
+                                                let target_dir = parent_dir.to_path_buf();
+                                                view_drop.update(app, |this, cx| {
+                                                    on_drop_item(
+                                                        this,
+                                                        &payload.path,
+                                                        &target_dir,
+                                                        DragPlacement::Above,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                });
+                                            }
+                                        }
+                                    },
+                                );
+                            }
+
+                            if let Some(dp) = disk_for_ctx {
+                                item = item.on_mouse_down(
+                                    MouseButton::Right,
+                                    move |event, window, app| {
+                                        let clamped = clamp_menu_pos(event.position, window);
+                                        view_ctx.update(app, |this, cx| {
+                                            on_context_menu(this, &dp, false, clamped, window, cx);
                                         });
-                                    }
-                                }
-                            });
-                        }
+                                    },
+                                );
+                            }
 
-                        if let Some(dp) = disk_for_ctx {
-                            item = item.on_mouse_down(MouseButton::Right, move |event, window, app| {
-                                let clamped = clamp_menu_pos(event.position, window);
-                                view_ctx.update(app, |this, cx| {
-                                    on_context_menu(this, &dp, false, clamped, window, cx);
-                                });
-                            });
-                        }
-
-                        if let (Some(dp_dup), Some(dp_more)) = (disk_for_dup, disk_for_more) {
-                            item = item.suffix(move |_, _| {
-                                let d1 = dp_dup.clone();
-                                let d2 = dp_more.clone();
-                                let v1 = view_dup.clone();
-                                let v2 = view_more.clone();
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_0p5()
-                                    .child(
-                                        Button::new(ElementId::NamedInteger("req-dup".into(), ix as u64))
+                            if let (Some(dp_dup), Some(dp_more)) = (disk_for_dup, disk_for_more) {
+                                item = item.suffix(move |_, _| {
+                                    let d1 = dp_dup.clone();
+                                    let d2 = dp_more.clone();
+                                    let v1 = view_dup.clone();
+                                    let v2 = view_more.clone();
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_0p5()
+                                        .child(
+                                            Button::new(ElementId::NamedInteger(
+                                                "req-dup".into(),
+                                                ix as u64,
+                                            ))
                                             .label("❐")
                                             .xsmall()
                                             .ghost()
@@ -508,9 +541,12 @@ impl SidebarView {
                                                     on_duplicate(this, &d1, window, cx);
                                                 });
                                             }),
-                                    )
-                                    .child(
-                                        Button::new(ElementId::NamedInteger("req-more".into(), ix as u64))
+                                        )
+                                        .child(
+                                            Button::new(ElementId::NamedInteger(
+                                                "req-more".into(),
+                                                ix as u64,
+                                            ))
                                             .label("⋯")
                                             .xsmall()
                                             .ghost()
@@ -519,42 +555,48 @@ impl SidebarView {
                                             })
                                             .on_click(move |event, window, app| {
                                                 app.stop_propagation();
-                                                let clamped = clamp_menu_pos(event.position(), window);
+                                                let clamped =
+                                                    clamp_menu_pos(event.position(), window);
                                                 v2.update(app, |this, cx| {
-                                                    on_context_menu(this, &d2, false, clamped, window, cx);
+                                                    on_context_menu(
+                                                        this, &d2, false, clamped, window, cx,
+                                                    );
                                                 });
                                             }),
-                                    )
-                                    .into_any_element()
-                            });
-                        }
+                                        )
+                                        .into_any_element()
+                                });
+                            }
 
-                        item.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .overflow_hidden()
-                                .child(method_tag(method))
-                                .child(if is_rename {
-                                    if let Some(ref input) = rename_input_cloned {
-                                        Input::new(input)
-                                            .id("sidebar-inline-rename-file")
-                                            .xsmall()
-                                            .w_full()
-                                            .into_any_element()
+                            item.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .overflow_hidden()
+                                    .child(method_tag(method))
+                                    .child(if is_rename {
+                                        if let Some(ref input) = rename_input_cloned {
+                                            Input::new(input)
+                                                .id("sidebar-inline-rename-file")
+                                                .xsmall()
+                                                .w_full()
+                                                .into_any_element()
+                                        } else {
+                                            div().child(name).into_any_element()
+                                        }
                                     } else {
                                         div().child(name).into_any_element()
-                                    }
-                                } else {
-                                    div().child(name).into_any_element()
-                                }),
-                        )
+                                    }),
+                            )
+                        }
+                        None => {
+                            ListItem::new(ElementId::NamedInteger("tree-unknown".into(), ix as u64))
+                                .child(entry.item().label.clone())
+                        }
                     }
-                    None => ListItem::new(ElementId::NamedInteger("tree-unknown".into(), ix as u64))
-                        .child(entry.item().label.clone()),
-                }
-            })
+                },
+            )
             .size_full()
             .into_any_element()
         };
@@ -669,14 +711,16 @@ impl SidebarView {
                                                 .label("Paste")
                                                 .xsmall()
                                                 .ghost()
-                                                .on_click(cx.listener(move |this, _, window, cx| {
-                                                    on_env_action(
-                                                        this,
-                                                        SidebarEnvAction::Paste,
-                                                        window,
-                                                        cx,
-                                                    );
-                                                })),
+                                                .on_click(cx.listener(
+                                                    move |this, _, window, cx| {
+                                                        on_env_action(
+                                                            this,
+                                                            SidebarEnvAction::Paste,
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    },
+                                                )),
                                         )
                                     })
                                     .child(
@@ -712,146 +756,165 @@ impl SidebarView {
                             .flex()
                             .flex_col()
                             .gap_0p5()
-                            .children(envs.into_iter().enumerate().map(|(idx, (eid, ename, var_count))| {
-                                let is_active = active_env_id.as_deref() == Some(eid.as_str());
-                                let eid_edit = eid.clone();
-                                let eid_act = eid.clone();
-                                let eid_dup = eid.clone();
-                                let eid_copy = eid.clone();
-                                let eid_del = eid.clone();
+                            .children(envs.into_iter().enumerate().map(
+                                |(idx, (eid, ename, var_count))| {
+                                    let is_active = active_env_id.as_deref() == Some(eid.as_str());
+                                    let eid_edit = eid.clone();
+                                    let eid_act = eid.clone();
+                                    let eid_dup = eid.clone();
+                                    let eid_copy = eid.clone();
+                                    let eid_del = eid.clone();
 
-                                div()
-                                    .id(ElementId::NamedInteger("sidebar-env-row".into(), idx as u64))
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .px_1p5()
-                                    .py_0p5()
-                                    .rounded(cx.theme().radius)
-                                    .bg(if is_active {
-                                        active_bg
-                                    } else {
-                                        sidebar_bg
-                                    })
-                                    .hover(move |s| s.bg(hover_bg))
-                                    .child(
-                                        div()
-                                            .id(ElementId::NamedInteger(
-                                                "sidebar-env-edit".into(),
-                                                idx as u64,
-                                            ))
-                                            .flex()
-                                            .items_center()
-                                            .gap_1p5()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(move |this, _, window, cx| {
-                                                on_env_action(
-                                                    this,
-                                                    SidebarEnvAction::Edit(eid_edit.clone()),
-                                                    window,
-                                                    cx,
-                                                );
-                                            }))
-                                            .child(
-                                                div()
-                                                    .w(px(6.0))
-                                                    .h(px(6.0))
-                                                    .rounded_full()
-                                                    .bg(if is_active {
-                                                        green_color
-                                                    } else {
-                                                        text_muted.opacity(0.45)
-                                                    }),
-                                            )
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(if is_active {
-                                                        primary_color
-                                                    } else {
-                                                        sidebar_fg
-                                                    })
-                                                    .truncate()
-                                                    .child(format!("{ename} ({var_count})")),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_0p5()
-                                            .child(
-                                                Button::new(ElementId::NamedInteger(
-                                                    "sidebar-env-act".into(),
+                                    div()
+                                        .id(ElementId::NamedInteger(
+                                            "sidebar-env-row".into(),
+                                            idx as u64,
+                                        ))
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded(cx.theme().radius)
+                                        .bg(if is_active { active_bg } else { sidebar_bg })
+                                        .hover(move |s| s.bg(hover_bg))
+                                        .child(
+                                            div()
+                                                .id(ElementId::NamedInteger(
+                                                    "sidebar-env-edit".into(),
                                                     idx as u64,
                                                 ))
-                                                .label(if is_active { "●" } else { "○" })
-                                                .xsmall()
-                                                .ghost()
-                                                .on_click(cx.listener(move |this, _, window, cx| {
-                                                    on_env_action(
-                                                        this,
-                                                        SidebarEnvAction::Activate(eid_act.clone()),
-                                                        window,
-                                                        cx,
-                                                    );
-                                                })),
-                                            )
-                                            .child(
-                                                Button::new(ElementId::NamedInteger(
-                                                    "sidebar-env-dup".into(),
-                                                    idx as u64,
+                                                .flex()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(
+                                                    move |this, _, window, cx| {
+                                                        on_env_action(
+                                                            this,
+                                                            SidebarEnvAction::Edit(
+                                                                eid_edit.clone(),
+                                                            ),
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    },
                                                 ))
-                                                .label("⧉")
-                                                .xsmall()
-                                                .ghost()
-                                                .on_click(cx.listener(move |this, _, window, cx| {
-                                                    on_env_action(
-                                                        this,
-                                                        SidebarEnvAction::Duplicate(eid_dup.clone()),
-                                                        window,
-                                                        cx,
-                                                    );
-                                                })),
-                                            )
-                                            .child(
-                                                Button::new(ElementId::NamedInteger(
-                                                    "sidebar-env-copy".into(),
-                                                    idx as u64,
-                                                ))
-                                                .label("⎘")
-                                                .xsmall()
-                                                .ghost()
-                                                .on_click(cx.listener(move |this, _, window, cx| {
-                                                    on_env_action(
-                                                        this,
-                                                        SidebarEnvAction::Copy(eid_copy.clone()),
-                                                        window,
-                                                        cx,
-                                                    );
-                                                })),
-                                            )
-                                            .child(
-                                                Button::new(ElementId::NamedInteger(
-                                                    "sidebar-env-del".into(),
-                                                    idx as u64,
-                                                ))
-                                                .label("×")
-                                                .xsmall()
-                                                .ghost()
-                                                .on_click(cx.listener(move |this, _, window, cx| {
-                                                    on_env_action(
-                                                        this,
-                                                        SidebarEnvAction::Delete(eid_del.clone()),
-                                                        window,
-                                                        cx,
-                                                    );
-                                                })),
-                                            ),
-                                    )
-                            })),
+                                                .child(
+                                                    div().w(px(6.0)).h(px(6.0)).rounded_full().bg(
+                                                        if is_active {
+                                                            green_color
+                                                        } else {
+                                                            text_muted.opacity(0.45)
+                                                        },
+                                                    ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(if is_active {
+                                                            primary_color
+                                                        } else {
+                                                            sidebar_fg
+                                                        })
+                                                        .truncate()
+                                                        .child(format!("{ename} ({var_count})")),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_0p5()
+                                                .child(
+                                                    Button::new(ElementId::NamedInteger(
+                                                        "sidebar-env-act".into(),
+                                                        idx as u64,
+                                                    ))
+                                                    .label(if is_active { "●" } else { "○" })
+                                                    .xsmall()
+                                                    .ghost()
+                                                    .on_click(cx.listener(
+                                                        move |this, _, window, cx| {
+                                                            on_env_action(
+                                                                this,
+                                                                SidebarEnvAction::Activate(
+                                                                    eid_act.clone(),
+                                                                ),
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        },
+                                                    )),
+                                                )
+                                                .child(
+                                                    Button::new(ElementId::NamedInteger(
+                                                        "sidebar-env-dup".into(),
+                                                        idx as u64,
+                                                    ))
+                                                    .label("⧉")
+                                                    .xsmall()
+                                                    .ghost()
+                                                    .on_click(cx.listener(
+                                                        move |this, _, window, cx| {
+                                                            on_env_action(
+                                                                this,
+                                                                SidebarEnvAction::Duplicate(
+                                                                    eid_dup.clone(),
+                                                                ),
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        },
+                                                    )),
+                                                )
+                                                .child(
+                                                    Button::new(ElementId::NamedInteger(
+                                                        "sidebar-env-copy".into(),
+                                                        idx as u64,
+                                                    ))
+                                                    .label("⎘")
+                                                    .xsmall()
+                                                    .ghost()
+                                                    .on_click(cx.listener(
+                                                        move |this, _, window, cx| {
+                                                            on_env_action(
+                                                                this,
+                                                                SidebarEnvAction::Copy(
+                                                                    eid_copy.clone(),
+                                                                ),
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        },
+                                                    )),
+                                                )
+                                                .child(
+                                                    Button::new(ElementId::NamedInteger(
+                                                        "sidebar-env-del".into(),
+                                                        idx as u64,
+                                                    ))
+                                                    .label("×")
+                                                    .xsmall()
+                                                    .ghost()
+                                                    .on_click(cx.listener(
+                                                        move |this, _, window, cx| {
+                                                            on_env_action(
+                                                                this,
+                                                                SidebarEnvAction::Delete(
+                                                                    eid_del.clone(),
+                                                                ),
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        },
+                                                    )),
+                                                ),
+                                        )
+                                },
+                            )),
                     )
             })
             .child(
@@ -881,7 +944,10 @@ fn clamp_menu_pos(pos: Point<Pixels>, window: &Window) -> (f32, f32) {
     let max_y: f32 = (vp.height - px(260.0)).into();
     let px_val: f32 = pos.x.into();
     let py_val: f32 = pos.y.into();
-    (px_val.clamp(8.0, max_x.max(8.0)), py_val.clamp(8.0, max_y.max(8.0)))
+    (
+        px_val.clamp(8.0, max_x.max(8.0)),
+        py_val.clamp(8.0, max_y.max(8.0)),
+    )
 }
 
 fn method_tag(method: HttpMethod) -> Tag {

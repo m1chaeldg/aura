@@ -8,94 +8,92 @@ use gpui_kit::component::resizable::{resizable_panel, ResizablePanel};
 impl AuraWorkspaceView {
     pub(super) fn render_sidebar_panel(&self, cx: &mut Context<Self>) -> ResizablePanel {
         let panel = if self.state.is_sidebar_collapsed {
-            resizable_panel()
-                .size(px(48.))
-                .size_range(px(48.)..px(48.))
+            resizable_panel().size(px(48.)).size_range(px(48.)..px(48.))
         } else {
             resizable_panel()
                 .size(px(250.))
                 .size_range(px(180.)..px(450.))
         };
         panel.child(SidebarView::render(
-                &self.state,
-                &self.sidebar_tree_state,
-                self.sidebar_tree_meta.clone(),
-                self.inputs.get_input(&InputKey::InlineRename),
-                cx,
-                |this, col_id, req_id_or_path, _window, cx| {
-                    if col_id.is_empty() {
-                        let path = std::path::PathBuf::from(req_id_or_path);
-                        this.state.workspace_store.select_node(path.clone());
-                        let _ = this.state.open_file_in_tab(&path);
-                    } else {
-                        this.state.open_collection_request(col_id, req_id_or_path);
+            &self.state,
+            &self.sidebar_tree_state,
+            self.sidebar_tree_meta.clone(),
+            self.inputs.get_input(&InputKey::InlineRename),
+            cx,
+            |this, col_id, req_id_or_path, _window, cx| {
+                if col_id.is_empty() {
+                    let path = std::path::PathBuf::from(req_id_or_path);
+                    this.state.workspace_store.select_node(path.clone());
+                    let _ = this.state.open_file_in_tab(&path);
+                } else {
+                    this.state.open_collection_request(col_id, req_id_or_path);
+                }
+                cx.notify();
+            },
+            |this, _window, cx| {
+                this.spawn_create_new_request(cx);
+            },
+            |_this, _window, cx| {
+                Self::spawn_add_collection_picker(cx);
+            },
+            |this, folder_path, _window, cx| {
+                this.state
+                    .workspace_store
+                    .select_node(folder_path.to_path_buf());
+                this.state.toggle_folder(folder_path);
+                this.state.sync_active_collection_for_path(folder_path);
+                cx.notify();
+            },
+            |this, target_path, is_folder, pos, _window, cx| {
+                this.state
+                    .workspace_store
+                    .select_node(target_path.to_path_buf());
+                this.state.workspace_store.open_context_menu(
+                    target_path.to_path_buf(),
+                    is_folder,
+                    pos,
+                );
+                cx.notify();
+            },
+            |this, folder_path, _window, cx| {
+                Self::spawn_create_request_in_folder(this, folder_path, cx);
+            },
+            |this, item_path, _window, cx| {
+                Self::spawn_duplicate_item(this, item_path, cx);
+            },
+            |this, dragging_path, target_parent, placement, _window, cx| {
+                this.handle_drop_item(
+                    dragging_path.to_path_buf(),
+                    target_parent.to_path_buf(),
+                    placement,
+                    cx,
+                );
+            },
+            |this, env_action, _window, cx| {
+                match env_action {
+                    SidebarEnvAction::New => this.state.open_new_environment_editor(),
+                    SidebarEnvAction::Paste => {
+                        let _ = this.state.paste_environment();
                     }
-                    cx.notify();
-                },
-                |this, _window, cx| {
-                    this.spawn_create_new_request(cx);
-                },
-                |_this, _window, cx| {
-                    Self::spawn_add_collection_picker(cx);
-                },
-                |this, folder_path, _window, cx| {
-                    this.state
-                        .workspace_store
-                        .select_node(folder_path.to_path_buf());
-                    this.state.toggle_folder(folder_path);
-                    this.state.sync_active_collection_for_path(folder_path);
-                    cx.notify();
-                },
-                |this, target_path, is_folder, pos, _window, cx| {
-                    this.state
-                        .workspace_store
-                        .select_node(target_path.to_path_buf());
-                    this.state.workspace_store.open_context_menu(
-                        target_path.to_path_buf(),
-                        is_folder,
-                        pos,
-                    );
-                    cx.notify();
-                },
-                |this, folder_path, _window, cx| {
-                    Self::spawn_create_request_in_folder(this, folder_path, cx);
-                },
-                |this, item_path, _window, cx| {
-                    Self::spawn_duplicate_item(this, item_path, cx);
-                },
-                |this, dragging_path, target_parent, placement, _window, cx| {
-                    this.handle_drop_item(
-                        dragging_path.to_path_buf(),
-                        target_parent.to_path_buf(),
-                        placement,
-                        cx,
-                    );
-                },
-                |this, env_action, _window, cx| {
-                    match env_action {
-                        SidebarEnvAction::New => this.state.open_new_environment_editor(),
-                        SidebarEnvAction::Paste => {
-                            let _ = this.state.paste_environment();
-                        }
-                        SidebarEnvAction::Edit(id) => this.state.open_environment_editor(&id),
-                        SidebarEnvAction::Activate(id) => {
-                            if this.state.active_environment_id.as_deref() == Some(id.as_str()) {
-                                this.state.set_active_environment(None);
-                            } else {
-                                this.state.set_active_environment(Some(id));
-                            }
-                        }
-                        SidebarEnvAction::Duplicate(id) => {
-                            let _ = this.state.duplicate_environment(&id);
-                        }
-                        SidebarEnvAction::Copy(id) => this.state.copy_environment(&id),
-                        SidebarEnvAction::Delete(id) => {
-                            let _ = this.state.delete_environment(&id);
+                    SidebarEnvAction::Edit(id) => this.state.open_environment_editor(&id),
+                    SidebarEnvAction::Activate(id) => {
+                        if this.state.active_environment_id.as_deref() == Some(id.as_str()) {
+                            this.state.set_active_environment(None);
+                        } else {
+                            this.state.set_active_environment(Some(id));
                         }
                     }
-                    cx.notify();
-                },
-            ))
+                    SidebarEnvAction::Duplicate(id) => {
+                        let _ = this.state.duplicate_environment(&id);
+                    }
+                    SidebarEnvAction::Copy(id) => this.state.copy_environment(&id),
+                    SidebarEnvAction::Delete(id) => {
+                        let _ = this.state.delete_environment(&id);
+                    }
+                }
+                cx.notify();
+            },
+        ))
     }
 
     pub(super) fn spawn_create_new_request(&mut self, cx: &mut Context<Self>) {
@@ -119,7 +117,11 @@ impl AuraWorkspaceView {
         folder_path: &std::path::Path,
         cx: &mut Context<Self>,
     ) {
-        let Some(root) = this.state.workspace_store.collection_root_for_path(folder_path) else {
+        let Some(root) = this
+            .state
+            .workspace_store
+            .collection_root_for_path(folder_path)
+        else {
             return;
         };
         let srv = this.state.workspace_service.clone();
@@ -143,12 +145,12 @@ impl AuraWorkspaceView {
         .detach();
     }
 
-    fn spawn_duplicate_item(
-        this: &mut Self,
-        item_path: &std::path::Path,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(root) = this.state.workspace_store.collection_root_for_path(item_path) else {
+    fn spawn_duplicate_item(this: &mut Self, item_path: &std::path::Path, cx: &mut Context<Self>) {
+        let Some(root) = this
+            .state
+            .workspace_store
+            .collection_root_for_path(item_path)
+        else {
             return;
         };
         let srv = this.state.workspace_service.clone();

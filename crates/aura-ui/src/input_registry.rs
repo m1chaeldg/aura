@@ -17,7 +17,7 @@ use gpui_kit::component::input::{
 use crate::app_state::ActiveInputTarget;
 use crate::editor_support::{AuraCompletionProvider, CompletionLanguage, EditorContextData};
 use crate::templating_ui::{
-    TemplateHoverProvider, sync_editor_template_decorations, sync_input_template_tokens,
+    sync_editor_template_decorations, sync_input_template_tokens, TemplateHoverProvider,
 };
 
 /// Unique key identifying every text input and textarea control in Aura.
@@ -171,9 +171,9 @@ impl InputKey {
     /// controls, or `None` for plain inputs and textareas.
     pub fn editor_language(&self) -> Option<&'static str> {
         match self {
-            InputKey::PreRequestScript
-            | InputKey::PostResponseScript
-            | InputKey::TestScript => Some("javascript"),
+            InputKey::PreRequestScript | InputKey::PostResponseScript | InputKey::TestScript => {
+                Some("javascript")
+            }
             InputKey::SpecText | InputKey::EnvCode => Some("toml"),
             _ => None,
         }

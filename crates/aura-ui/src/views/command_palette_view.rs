@@ -11,7 +11,7 @@ use gpui_kit::component::list::ListItem;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::separator::Separator;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, ThemeStyled as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable, ThemeStyled as _};
 
 pub struct CommandPaletteView;
 
@@ -64,12 +64,9 @@ impl CommandPaletteView {
                     .child(if filtered.is_empty() {
                         div()
                             .py_4()
-                            .child(
-                                Empty::new().header(EmptyHeader::new().description(
-                                    EmptyDescription::new()
-                                        .child("No matching commands or requests."),
-                                )),
-                            )
+                            .child(Empty::new().header(EmptyHeader::new().description(
+                                EmptyDescription::new().child("No matching commands or requests."),
+                            )))
                             .into_any_element()
                     } else {
                         v_flex()
@@ -99,7 +96,10 @@ impl CommandPaletteView {
                                         .max_w(px(220.))
                                         .truncate()
                                         .child(render_templated_text(
-                                            ElementId::NamedInteger("palette-sub".into(), idx as u64),
+                                            ElementId::NamedInteger(
+                                                "palette-sub".into(),
+                                                idx as u64,
+                                            ),
                                             &subtitle,
                                             &tpl_ctx_row,
                                             muted,

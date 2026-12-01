@@ -117,7 +117,10 @@ fn test_time_series_aggregate_and_exports() {
     let json_str = export_samples_json(&report).expect("json exports cleanly");
     let parsed: serde_json::Value = serde_json::from_str(&json_str).expect("valid json");
     assert_eq!(parsed["aggregate_endpoints"].as_array().unwrap().len(), 2);
-    assert_eq!(parsed["report"]["execution_log"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        parsed["report"]["execution_log"].as_array().unwrap().len(),
+        4
+    );
 
     let html = generate_html_report("CI Smoke Load", &report);
     assert!(html.contains("CI Smoke Load"));
@@ -162,9 +165,7 @@ async fn test_headless_aura_load_cli_binary_and_sla_exit_codes() {
 
     fs::write(
         &req_path,
-        format!(
-            "version = \"1.0\"\nname = \"Health Ping\"\nmethod = \"GET\"\nurl = \"{url}\"\n"
-        ),
+        format!("version = \"1.0\"\nname = \"Health Ping\"\nmethod = \"GET\"\nurl = \"{url}\"\n"),
     )
     .unwrap();
 
@@ -210,8 +211,18 @@ async fn test_headless_aura_load_cli_binary_and_sla_exit_codes() {
     );
     assert!(stdout.contains("Health Ping"));
     assert!(stdout.contains("SLA GATES: PASSED"));
-    assert!(csv_out.exists() && fs::read_to_string(&csv_out).unwrap().contains("Health Ping"));
-    assert!(json_out.exists() && fs::read_to_string(&json_out).unwrap().contains("aggregate_endpoints"));
+    assert!(
+        csv_out.exists()
+            && fs::read_to_string(&csv_out)
+                .unwrap()
+                .contains("Health Ping")
+    );
+    assert!(
+        json_out.exists()
+            && fs::read_to_string(&json_out)
+                .unwrap()
+                .contains("aggregate_endpoints")
+    );
     assert!(html_out.exists() && fs::read_to_string(&html_out).unwrap().contains("<svg"));
 
     // Verify failing SLA gate exits cleanly with non-zero code (2) without crashing

@@ -8,7 +8,7 @@ use gpui_kit::component::badge::Badge;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Selectable, Sizable, h_flex};
+use gpui_kit::component::{h_flex, ActiveTheme as _, Selectable, Sizable};
 
 pub struct TabBarView;
 
@@ -20,19 +20,16 @@ impl TabBarView {
         on_close_tab: impl Fn(&mut V, &str, &mut Window, &mut Context<V>) + 'static + Copy,
         on_new_request: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static + Copy,
     ) -> impl IntoElement {
-        let mut tab_bar = TabBar::new("workspace-tab-bar")
-            .small()
-            .menu(true)
-            .suffix(
-                Button::new("new-request-btn")
-                    .icon(icon(IconName::Plus))
-                    .xsmall()
-                    .ghost()
-                    .tooltip("New Request (Ctrl+N)")
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        on_new_request(this, window, cx);
-                    })),
-            );
+        let mut tab_bar = TabBar::new("workspace-tab-bar").small().menu(true).suffix(
+            Button::new("new-request-btn")
+                .icon(icon(IconName::Plus))
+                .xsmall()
+                .ghost()
+                .tooltip("New Request (Ctrl+N)")
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    on_new_request(this, window, cx);
+                })),
+        );
 
         for (idx, tab) in state.tabs.iter().enumerate() {
             let is_active = idx == state.active_tab_index;

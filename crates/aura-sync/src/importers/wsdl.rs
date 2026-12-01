@@ -143,7 +143,10 @@ pub fn import_wsdl(wsdl_xml: &str) -> Result<Collection> {
                     input_msg.as_ref().and_then(|m| {
                         messages.get(m).and_then(|parts| {
                             if parts.len() == 1 {
-                                element_fields.get(&parts[0]).cloned().or_else(|| Some(parts.clone()))
+                                element_fields
+                                    .get(&parts[0])
+                                    .cloned()
+                                    .or_else(|| Some(parts.clone()))
                             } else {
                                 Some(parts.clone())
                             }

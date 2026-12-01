@@ -2,7 +2,10 @@
 
 use anyhow::{anyhow, Result};
 use aura_core::model::{ConsoleMessage, ScriptError, TestAssertion};
-use aura_scripting::{AuraScriptRuntime, ScriptExecutionResult, ScriptHttpHandler, ScriptHttpRequest, ScriptHttpResponse};
+use aura_scripting::{
+    AuraScriptRuntime, ScriptExecutionResult, ScriptHttpHandler, ScriptHttpRequest,
+    ScriptHttpResponse,
+};
 use std::collections::HashMap;
 
 pub(super) struct ScriptStageOutput {
@@ -89,7 +92,12 @@ pub(super) async fn run_post_and_test_scripts(
     let mut assertions = Vec::new();
 
     for (stage_label, stage_key, is_test, maybe_res) in [
-        ("Post-response Script", "post_response", false, script_bundle.0),
+        (
+            "Post-response Script",
+            "post_response",
+            false,
+            script_bundle.0,
+        ),
         ("Test Script", "tests", true, script_bundle.1),
     ] {
         let Some(res) = maybe_res else { continue };
@@ -154,8 +162,8 @@ pub(super) fn build_script_http_handler(verify_ssl: bool) -> ScriptHttpHandler {
                 .danger_accept_invalid_certs(!verify_ssl)
                 .timeout(std::time::Duration::from_secs(30))
                 .build()?;
-            let method = reqwest::Method::from_bytes(req.method.as_bytes())
-                .unwrap_or(reqwest::Method::GET);
+            let method =
+                reqwest::Method::from_bytes(req.method.as_bytes()).unwrap_or(reqwest::Method::GET);
             let mut rb = client.request(method, &req.url);
             for (k, v) in &req.headers {
                 rb = rb.header(k, v);

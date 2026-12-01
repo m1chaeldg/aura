@@ -5,7 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::separator::Separator;
 use gpui_kit::component::status_bar::StatusBar;
-use gpui_kit::component::{Sizable, h_flex};
+use gpui_kit::component::{h_flex, Sizable};
 
 impl AuraWorkspaceView {
     pub(super) fn render_status_bar(
@@ -42,37 +42,35 @@ impl AuraWorkspaceView {
 
         if self.state.load_is_running {
             let samples = self.state.load_live_records.len();
-            bar = bar
-                .left(Separator::vertical().h(px(12.)))
-                .left(
-                    h_flex()
-                        .gap_1()
-                        .items_center()
-                        .child(
-                            Button::new("status-load-reopen-btn")
-                                .icon(icon(IconName::Zap))
-                                .label(format!("Load: {samples} samples"))
-                                .xsmall()
-                                .primary()
-                                .rounded(ButtonRounded::Small)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.state.load_modal_tab =
-                                        crate::app_state::LoadModalTab::ResultsAndCharts;
-                                    this.open_load_tester_modal(cx);
-                                })),
-                        )
-                        .child(
-                            Button::new("status-load-stop-btn")
-                                .icon(icon(IconName::Square))
-                                .label("Stop")
-                                .xsmall()
-                                .danger()
-                                .rounded(ButtonRounded::Small)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.stop_load_test(cx);
-                                })),
-                        ),
-                );
+            bar = bar.left(Separator::vertical().h(px(12.))).left(
+                h_flex()
+                    .gap_1()
+                    .items_center()
+                    .child(
+                        Button::new("status-load-reopen-btn")
+                            .icon(icon(IconName::Zap))
+                            .label(format!("Load: {samples} samples"))
+                            .xsmall()
+                            .primary()
+                            .rounded(ButtonRounded::Small)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.load_modal_tab =
+                                    crate::app_state::LoadModalTab::ResultsAndCharts;
+                                this.open_load_tester_modal(cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("status-load-stop-btn")
+                            .icon(icon(IconName::Square))
+                            .label("Stop")
+                            .xsmall()
+                            .danger()
+                            .rounded(ButtonRounded::Small)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.stop_load_test(cx);
+                            })),
+                    ),
+            );
         }
 
         bar.right(format!(

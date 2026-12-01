@@ -43,7 +43,11 @@ impl VariableItem {
 
     /// Canonical OS Keychain URI for a secret variable in an environment.
     pub fn env_keychain_uri(env_name: &str, key: &str) -> String {
-        format!("keyring://{}/{}", Self::env_keychain_service(env_name), key.trim())
+        format!(
+            "keyring://{}/{}",
+            Self::env_keychain_service(env_name),
+            key.trim()
+        )
     }
 }
 

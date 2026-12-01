@@ -22,9 +22,7 @@ pub struct ReleaseInfo {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateCheckOutcome {
-    UpToDate {
-        current_version: String,
-    },
+    UpToDate { current_version: String },
     UpdateAvailable(ReleaseInfo),
 }
 
@@ -173,7 +171,10 @@ impl UpdateService {
     }
 
     /// Downloads the release archive and replaces the running executable in-place.
-    pub async fn download_and_install_update(download_url: &str, asset_name: &str) -> Result<String> {
+    pub async fn download_and_install_update(
+        download_url: &str,
+        asset_name: &str,
+    ) -> Result<String> {
         let client = reqwest::Client::builder()
             .user_agent(format!("aura-rest-client/{CURRENT_VERSION}"))
             .timeout(std::time::Duration::from_secs(120))
@@ -190,7 +191,8 @@ impl UpdateService {
             .await
             .context("Failed to read downloaded archive bytes")?;
 
-        let staging_dir = std::env::temp_dir().join(format!("aura-update-{}", uuid::Uuid::new_v4()));
+        let staging_dir =
+            std::env::temp_dir().join(format!("aura-update-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&staging_dir)?;
         let archive_path = staging_dir.join(asset_name);
         std::fs::write(&archive_path, &bytes)?;
@@ -220,7 +222,12 @@ impl UpdateService {
             #[cfg(not(target_os = "windows"))]
             {
                 let status = std::process::Command::new("unzip")
-                    .args(["-o", &archive_path.to_string_lossy(), "-d", &extract_dir.to_string_lossy()])
+                    .args([
+                        "-o",
+                        &archive_path.to_string_lossy(),
+                        "-d",
+                        &extract_dir.to_string_lossy(),
+                    ])
                     .status()
                     .context("Failed to invoke unzip")?;
                 if !status.success() {
@@ -331,11 +338,35 @@ mod tests {
     #[test]
     fn update_frequency_schedule_respects_intervals() {
         let now = 1_700_000_000;
-        assert!(UpdateService::should_check_now(UpdateCheckFrequency::OnStartup, Some(now - 10), now));
-        assert!(!UpdateService::should_check_now(UpdateCheckFrequency::Never, None, now));
-        assert!(!UpdateService::should_check_now(UpdateCheckFrequency::Daily, Some(now - 3600), now));
-        assert!(UpdateService::should_check_now(UpdateCheckFrequency::Daily, Some(now - 90_000), now));
-        assert!(!UpdateService::should_check_now(UpdateCheckFrequency::Weekly, Some(now - 90_000), now));
-        assert!(UpdateService::should_check_now(UpdateCheckFrequency::Weekly, Some(now - 700_000), now));
+        assert!(UpdateService::should_check_now(
+            UpdateCheckFrequency::OnStartup,
+            Some(now - 10),
+            now
+        ));
+        assert!(!UpdateService::should_check_now(
+            UpdateCheckFrequency::Never,
+            None,
+            now
+        ));
+        assert!(!UpdateService::should_check_now(
+            UpdateCheckFrequency::Daily,
+            Some(now - 3600),
+            now
+        ));
+        assert!(UpdateService::should_check_now(
+            UpdateCheckFrequency::Daily,
+            Some(now - 90_000),
+            now
+        ));
+        assert!(!UpdateService::should_check_now(
+            UpdateCheckFrequency::Weekly,
+            Some(now - 90_000),
+            now
+        ));
+        assert!(UpdateService::should_check_now(
+            UpdateCheckFrequency::Weekly,
+            Some(now - 700_000),
+            now
+        ));
     }
 }

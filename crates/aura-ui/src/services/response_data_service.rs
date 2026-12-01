@@ -103,7 +103,11 @@ impl ResponseDataService {
                     });
                 }
             }
-            _ => return Err(anyhow!("JSON must be an array or object to view as a table")),
+            _ => {
+                return Err(anyhow!(
+                    "JSON must be an array or object to view as a table"
+                ))
+            }
         };
 
         if arr.is_empty() {
@@ -179,7 +183,10 @@ impl ResponseDataService {
             dataset
                 .rows
                 .iter()
-                .filter(|row| row.iter().any(|cell| cell.to_ascii_lowercase().contains(&q)))
+                .filter(|row| {
+                    row.iter()
+                        .any(|cell| cell.to_ascii_lowercase().contains(&q))
+                })
                 .cloned()
                 .collect()
         };
@@ -189,9 +196,7 @@ impl ResponseDataService {
                 let va = a.get(col_idx).map(String::as_str).unwrap_or("");
                 let vb = b.get(col_idx).map(String::as_str).unwrap_or("");
                 let ord = match (va.parse::<f64>(), vb.parse::<f64>()) {
-                    (Ok(na), Ok(nb)) => na
-                        .partial_cmp(&nb)
-                        .unwrap_or(std::cmp::Ordering::Equal),
+                    (Ok(na), Ok(nb)) => na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal),
                     _ => va.to_ascii_lowercase().cmp(&vb.to_ascii_lowercase()),
                 };
                 if sort_asc {
@@ -316,7 +321,15 @@ fn build_xml_tree(raw: &str, collapsed_ids: &HashSet<String>) -> Result<Vec<Tree
     }
     let mut out = Vec::new();
     for (idx, root) in roots.iter().enumerate() {
-        let id = format!("/{}{}", root.name, if idx == 0 { String::new() } else { format!("[{idx}]") });
+        let id = format!(
+            "/{}{}",
+            root.name,
+            if idx == 0 {
+                String::new()
+            } else {
+                format!("[{idx}]")
+            }
+        );
         flatten_xml_tree(&id, root, 0, collapsed_ids, &mut out);
     }
     Ok(out)
@@ -333,7 +346,12 @@ fn flatten_xml_tree(
     let preview = if !elem.text.is_empty() && !has_children {
         elem.text.clone()
     } else if !elem.attrs.is_empty() {
-        format!("<{} {}> ({} children)", elem.name, elem.attrs, elem.children.len())
+        format!(
+            "<{} {}> ({} children)",
+            elem.name,
+            elem.attrs,
+            elem.children.len()
+        )
     } else {
         format!("({} children)", elem.children.len())
     };
@@ -368,20 +386,28 @@ fn parse_xml_elements(raw: &str) -> Result<Vec<XmlElem>> {
 
     while !rest.is_empty() {
         if rest.starts_with("<!--") {
-            let end = rest.find("-->").ok_or_else(|| anyhow!("Unterminated XML comment"))?;
+            let end = rest
+                .find("-->")
+                .ok_or_else(|| anyhow!("Unterminated XML comment"))?;
             rest = &rest[end + 3..];
         } else if rest.starts_with("<![CDATA[") {
-            let end = rest.find("]]>").ok_or_else(|| anyhow!("Unterminated CDATA"))?;
+            let end = rest
+                .find("]]>")
+                .ok_or_else(|| anyhow!("Unterminated CDATA"))?;
             let text = &rest[9..end];
             if let Some(top) = stack.last_mut() {
                 top.text.push_str(text);
             }
             rest = &rest[end + 3..];
         } else if rest.starts_with("<?") || rest.starts_with("<!") {
-            let end = rest.find('>').ok_or_else(|| anyhow!("Unterminated XML decl"))?;
+            let end = rest
+                .find('>')
+                .ok_or_else(|| anyhow!("Unterminated XML decl"))?;
             rest = &rest[end + 1..];
         } else if rest.starts_with("</") {
-            let end = rest.find('>').ok_or_else(|| anyhow!("Unterminated closing tag"))?;
+            let end = rest
+                .find('>')
+                .ok_or_else(|| anyhow!("Unterminated closing tag"))?;
             if let Some(completed) = stack.pop() {
                 if let Some(parent) = stack.last_mut() {
                     parent.children.push(completed);
@@ -452,8 +478,12 @@ mod tests {
             .expect("parse json tree");
         assert_eq!(expanded[0].id, "$");
         assert_eq!(expanded[0].kind, TreeNodeKind::Object);
-        assert!(expanded.iter().any(|n| n.id == "$.user.name" && n.preview == "\"Ada\""));
-        assert!(expanded.iter().any(|n| n.id == "$.tags[1]" && n.preview == "\"gpui\""));
+        assert!(expanded
+            .iter()
+            .any(|n| n.id == "$.user.name" && n.preview == "\"Ada\""));
+        assert!(expanded
+            .iter()
+            .any(|n| n.id == "$.tags[1]" && n.preview == "\"gpui\""));
 
         let mut collapsed = HashSet::new();
         collapsed.insert("$.user".to_string());

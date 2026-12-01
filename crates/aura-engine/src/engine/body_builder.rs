@@ -1,6 +1,6 @@
 //! Request body rendering and `reqwest::RequestBuilder` attachment.
 
-use super::logging::{MAX_LOG_PAYLOAD_LEN, format_kv_for_log, truncate_for_log};
+use super::logging::{format_kv_for_log, truncate_for_log, MAX_LOG_PAYLOAD_LEN};
 use aura_core::model::BodyType;
 use aura_core::templating::TemplateContext;
 
@@ -69,12 +69,7 @@ pub(super) fn attach_request_body(
                 .iter()
                 .map(|(k, v)| (ctx.render(k), ctx.render(v)))
                 .collect();
-            attach_form_body(
-                "Form",
-                form_data,
-                &mut request_builder,
-                &mut body_bytes,
-            )
+            attach_form_body("Form", form_data, &mut request_builder, &mut body_bytes)
         }
         BodyType::FormUrlEncoded(items) => {
             let form_data: Vec<(String, String)> = items
@@ -123,10 +118,8 @@ pub(super) fn attach_request_body(
                 let field_name = ctx.render(&f.name);
                 if let Some(v) = &f.value {
                     let rendered = ctx.render(v);
-                    field_summaries.push(format!(
-                        "{field_name}={}",
-                        truncate_for_log(&rendered, 128)
-                    ));
+                    field_summaries
+                        .push(format!("{field_name}={}", truncate_for_log(&rendered, 128)));
                     form = form.text(field_name, rendered);
                 } else if let Some(path) = &f.file_path {
                     let rendered_path = ctx.render(path);

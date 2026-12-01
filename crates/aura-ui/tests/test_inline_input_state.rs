@@ -137,8 +137,10 @@ fn test_get_and_set_active_input_text_all_targets() {
         aura_core::model::AuraRequest::new("Test Req", HttpMethod::POST, "https://example.com/api");
     req.params
         .push(ParamItem::new("page".to_string(), "1".to_string()));
-    req.headers
-        .push(aura_core::model::HeaderItem::new("X-Test".to_string(), "Val".to_string()));
+    req.headers.push(aura_core::model::HeaderItem::new(
+        "X-Test".to_string(),
+        "Val".to_string(),
+    ));
     req.body = BodyType::Json("{\"hello\": 1}".to_string());
     req.scripts.pre_request = "console.log('pre')".to_string();
     req.scripts.post_response = "console.log('post')".to_string();
@@ -160,10 +162,19 @@ fn test_get_and_set_active_input_text_all_targets() {
 
     // 2. URL
     state.set_active_input(Some(ActiveInputTarget::Url));
-    assert_eq!(state.get_active_input_text(), Some("https://example.com/api?limit=100".to_string()));
+    assert_eq!(
+        state.get_active_input_text(),
+        Some("https://example.com/api?limit=100".to_string())
+    );
     state.set_active_input_text("https://example.com/v2?limit=100".to_string());
-    assert_eq!(state.get_active_input_text(), Some("https://example.com/v2?limit=100".to_string()));
-    assert_eq!(state.tabs[0].request.url, "https://example.com/v2?limit=100");
+    assert_eq!(
+        state.get_active_input_text(),
+        Some("https://example.com/v2?limit=100".to_string())
+    );
+    assert_eq!(
+        state.tabs[0].request.url,
+        "https://example.com/v2?limit=100"
+    );
 
     // 3. Header Key & Value
     state.set_active_input(Some(ActiveInputTarget::HeaderKey(0)));
@@ -178,23 +189,38 @@ fn test_get_and_set_active_input_text_all_targets() {
 
     // 4. Body
     state.set_active_input(Some(ActiveInputTarget::BodyText));
-    assert_eq!(state.get_active_input_text(), Some("{\"hello\": 1}".to_string()));
+    assert_eq!(
+        state.get_active_input_text(),
+        Some("{\"hello\": 1}".to_string())
+    );
     state.set_active_input_text("{\"key\": \"updated\"}".to_string());
-    assert_eq!(state.tabs[0].request.body.content_str(), "{\"key\": \"updated\"}");
+    assert_eq!(
+        state.tabs[0].request.body.content_str(),
+        "{\"key\": \"updated\"}"
+    );
 
     // 5. Scripts and Tests
     state.set_active_input(Some(ActiveInputTarget::PreRequestScript));
-    assert_eq!(state.get_active_input_text(), Some("console.log('pre')".to_string()));
+    assert_eq!(
+        state.get_active_input_text(),
+        Some("console.log('pre')".to_string())
+    );
     state.set_active_input_text("// new pre".to_string());
     assert_eq!(state.tabs[0].request.scripts.pre_request, "// new pre");
 
     state.set_active_input(Some(ActiveInputTarget::PostResponseScript));
-    assert_eq!(state.get_active_input_text(), Some("console.log('post')".to_string()));
+    assert_eq!(
+        state.get_active_input_text(),
+        Some("console.log('post')".to_string())
+    );
     state.set_active_input_text("// new post".to_string());
     assert_eq!(state.tabs[0].request.scripts.post_response, "// new post");
 
     state.set_active_input(Some(ActiveInputTarget::TestScript));
-    assert_eq!(state.get_active_input_text(), Some("expect(200).toBe(200)".to_string()));
+    assert_eq!(
+        state.get_active_input_text(),
+        Some("expect(200).toBe(200)".to_string())
+    );
     state.set_active_input_text("// new test".to_string());
     assert_eq!(state.tabs[0].request.scripts.tests, "// new test");
 }
@@ -202,15 +228,17 @@ fn test_get_and_set_active_input_text_all_targets() {
 #[test]
 fn test_paste_text_into_active_inputs() {
     let mut state = AuraAppState::new();
-    let req =
-        aura_core::model::AuraRequest::new("Req", HttpMethod::GET, "https://api.com");
+    let req = aura_core::model::AuraRequest::new("Req", HttpMethod::GET, "https://api.com");
     state.tabs.push(WorkspaceTab::new(req));
     state.active_tab_index = 0;
 
     // Paste into URL
     state.set_active_input(Some(ActiveInputTarget::Url));
     state.paste_text_into_active("/users?filter=admin");
-    assert_eq!(state.tabs[0].request.url, "https://api.com/users?filter=admin");
+    assert_eq!(
+        state.tabs[0].request.url,
+        "https://api.com/users?filter=admin"
+    );
     assert_eq!(state.tabs[0].request.params.len(), 1);
     assert_eq!(state.tabs[0].request.params[0].key, "filter");
     assert_eq!(state.tabs[0].request.params[0].value, "admin");
@@ -218,14 +246,20 @@ fn test_paste_text_into_active_inputs() {
     // Paste into Body
     state.set_active_input(Some(ActiveInputTarget::BodyText));
     state.paste_text_into_active("{\"batch\": true}");
-    assert_eq!(state.tabs[0].request.body.content_str(), "{\"batch\": true}");
+    assert_eq!(
+        state.tabs[0].request.body.content_str(),
+        "{\"batch\": true}"
+    );
 }
 
 #[test]
 fn test_spec_copy_and_paste_without_errors() {
     let mut state = AuraAppState::new();
-    let req =
-        aura_core::model::AuraRequest::new("Spec Test", HttpMethod::POST, "https://postman-echo.com/post");
+    let req = aura_core::model::AuraRequest::new(
+        "Spec Test",
+        HttpMethod::POST,
+        "https://postman-echo.com/post",
+    );
     state.tabs.push(WorkspaceTab::new(req));
     state.active_tab_index = 0;
 
@@ -244,7 +278,10 @@ fn test_spec_copy_and_paste_without_errors() {
     // Completely replace/paste spec
     state.set_active_input_text(incoming_spec.to_string());
     let tab = &state.tabs[0];
-    assert!(tab.spec_error.is_none(), "Valid pasted spec should have no errors");
+    assert!(
+        tab.spec_error.is_none(),
+        "Valid pasted spec should have no errors"
+    );
     assert_eq!(tab.request.name, "Pasted Endpoint");
     assert_eq!(tab.request.method, HttpMethod::PUT);
     assert_eq!(tab.request.url, "https://postman-echo.com/put");
@@ -255,7 +292,10 @@ fn test_spec_copy_and_paste_without_errors() {
     // Test resilient paste: invalid spec reports error without crashing or corrupting model
     let invalid_spec = "version = \"1.0\"\ninvalid syntax :::";
     state.set_active_input_text(invalid_spec.to_string());
-    assert!(state.tabs[0].spec_error.is_some(), "Invalid spec reports error in status pill");
+    assert!(
+        state.tabs[0].spec_error.is_some(),
+        "Invalid spec reports error in status pill"
+    );
     // Visual model remains safe
     assert_eq!(state.tabs[0].request.name, "Pasted Endpoint");
 
@@ -273,7 +313,10 @@ fn test_dialog_copy_and_paste_helpers() {
 
     // Paste into key
     state.dialog_paste_text("X-Correlation-ID");
-    assert_eq!(state.dialog_get_text(), Some("X-Correlation-ID".to_string()));
+    assert_eq!(
+        state.dialog_get_text(),
+        Some("X-Correlation-ID".to_string())
+    );
 
     // Tab to value
     state.dialog_tab_next_field();

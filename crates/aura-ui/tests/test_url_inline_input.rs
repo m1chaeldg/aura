@@ -5,11 +5,7 @@ use aura_ui::stores::WorkspaceTab;
 #[test]
 fn test_url_active_input_selection_and_typing() {
     let mut state = AuraAppState::new();
-    let req = AuraRequest::new(
-        "Echo GET",
-        HttpMethod::GET,
-        "https://postman-echo.com/get",
-    );
+    let req = AuraRequest::new("Echo GET", HttpMethod::GET, "https://postman-echo.com/get");
     state.tabs.push(WorkspaceTab::new(req));
     state.active_tab_index = 0;
 
@@ -31,20 +27,13 @@ fn test_url_active_input_selection_and_typing() {
 
     // Backspace
     state.backspace_active();
-    assert_eq!(
-        state.tabs[0].request.url,
-        "https://postman-echo.com/get?a="
-    );
+    assert_eq!(state.tabs[0].request.url, "https://postman-echo.com/get?a=");
 }
 
 #[test]
 fn test_url_syncs_to_params() {
     let mut state = AuraAppState::new();
-    let req = AuraRequest::new(
-        "Echo GET",
-        HttpMethod::GET,
-        "https://postman-echo.com/get",
-    );
+    let req = AuraRequest::new("Echo GET", HttpMethod::GET, "https://postman-echo.com/get");
     state.tabs.push(WorkspaceTab::new(req));
     state.active_tab_index = 0;
 
@@ -68,11 +57,7 @@ fn test_url_syncs_to_params() {
 #[test]
 fn test_params_sync_to_url() {
     let mut state = AuraAppState::new();
-    let req = AuraRequest::new(
-        "Echo GET",
-        HttpMethod::GET,
-        "https://postman-echo.com/get",
-    );
+    let req = AuraRequest::new("Echo GET", HttpMethod::GET, "https://postman-echo.com/get");
     state.tabs.push(WorkspaceTab::new(req));
     state.active_tab_index = 0;
 

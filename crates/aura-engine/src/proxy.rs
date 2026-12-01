@@ -65,7 +65,12 @@ pub async fn configure_proxy_and_timing(
     if let Some(proxy) = proxy_cfg {
         match proxy.protocol {
             ProxyProtocol::Http | ProxyProtocol::Https => {
-                let base_url = format!("{}://{}:{}", proxy.protocol.scheme(), proxy.host.trim(), proxy.port);
+                let base_url = format!(
+                    "{}://{}:{}",
+                    proxy.protocol.scheme(),
+                    proxy.host.trim(),
+                    proxy.port
+                );
                 let mut rp = reqwest::Proxy::all(&base_url)
                     .map_err(|e| anyhow!("Invalid proxy URL '{base_url}': {e}"))?;
                 if proxy.auth_enabled && !proxy.username.is_empty() {
@@ -127,7 +132,9 @@ async fn resolve_host_addrs(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
         .map_err(|e| anyhow!("DNS lookup failed for '{host}:{port}': {e}"))?
         .collect();
     if list.is_empty() {
-        return Err(anyhow!("DNS lookup returned no addresses for '{host}:{port}'"));
+        return Err(anyhow!(
+            "DNS lookup returned no addresses for '{host}:{port}'"
+        ));
     }
     Ok(list)
 }
@@ -223,7 +230,8 @@ async fn handle_tunnel_connection(
     if method.eq_ignore_ascii_case("CONNECT") {
         let (host, port) = split_host_port(target, 443)?;
         let tcp_start = Instant::now();
-        let mut upstream = connect_upstream(&host, port, socks_proxy.as_ref(), resolved_addrs.as_deref()).await?;
+        let mut upstream =
+            connect_upstream(&host, port, socks_proxy.as_ref(), resolved_addrs.as_deref()).await?;
         {
             let mut t = timings.lock();
             if t.tcp_connect_ms == 0 {
@@ -239,7 +247,9 @@ async fn handle_tunnel_connection(
         // Observe TLS ClientHello -> first TLS Server flight timing cleanly while relaying
         let tls_start = Instant::now();
         let mut buf_c = [0u8; 4096];
-        if let Ok(Ok(n)) = tokio::time::timeout(Duration::from_millis(500), client.read(&mut buf_c)).await {
+        if let Ok(Ok(n)) =
+            tokio::time::timeout(Duration::from_millis(500), client.read(&mut buf_c)).await
+        {
             if n > 0 {
                 upstream.write_all(&buf_c[..n]).await?;
                 let mut buf_s = [0u8; 4096];
@@ -269,7 +279,8 @@ async fn handle_tunnel_connection(
         let version = parts.get(2).copied().unwrap_or("HTTP/1.1");
 
         let tcp_start = Instant::now();
-        let mut upstream = connect_upstream(&host, port, socks_proxy.as_ref(), resolved_addrs.as_deref()).await?;
+        let mut upstream =
+            connect_upstream(&host, port, socks_proxy.as_ref(), resolved_addrs.as_deref()).await?;
         {
             let mut t = timings.lock();
             if t.tcp_connect_ms == 0 {

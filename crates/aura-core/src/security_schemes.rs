@@ -33,8 +33,8 @@ fn rfc3986_encode(input: &str) -> String {
 
 fn hmac_sha256_bytes(key: &[u8], msg: &[u8]) -> Result<Vec<u8>> {
     type HmacSha256 = Hmac<Sha256>;
-    let mut mac = HmacSha256::new_from_slice(key)
-        .map_err(|e| anyhow!("HMAC-SHA256 init error: {e}"))?;
+    let mut mac =
+        HmacSha256::new_from_slice(key).map_err(|e| anyhow!("HMAC-SHA256 init error: {e}"))?;
     mac.update(msg);
     Ok(mac.finalize().into_bytes().to_vec())
 }
@@ -68,8 +68,7 @@ fn hmac_sha1_bytes(key: &[u8], msg: &[u8]) -> Vec<u8> {
 
 fn hmac_md5_bytes(key: &[u8], msg: &[u8]) -> Result<Vec<u8>> {
     type HmacMd5 = Hmac<Md5>;
-    let mut mac =
-        HmacMd5::new_from_slice(key).map_err(|e| anyhow!("HMAC-MD5 init error: {e}"))?;
+    let mut mac = HmacMd5::new_from_slice(key).map_err(|e| anyhow!("HMAC-MD5 init error: {e}"))?;
     mac.update(msg);
     Ok(mac.finalize().into_bytes().to_vec())
 }
@@ -200,12 +199,17 @@ pub fn build_digest_authorization(
     let alg = challenge.algorithm.as_str();
     let cnonce = random_hex(8);
     let nc = "00000001";
-    let qop_val = challenge
-        .qop
-        .as_deref()
-        .and_then(|q| q.split(',').map(str::trim).find(|x| *x == "auth").or_else(|| q.split(',').next().map(str::trim)));
+    let qop_val = challenge.qop.as_deref().and_then(|q| {
+        q.split(',')
+            .map(str::trim)
+            .find(|x| *x == "auth")
+            .or_else(|| q.split(',').next().map(str::trim))
+    });
 
-    let ha1_base = hash_for_digest(alg, &format!("{}:{}:{}", username, challenge.realm, password));
+    let ha1_base = hash_for_digest(
+        alg,
+        &format!("{}:{}:{}", username, challenge.realm, password),
+    );
     let ha1 = if alg.to_ascii_lowercase().ends_with("-sess") {
         hash_for_digest(alg, &format!("{ha1_base}:{}:{cnonce}", challenge.nonce))
     } else {
@@ -381,11 +385,7 @@ pub fn build_ntlm_type3_authenticate(
     challenge: &NtlmChallenge,
 ) -> Result<String> {
     let nt_hash = md4_digest(&utf16le_bytes(password));
-    let identity = utf16le_bytes(&format!(
-        "{}{}",
-        username.to_uppercase(),
-        domain
-    ));
+    let identity = utf16le_bytes(&format!("{}{}", username.to_uppercase(), domain));
     let ntlmv2_key = hmac_md5_bytes(&nt_hash, &identity)?;
 
     let client_nonce = uuid::Uuid::new_v4().as_bytes()[..8].to_vec();
@@ -528,10 +528,14 @@ pub fn sign_oauth1(
 
     let signature = match sig_method.as_str() {
         "PLAINTEXT" => signing_key,
-        "HMAC-SHA256" => {
-            STANDARD.encode(hmac_sha256_bytes(signing_key.as_bytes(), base_string.as_bytes())?)
-        }
-        _ => STANDARD.encode(hmac_sha1_bytes(signing_key.as_bytes(), base_string.as_bytes())),
+        "HMAC-SHA256" => STANDARD.encode(hmac_sha256_bytes(
+            signing_key.as_bytes(),
+            base_string.as_bytes(),
+        )?),
+        _ => STANDARD.encode(hmac_sha1_bytes(
+            signing_key.as_bytes(),
+            base_string.as_bytes(),
+        )),
     };
     oauth_params.push(("oauth_signature".to_string(), signature));
 
@@ -545,7 +549,10 @@ pub fn sign_oauth1(
         for (k, v) in oauth_params {
             header_parts.push(format!("{k}=\"{}\"", rfc3986_encode(&v)));
         }
-        headers.push(("Authorization".to_string(), format!("OAuth {}", header_parts.join(", "))));
+        headers.push((
+            "Authorization".to_string(),
+            format!("OAuth {}", header_parts.join(", ")),
+        ));
     }
     Ok(())
 }
@@ -626,7 +633,9 @@ pub fn build_edgegrid_header(
 ) -> Result<String> {
     let parsed = url::Url::parse(full_url)
         .map_err(|e| anyhow!("Invalid URL for EdgeGrid signing '{full_url}': {e}"))?;
-    let timestamp = chrono::Utc::now().format("%Y%m%dT%H:%M:%S+0000").to_string();
+    let timestamp = chrono::Utc::now()
+        .format("%Y%m%dT%H:%M:%S+0000")
+        .to_string();
     let nonce = uuid::Uuid::new_v4().to_string();
 
     let auth_prefix = format!(
@@ -668,7 +677,11 @@ pub fn build_edgegrid_header(
 
 // --- WSSE UsernameToken ---
 
-pub fn build_wsse_headers(username: &str, password: &str, digest_password: bool) -> Vec<(String, String)> {
+pub fn build_wsse_headers(
+    username: &str,
+    password: &str,
+    digest_password: bool,
+) -> Vec<(String, String)> {
     let nonce_raw = uuid::Uuid::new_v4().as_bytes().to_vec();
     let nonce_b64 = STANDARD.encode(&nonce_raw);
     let created = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);

@@ -55,11 +55,7 @@ async fn test_pre_and_post_script_async_fetch_and_send_request() {
     let (base_url, _srv) = spawn_mock_server(move |raw| {
         let first_line = raw.lines().next().unwrap_or("");
         if first_line.starts_with("GET /token") {
-            return (
-                200,
-                vec![],
-                r#"{"access_token":"secret-99"}"#.to_string(),
-            );
+            return (200, vec![], r#"{"access_token":"secret-99"}"#.to_string());
         }
         if first_line.starts_with("POST /audit") {
             audit_hits_srv.lock().unwrap().push(raw);
@@ -86,8 +82,13 @@ async fn test_pre_and_post_script_async_fetch_and_send_request() {
     })
     .await;
 
-    let mut req = AuraRequest::new("Async Scripted Request", HttpMethod::GET, format!("{base_url}/me"));
-    req.headers.push(HeaderItem::new("Authorization", "Bearer {{dyn_token}}"));
+    let mut req = AuraRequest::new(
+        "Async Scripted Request",
+        HttpMethod::GET,
+        format!("{base_url}/me"),
+    );
+    req.headers
+        .push(HeaderItem::new("Authorization", "Bearer {{dyn_token}}"));
     req.scripts = ScriptConfig {
         pre_request: format!(
             r#"
@@ -168,8 +169,8 @@ async fn test_collection_runner_chaining_branch_and_stop() {
             );
         }
         if first_line.starts_with("GET /profile") {
-            let has_cookie = raw.to_ascii_lowercase().contains("cookie:")
-                && raw.contains("sid=cookie42");
+            let has_cookie =
+                raw.to_ascii_lowercase().contains("cookie:") && raw.contains("sid=cookie42");
             let json = serde_json::json!({
                 "path": first_line,
                 "cookie_present": has_cookie

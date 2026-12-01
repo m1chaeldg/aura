@@ -9,8 +9,10 @@ use std::collections::HashMap;
 #[tokio::test]
 async fn test_mock_server_rules_templates_crud_script_and_passthrough() {
     // 1. Start an upstream server for proxy passthrough testing
-    let mut upstream_cfg = MockServerConfigFile::default();
-    upstream_cfg.port = 0;
+    let mut upstream_cfg = MockServerConfigFile {
+        port: 0,
+        ..Default::default()
+    };
     upstream_cfg.routes.push(MockRouteRule::simple(
         "GET",
         "/upstream-ping",
@@ -21,11 +23,13 @@ async fn test_mock_server_rules_templates_crud_script_and_passthrough() {
     let upstream_url = format!("http://{}", upstream.listen_addr);
 
     // 2. Build main mock server config
-    let mut cfg = MockServerConfigFile::default();
-    cfg.port = 0;
-    cfg.max_body_bytes = 2048;
-    cfg.unmatched = MockUnmatchedPolicy::ProxyPassthrough {
-        target_base_url: upstream_url,
+    let mut cfg = MockServerConfigFile {
+        port: 0,
+        max_body_bytes: 2048,
+        unmatched: MockUnmatchedPolicy::ProxyPassthrough {
+            target_base_url: upstream_url,
+        },
+        ..Default::default()
     };
 
     // Dataset with stateful CRUD
@@ -54,7 +58,8 @@ async fn test_mock_server_rules_templates_crud_script_and_passthrough() {
         mode: MockResponseMode::Template,
         status: 200,
         headers: HashMap::from([("X-Mock-User".to_string(), "{{req.params.name}}".to_string())]),
-        body: r#"{"hello":"{{req.params.name}}","lang":"{{req.query.lang}}","id":"{{$uuid}}"}"#.to_string(),
+        body: r#"{"hello":"{{req.params.name}}","lang":"{{req.query.lang}}","id":"{{$uuid}}"}"#
+            .to_string(),
         ..Default::default()
     };
     cfg.routes.push(tpl_rule);

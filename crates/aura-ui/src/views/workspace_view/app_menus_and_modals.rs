@@ -2,7 +2,7 @@ use super::AuraWorkspaceView;
 use crate::app_state::TopMenuKind;
 use crate::input_registry::InputKey;
 use crate::preferences::{AiHttpKind, UpdateCheckFrequency};
-use crate::services::{CURRENT_VERSION, GITHUB_REPO, UpdateCheckOutcome, UpdateService};
+use crate::services::{UpdateCheckOutcome, UpdateService, CURRENT_VERSION, GITHUB_REPO};
 use crate::theme::icon;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
@@ -15,7 +15,7 @@ use gpui_kit::component::list::ListItem;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, ThemeStyled as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable, ThemeStyled as _};
 
 impl AuraWorkspaceView {
     pub fn handle_palette_execution(&mut self, cx: &mut Context<Self>) {
@@ -41,20 +41,16 @@ impl AuraWorkspaceView {
             "cmd:export_code" => {
                 self.state.is_codegen_modal_open = true;
             }
-            "cmd:new_workspace" => {
-                match self.state.create_managed_workspace("New Workspace") {
-                    Ok(p) => {
-                        self.start_workspace_multi_watcher(cx);
-                        self.save_preferences_sync();
-                        self.state.status_message =
-                            Some(format!("Created workspace: {}", p.display()));
-                    }
-                    Err(e) => {
-                        self.state.status_message =
-                            Some(format!("Failed to create workspace: {e}"));
-                    }
+            "cmd:new_workspace" => match self.state.create_managed_workspace("New Workspace") {
+                Ok(p) => {
+                    self.start_workspace_multi_watcher(cx);
+                    self.save_preferences_sync();
+                    self.state.status_message = Some(format!("Created workspace: {}", p.display()));
                 }
-            }
+                Err(e) => {
+                    self.state.status_message = Some(format!("Failed to create workspace: {e}"));
+                }
+            },
             "cmd:open_workspace_file" => {
                 Self::spawn_open_workspace_manifest_picker(cx);
             }
@@ -74,7 +70,8 @@ impl AuraWorkspaceView {
                 self.state.open_new_environment_editor();
             }
             "cmd:import" => {
-                self.state.open_import_dialog(crate::app_state::ImportFormatTab::Auto);
+                self.state
+                    .open_import_dialog(crate::app_state::ImportFormatTab::Auto);
             }
             "cmd:import_wsdl" => {
                 self.state.open_wsdl_import_dialog();
@@ -152,16 +149,13 @@ impl AuraWorkspaceView {
         cx.notify();
     }
 
-    pub fn spawn_check_for_updates(
-        &mut self,
-        open_modal_if_current: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn spawn_check_for_updates(&mut self, open_modal_if_current: bool, cx: &mut Context<Self>) {
         if self.state.update_checking {
             return;
         }
         self.state.update_checking = true;
-        self.state.update_status_message = Some("Checking GitHub Releases for updates...".to_string());
+        self.state.update_status_message =
+            Some("Checking GitHub Releases for updates...".to_string());
         if open_modal_if_current {
             self.state.is_update_modal_open = true;
         }
@@ -186,9 +180,8 @@ impl AuraWorkspaceView {
                         }
                         Ok(UpdateCheckOutcome::UpToDate { current_version }) => {
                             this.state.update_available = None;
-                            this.state.update_status_message = Some(format!(
-                                "Aura v{current_version} is up to date."
-                            ));
+                            this.state.update_status_message =
+                                Some(format!("Aura v{current_version} is up to date."));
                         }
                         Err(e) => {
                             this.state.update_status_message =
@@ -329,7 +322,11 @@ impl AuraWorkspaceView {
                                 this.state.toggle_top_menu(kind);
                                 cx.notify();
                             }));
-                        if is_open { btn.primary() } else { btn.ghost() }
+                        if is_open {
+                            btn.primary()
+                        } else {
+                            btn.ghost()
+                        }
                     })
                     .when(is_open, |el| {
                         let dropdown = div()

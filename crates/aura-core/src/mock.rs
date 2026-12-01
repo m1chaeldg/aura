@@ -180,7 +180,12 @@ fn default_true() -> bool {
 }
 
 impl MockRouteRule {
-    pub fn simple(method: impl Into<String>, path: impl Into<String>, status: u16, body: impl Into<String>) -> Self {
+    pub fn simple(
+        method: impl Into<String>,
+        path: impl Into<String>,
+        status: u16,
+        body: impl Into<String>,
+    ) -> Self {
         let m = method.into();
         let p = path.into();
         let path_matcher = if p.contains(':') || p.contains('{') || p.contains('*') {
@@ -576,7 +581,10 @@ pub fn match_route<'a>(
             .then_with(|| b.2.cmp(&a.2))
     });
 
-    candidates.into_iter().next().map(|(_, _, _, matched)| matched)
+    candidates
+        .into_iter()
+        .next()
+        .map(|(_, _, _, matched)| matched)
 }
 
 /// Render a mock response template using `TemplateContext` plus injected request, path param,
@@ -600,7 +608,8 @@ pub fn render_mock_template(
         .insert("req.body".to_string(), req.body.clone());
 
     for (k, v) in path_params {
-        ctx.request_vars.insert(format!("req.params.{k}"), v.clone());
+        ctx.request_vars
+            .insert(format!("req.params.{k}"), v.clone());
     }
     for (k, v) in &req.query {
         ctx.request_vars.insert(format!("req.query.{k}"), v.clone());
@@ -707,7 +716,10 @@ mod tests {
         let req_42 = IncomingMockRequest::new("GET", "/users/42?verbose=true");
         let matched_42 = match_route(&routes, &req_42).unwrap();
         assert_eq!(matched_42.rule.response.body, "pattern");
-        assert_eq!(matched_42.path_params.get("id").map(String::as_str), Some("42"));
+        assert_eq!(
+            matched_42.path_params.get("id").map(String::as_str),
+            Some("42")
+        );
     }
 
     #[test]
@@ -742,7 +754,8 @@ mod tests {
     #[test]
     fn renders_request_vars_data_row_and_faker() {
         let mut req = IncomingMockRequest::new("GET", "/users/99?role=admin");
-        req.headers.insert("x-req-id".to_string(), "abc".to_string());
+        req.headers
+            .insert("x-req-id".to_string(), "abc".to_string());
         let params = HashMap::from([("id".to_string(), "99".to_string())]);
         let row = HashMap::from([("name".to_string(), "Alice".to_string())]);
 

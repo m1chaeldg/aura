@@ -12,7 +12,7 @@ use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader};
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, ThemeStyled as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable, ThemeStyled as _};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
@@ -33,9 +33,7 @@ impl RequestEditorView {
         cx: &mut Context<V>,
         on_action: impl Fn(&mut V, RequestEditorAction, &mut Window, &mut Context<V>) + 'static + Copy,
     ) -> Div {
-        let protocol = request
-            .map(|r| r.protocol)
-            .unwrap_or(RequestProtocol::Http);
+        let protocol = request.map(|r| r.protocol).unwrap_or(RequestProtocol::Http);
         if protocol == RequestProtocol::Websocket {
             return Self::render_websocket_panel(
                 request,
@@ -95,7 +93,12 @@ impl RequestEditorView {
                     .outline()
                     .rounded(ButtonRounded::Small)
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        on_action(this, RequestEditorAction::ToggleBodyFormatDropdown, window, cx);
+                        on_action(
+                            this,
+                            RequestEditorAction::ToggleBodyFormatDropdown,
+                            window,
+                            cx,
+                        );
                     })),
             )
             .when(is_format_dropdown_open, |el| {
@@ -147,18 +150,12 @@ impl RequestEditorView {
                                 .text_xs()
                                 .child(
                                     div()
-                                        .text_color(if is_selected {
-                                            popover_fg
-                                        } else {
-                                            normal
-                                        })
+                                        .text_color(if is_selected { popover_fg } else { normal })
                                         .child(format_display(fmt)),
                                 )
                                 .when(is_selected, |el| {
                                     el.child(
-                                        icon(IconName::Check)
-                                            .xsmall()
-                                            .text_color(primary_accent),
+                                        icon(IconName::Check).xsmall().text_color(primary_accent),
                                     )
                                 }),
                         )
@@ -353,11 +350,7 @@ impl RequestEditorView {
                                     .text_color(muted)
                                     .child(label.to_string()),
                             )
-                            .child(
-                                Tag::secondary()
-                                    .xsmall()
-                                    .child(format!("{byte_len} B")),
-                            ),
+                            .child(Tag::secondary().xsmall().child(format!("{byte_len} B"))),
                     )
                     .child(
                         h_flex()

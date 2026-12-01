@@ -12,7 +12,7 @@ use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::dialog::{Dialog, DialogFooter};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl AuraWorkspaceView {
     pub(super) fn render_git_modal(&self, el: Div, cx: &mut Context<Self>) -> Div {
@@ -33,7 +33,16 @@ impl AuraWorkspaceView {
             Some(ref snap) if snap.is_repo => {
                 self.render_git_repo_body(snap, border, muted, fg, radius, surface, busy, cx)
             }
-            _ => self.render_git_uninitialized_body(&dir_display, border, muted, fg, radius, surface, busy, cx),
+            _ => self.render_git_uninitialized_body(
+                &dir_display,
+                border,
+                muted,
+                fg,
+                radius,
+                surface,
+                busy,
+                cx,
+            ),
         };
 
         el.child(
@@ -115,20 +124,18 @@ impl AuraWorkspaceView {
                 d.child(div().text_xs().text_color(cx.theme().red).child(err))
             })
             .child(
-                h_flex()
-                    .gap_2()
-                    .child(
-                        Button::new("git-init-repo-btn")
-                            .icon(icon(IconName::Plus))
-                            .label("Initialize Git Repository")
-                            .primary()
-                            .small()
-                            .rounded(ButtonRounded::Medium)
-                            .disabled(busy)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.spawn_git_init(cx);
-                            })),
-                    ),
+                h_flex().gap_2().child(
+                    Button::new("git-init-repo-btn")
+                        .icon(icon(IconName::Plus))
+                        .label("Initialize Git Repository")
+                        .primary()
+                        .small()
+                        .rounded(ButtonRounded::Medium)
+                        .disabled(busy)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.spawn_git_init(cx);
+                        })),
+                ),
             )
     }
 
@@ -166,7 +173,11 @@ impl AuraWorkspaceView {
                         h_flex()
                             .gap_2()
                             .items_center()
-                            .child(Tag::info().small().child(format!("Branch: {}", snap.branch)))
+                            .child(
+                                Tag::info()
+                                    .small()
+                                    .child(format!("Branch: {}", snap.branch)),
+                            )
                             .when_some(sync_label, |el, s| {
                                 el.child(Tag::secondary().xsmall().child(s))
                             })
@@ -216,7 +227,9 @@ impl AuraWorkspaceView {
                     .gap_2p5()
                     .h(px(330.0))
                     .items_stretch()
-                    .child(self.render_git_changes_pane(snap, border, muted, fg, radius, surface, busy, cx))
+                    .child(self.render_git_changes_pane(
+                        snap, border, muted, fg, radius, surface, busy, cx,
+                    ))
                     .child(self.render_git_diff_pane(border, muted, fg, radius, surface, cx)),
             )
             // Recent commits strip
@@ -234,12 +247,7 @@ impl AuraWorkspaceView {
                 )
             })
             .when_some(self.state.git_error.clone(), |el, err| {
-                el.child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().red)
-                        .child(err),
-                )
+                el.child(div().text_xs().text_color(cx.theme().red).child(err))
             })
     }
 
@@ -283,7 +291,11 @@ impl AuraWorkspaceView {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.spawn_git_checkout_branch(click_name.clone(), cx);
                         }));
-                        if b.is_current { btn.primary() } else { btn.outline() }
+                        if b.is_current {
+                            btn.primary()
+                        } else {
+                            btn.outline()
+                        }
                     })),
             )
             .child(
@@ -321,9 +333,8 @@ impl AuraWorkspaceView {
         busy: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        let can_commit = !busy
-            && !self.state.git_commit_message.trim().is_empty()
-            && snap.total_changes() > 0;
+        let can_commit =
+            !busy && !self.state.git_commit_message.trim().is_empty() && snap.total_changes() > 0;
         let has_staged = !snap.staged.is_empty();
 
         v_flex()
@@ -472,7 +483,11 @@ impl AuraWorkspaceView {
             .py_1()
             .rounded(radius)
             .border_1()
-            .border_color(if is_selected { cx.theme().primary } else { border })
+            .border_color(if is_selected {
+                cx.theme().primary
+            } else {
+                border
+            })
             .bg(if is_selected {
                 cx.theme().primary.opacity(0.14)
             } else {
@@ -549,7 +564,11 @@ impl AuraWorkspaceView {
         let header_title = match &self.state.git_selected_file {
             Some((path, staged)) => format!(
                 "{path} ({})",
-                if *staged { "Staged Diff" } else { "Working Diff" }
+                if *staged {
+                    "Staged Diff"
+                } else {
+                    "Working Diff"
+                }
             ),
             None => "Diff Viewer".to_string(),
         };
@@ -595,17 +614,21 @@ impl AuraWorkspaceView {
                         )
                     })
                     .children(diff_text.lines().take(400).map(|line| {
-                        let (line_fg, line_bg) = if line.starts_with('+') && !line.starts_with("+++") {
-                            (green, green.opacity(0.10))
-                        } else if line.starts_with('-') && !line.starts_with("---") {
-                            (red, red.opacity(0.10))
-                        } else if line.starts_with("@@") {
-                            (blue, blue.opacity(0.08))
-                        } else if line.starts_with("diff ") || line.starts_with("+++") || line.starts_with("---") {
-                            (muted, gpui::transparent_black())
-                        } else {
-                            (fg, gpui::transparent_black())
-                        };
+                        let (line_fg, line_bg) =
+                            if line.starts_with('+') && !line.starts_with("+++") {
+                                (green, green.opacity(0.10))
+                            } else if line.starts_with('-') && !line.starts_with("---") {
+                                (red, red.opacity(0.10))
+                            } else if line.starts_with("@@") {
+                                (blue, blue.opacity(0.08))
+                            } else if line.starts_with("diff ")
+                                || line.starts_with("+++")
+                                || line.starts_with("---")
+                            {
+                                (muted, gpui::transparent_black())
+                            } else {
+                                (fg, gpui::transparent_black())
+                            };
                         div()
                             .w_full()
                             .px_1p5()

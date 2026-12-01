@@ -7,7 +7,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::input::{Input, InputContentType, InputState};
 use gpui_kit::component::list::ListItem;
-use gpui_kit::component::{ActiveTheme as _, Sizable, ThemeStyled as _, h_flex};
+use gpui_kit::component::{h_flex, ActiveTheme as _, Sizable, ThemeStyled as _};
 
 use crate::templating_ui::render_template_token;
 use crate::theme::{icon, method_color, protocol_color};
@@ -60,7 +60,9 @@ impl RequestHeaderView {
         is_method_dropdown_open: bool,
         cx: &mut Context<V>,
         on_toggle_protocol_dropdown: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static + Copy,
-        on_select_protocol: impl Fn(&mut V, RequestProtocol, &mut Window, &mut Context<V>) + 'static + Copy,
+        on_select_protocol: impl Fn(&mut V, RequestProtocol, &mut Window, &mut Context<V>)
+            + 'static
+            + Copy,
         on_dismiss_protocol_dropdown: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static + Copy,
         on_toggle_dropdown: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static + Copy,
         on_select_method: impl Fn(&mut V, HttpMethod, &mut Window, &mut Context<V>) + 'static + Copy,
@@ -189,57 +191,58 @@ impl RequestHeaderView {
             }
         };
 
-        let method_selector = div()
-            .relative()
-            .child(method_btn)
-            .when(is_method_dropdown_open, |el| {
-                let menu = div()
-                    .id("method-dropdown-menu")
-                    .popover_style(cx)
-                    .absolute()
-                    .top_full()
-                    .left_0()
-                    .mt_1()
-                    .w(px(140.0))
-                    .p_1()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .on_mouse_down_out(cx.listener(move |this, _, window, cx| {
-                        on_dismiss_dropdown(this, window, cx);
-                    }))
-                    .children(ALL_METHODS.iter().enumerate().map(|(idx, &m)| {
-                        let is_selected = m == method;
-                        ListItem::new(ElementId::NamedInteger("method-opt".into(), idx as u64))
-                            .selected(is_selected)
-                            .px_2()
-                            .py_1()
-                            .rounded(cx.theme().radius)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                on_select_method(this, m, window, cx);
-                            }))
-                            .child(
-                                h_flex()
-                                    .justify_between()
-                                    .w_full()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(method_color(&m, cx))
-                                            .child(m.as_str()),
-                                    )
-                                    .when(is_selected, |el| {
-                                        el.child(
-                                            icon(IconName::Check)
-                                                .xsmall()
-                                                .text_color(cx.theme().primary),
+        let method_selector =
+            div()
+                .relative()
+                .child(method_btn)
+                .when(is_method_dropdown_open, |el| {
+                    let menu = div()
+                        .id("method-dropdown-menu")
+                        .popover_style(cx)
+                        .absolute()
+                        .top_full()
+                        .left_0()
+                        .mt_1()
+                        .w(px(140.0))
+                        .p_1()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .on_mouse_down_out(cx.listener(move |this, _, window, cx| {
+                            on_dismiss_dropdown(this, window, cx);
+                        }))
+                        .children(ALL_METHODS.iter().enumerate().map(|(idx, &m)| {
+                            let is_selected = m == method;
+                            ListItem::new(ElementId::NamedInteger("method-opt".into(), idx as u64))
+                                .selected(is_selected)
+                                .px_2()
+                                .py_1()
+                                .rounded(cx.theme().radius)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    on_select_method(this, m, window, cx);
+                                }))
+                                .child(
+                                    h_flex()
+                                        .justify_between()
+                                        .w_full()
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(method_color(&m, cx))
+                                                .child(m.as_str()),
                                         )
-                                    }),
-                            )
-                    }));
-                el.child(deferred(menu).with_priority(2))
-            });
+                                        .when(is_selected, |el| {
+                                            el.child(
+                                                icon(IconName::Check)
+                                                    .xsmall()
+                                                    .text_color(cx.theme().primary),
+                                            )
+                                        }),
+                                )
+                        }));
+                    el.child(deferred(menu).with_priority(2))
+                });
 
         let mut header = h_flex()
             .id("request-header-container")

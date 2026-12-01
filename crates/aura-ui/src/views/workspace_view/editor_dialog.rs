@@ -81,8 +81,20 @@ impl AuraWorkspaceView {
             Self::render_field_list(
                 inputs,
                 &[
-                    DialogField { label: k_lbl, input_idx: 0, value: k_val, is_focused: !is_val, placeholder: k_ph },
-                    DialogField { label: v_lbl, input_idx: 1, value: v_val, is_focused: is_val, placeholder: v_ph },
+                    DialogField {
+                        label: k_lbl,
+                        input_idx: 0,
+                        value: k_val,
+                        is_focused: !is_val,
+                        placeholder: k_ph,
+                    },
+                    DialogField {
+                        label: v_lbl,
+                        input_idx: 1,
+                        value: v_val,
+                        is_focused: is_val,
+                        placeholder: v_ph,
+                    },
                 ],
                 true,
                 cx,
@@ -90,41 +102,115 @@ impl AuraWorkspaceView {
         };
 
         match dialog {
-            EditorDialogState::AddHeader { key, value, is_value_focused } => (
+            EditorDialogState::AddHeader {
+                key,
+                value,
+                is_value_focused,
+            } => (
                 "Add Request Header",
                 "Enter header key and value. Press Tab to switch fields, Enter to confirm.",
                 460.0,
-                two_field("Key / Header Name", key, "e.g. Content-Type", "Header Value", value, "e.g. application/json", *is_value_focused),
+                two_field(
+                    "Key / Header Name",
+                    key,
+                    "e.g. Content-Type",
+                    "Header Value",
+                    value,
+                    "e.g. application/json",
+                    *is_value_focused,
+                ),
             ),
-            EditorDialogState::EditHeader { key, value, is_value_focused, .. } => (
+            EditorDialogState::EditHeader {
+                key,
+                value,
+                is_value_focused,
+                ..
+            } => (
                 "Edit Request Header",
                 "Modify header key and value. Press Tab to switch fields, Enter to confirm.",
                 460.0,
-                two_field("Key / Header Name", key, "Header Name", "Header Value", value, "Header Value", *is_value_focused),
+                two_field(
+                    "Key / Header Name",
+                    key,
+                    "Header Name",
+                    "Header Value",
+                    value,
+                    "Header Value",
+                    *is_value_focused,
+                ),
             ),
-            EditorDialogState::AddParam { key, value, is_value_focused } => (
+            EditorDialogState::AddParam {
+                key,
+                value,
+                is_value_focused,
+            } => (
                 "Add Query Parameter",
                 "Enter parameter key and value to append to URL.",
                 460.0,
-                two_field("Parameter Key", key, "e.g. page", "Parameter Value", value, "e.g. 1", *is_value_focused),
+                two_field(
+                    "Parameter Key",
+                    key,
+                    "e.g. page",
+                    "Parameter Value",
+                    value,
+                    "e.g. 1",
+                    *is_value_focused,
+                ),
             ),
-            EditorDialogState::EditParam { key, value, is_value_focused, .. } => (
+            EditorDialogState::EditParam {
+                key,
+                value,
+                is_value_focused,
+                ..
+            } => (
                 "Edit Query Parameter",
                 "Modify parameter key and value.",
                 460.0,
-                two_field("Parameter Key", key, "Key", "Parameter Value", value, "Value", *is_value_focused),
+                two_field(
+                    "Parameter Key",
+                    key,
+                    "Key",
+                    "Parameter Value",
+                    value,
+                    "Value",
+                    *is_value_focused,
+                ),
             ),
-            EditorDialogState::AddFormParam { key, value, is_value_focused } => (
+            EditorDialogState::AddFormParam {
+                key,
+                value,
+                is_value_focused,
+            } => (
                 "Add Form Parameter",
                 "Enter key and value for URL-encoded form data.",
                 460.0,
-                two_field("Form Field Key", key, "key", "Form Field Value", value, "value", *is_value_focused),
+                two_field(
+                    "Form Field Key",
+                    key,
+                    "key",
+                    "Form Field Value",
+                    value,
+                    "value",
+                    *is_value_focused,
+                ),
             ),
-            EditorDialogState::EditBasicAuth { username, password, is_password_focused } => (
+            EditorDialogState::EditBasicAuth {
+                username,
+                password,
+                is_password_focused,
+            } => (
                 "Edit Basic Auth Credentials",
                 "Enter username and password for HTTP Basic Authentication.",
                 460.0,
-                two_field("Username", username, "Username", "Password", password, "Password", *is_password_focused),
+                two_field(
+                    "Username",
+                    username,
+                    "Username",
+                    "Password",
+                    password,
+                    "Password",
+                    *is_password_focused,
+                ),
             ),
             EditorDialogState::EditBody { content } => (
                 "Edit Request Body",
@@ -132,7 +218,13 @@ impl AuraWorkspaceView {
                 520.0,
                 Self::render_field_list(
                     inputs,
-                    &[DialogField { label: "Body Content", input_idx: 0, value: content, is_focused: true, placeholder: "{\n  \"key\": \"value\"\n}" }],
+                    &[DialogField {
+                        label: "Body Content",
+                        input_idx: 0,
+                        value: content,
+                        is_focused: true,
+                        placeholder: "{\n  \"key\": \"value\"\n}",
+                    }],
                     false,
                     cx,
                 ),
@@ -143,19 +235,45 @@ impl AuraWorkspaceView {
                 480.0,
                 Self::render_field_list(
                     inputs,
-                    &[DialogField { label: "Token", input_idx: 0, value: token, is_focused: true, placeholder: "eyJhbGciOi..." }],
+                    &[DialogField {
+                        label: "Token",
+                        input_idx: 0,
+                        value: token,
+                        is_focused: true,
+                        placeholder: "eyJhbGciOi...",
+                    }],
                     false,
                     cx,
                 ),
             ),
-            EditorDialogState::EditApiKeyAuth { key, value, in_header, is_value_focused } => (
+            EditorDialogState::EditApiKeyAuth {
+                key,
+                value,
+                in_header,
+                is_value_focused,
+            } => (
                 "Edit API Key Authentication",
                 "Enter the API key header/query name and secret value.",
                 480.0,
-                two_field("Key Name", key, "e.g. X-API-Key", "Key Value", value, "secret_key_123", *is_value_focused)
-                    .child(Self::render_api_key_placement(*in_header, cx)),
+                two_field(
+                    "Key Name",
+                    key,
+                    "e.g. X-API-Key",
+                    "Key Value",
+                    value,
+                    "secret_key_123",
+                    *is_value_focused,
+                )
+                .child(Self::render_api_key_placement(*in_header, cx)),
             ),
-            EditorDialogState::EditAwsSigV4 { access_key, secret_key, region, service, session_token, active_field } => {
+            EditorDialogState::EditAwsSigV4 {
+                access_key,
+                secret_key,
+                region,
+                service,
+                session_token,
+                active_field,
+            } => {
                 let af = *active_field;
                 (
                     "Edit AWS Signature V4 Auth",
@@ -164,18 +282,55 @@ impl AuraWorkspaceView {
                     Self::render_field_list(
                         inputs,
                         &[
-                            DialogField { label: "Access Key", input_idx: 0, value: access_key, is_focused: af == 0, placeholder: "AKIA..." },
-                            DialogField { label: "Secret Key", input_idx: 1, value: secret_key, is_focused: af == 1, placeholder: "wJalrXUtnFEMI..." },
-                            DialogField { label: "Region", input_idx: 2, value: region, is_focused: af == 2, placeholder: "us-east-1" },
-                            DialogField { label: "Service", input_idx: 3, value: service, is_focused: af == 3, placeholder: "execute-api" },
-                            DialogField { label: "Session Token (optional)", input_idx: 4, value: session_token, is_focused: af == 4, placeholder: "AQoDYXdz..." },
+                            DialogField {
+                                label: "Access Key",
+                                input_idx: 0,
+                                value: access_key,
+                                is_focused: af == 0,
+                                placeholder: "AKIA...",
+                            },
+                            DialogField {
+                                label: "Secret Key",
+                                input_idx: 1,
+                                value: secret_key,
+                                is_focused: af == 1,
+                                placeholder: "wJalrXUtnFEMI...",
+                            },
+                            DialogField {
+                                label: "Region",
+                                input_idx: 2,
+                                value: region,
+                                is_focused: af == 2,
+                                placeholder: "us-east-1",
+                            },
+                            DialogField {
+                                label: "Service",
+                                input_idx: 3,
+                                value: service,
+                                is_focused: af == 3,
+                                placeholder: "execute-api",
+                            },
+                            DialogField {
+                                label: "Session Token (optional)",
+                                input_idx: 4,
+                                value: session_token,
+                                is_focused: af == 4,
+                                placeholder: "AQoDYXdz...",
+                            },
                         ],
                         false,
                         cx,
                     ),
                 )
             }
-            EditorDialogState::EditOAuth2 { grant_type, access_token, token_url, client_id, client_secret, active_field } => {
+            EditorDialogState::EditOAuth2 {
+                grant_type,
+                access_token,
+                token_url,
+                client_id,
+                client_secret,
+                active_field,
+            } => {
                 let af = *active_field;
                 (
                     "Edit OAuth 2.0 Auth",
@@ -184,23 +339,71 @@ impl AuraWorkspaceView {
                     Self::render_field_list(
                         inputs,
                         &[
-                            DialogField { label: "Access Token", input_idx: 0, value: access_token, is_focused: af == 0, placeholder: "ya29..." },
-                            DialogField { label: "Grant Type", input_idx: 1, value: grant_type, is_focused: af == 1, placeholder: "authorization_code" },
-                            DialogField { label: "Token URL (optional)", input_idx: 2, value: token_url, is_focused: af == 2, placeholder: "https://auth.example.com/token" },
-                            DialogField { label: "Client ID (optional)", input_idx: 3, value: client_id, is_focused: af == 3, placeholder: "client_123" },
-                            DialogField { label: "Client Secret (optional)", input_idx: 4, value: client_secret, is_focused: af == 4, placeholder: "secret_456" },
+                            DialogField {
+                                label: "Access Token",
+                                input_idx: 0,
+                                value: access_token,
+                                is_focused: af == 0,
+                                placeholder: "ya29...",
+                            },
+                            DialogField {
+                                label: "Grant Type",
+                                input_idx: 1,
+                                value: grant_type,
+                                is_focused: af == 1,
+                                placeholder: "authorization_code",
+                            },
+                            DialogField {
+                                label: "Token URL (optional)",
+                                input_idx: 2,
+                                value: token_url,
+                                is_focused: af == 2,
+                                placeholder: "https://auth.example.com/token",
+                            },
+                            DialogField {
+                                label: "Client ID (optional)",
+                                input_idx: 3,
+                                value: client_id,
+                                is_focused: af == 3,
+                                placeholder: "client_123",
+                            },
+                            DialogField {
+                                label: "Client Secret (optional)",
+                                input_idx: 4,
+                                value: client_secret,
+                                is_focused: af == 4,
+                                placeholder: "secret_456",
+                            },
                         ],
                         false,
                         cx,
                     ),
                 )
             }
-            EditorDialogState::AddMultipartField { name, value, file_path, is_file, active_field } => {
+            EditorDialogState::AddMultipartField {
+                name,
+                value,
+                file_path,
+                is_file,
+                active_field,
+            } => {
                 let af = *active_field;
                 let second = if *is_file {
-                    DialogField { label: "File Path", input_idx: 2, value: file_path, is_focused: af == 2, placeholder: "path/to/file.bin" }
+                    DialogField {
+                        label: "File Path",
+                        input_idx: 2,
+                        value: file_path,
+                        is_focused: af == 2,
+                        placeholder: "path/to/file.bin",
+                    }
                 } else {
-                    DialogField { label: "Text Value", input_idx: 1, value, is_focused: af == 1, placeholder: "value" }
+                    DialogField {
+                        label: "Text Value",
+                        input_idx: 1,
+                        value,
+                        is_focused: af == 1,
+                        placeholder: "value",
+                    }
                 };
                 (
                     "Add Multipart Part",
@@ -209,7 +412,13 @@ impl AuraWorkspaceView {
                     Self::render_field_list(
                         inputs,
                         &[
-                            DialogField { label: "Field Name", input_idx: 0, value: name, is_focused: af == 0, placeholder: "name" },
+                            DialogField {
+                                label: "Field Name",
+                                input_idx: 0,
+                                value: name,
+                                is_focused: af == 0,
+                                placeholder: "name",
+                            },
                             second,
                         ],
                         true,
@@ -220,8 +429,17 @@ impl AuraWorkspaceView {
         }
     }
 
-    fn render_field_list(inputs: &InputRegistry, fields: &[DialogField<'_>], roomy: bool, cx: &App) -> Div {
-        let mut container = if roomy { div().flex().flex_col().gap_3() } else { div().flex().flex_col().gap_2() };
+    fn render_field_list(
+        inputs: &InputRegistry,
+        fields: &[DialogField<'_>],
+        roomy: bool,
+        cx: &App,
+    ) -> Div {
+        let mut container = if roomy {
+            div().flex().flex_col().gap_3()
+        } else {
+            div().flex().flex_col().gap_2()
+        };
         for f in fields {
             container = container.child(Self::render_dialog_input_row(
                 f.label,

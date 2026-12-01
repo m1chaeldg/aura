@@ -3,9 +3,7 @@ use aura_core::cookies::CookieEntry;
 use aura_core::data_feeder::{
     parse_csv_rows, parse_json_rows, DataEofBehavior, DataFeeder, DataSharingMode,
 };
-use aura_core::extractors::{
-    evaluate_native_extractors, NativeExtractor, NativeExtractorType,
-};
+use aura_core::extractors::{evaluate_native_extractors, NativeExtractor, NativeExtractorType};
 use aura_core::model::AuraResponse;
 use std::collections::HashMap;
 use std::time::SystemTime;
@@ -15,7 +13,10 @@ fn test_csv_and_json_data_feeder_sharing_and_eof() {
     let csv = "username,note,role\n\"alice, jr\",first,admin\nbob,second,member\n";
     let rows = parse_csv_rows(csv, ',');
     assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].get("username").map(String::as_str), Some("alice, jr"));
+    assert_eq!(
+        rows[0].get("username").map(String::as_str),
+        Some("alice, jr")
+    );
     assert_eq!(rows[0].get("role").map(String::as_str), Some("admin"));
     assert_eq!(rows[1].get("username").map(String::as_str), Some("bob"));
 
@@ -35,7 +36,10 @@ fn test_csv_and_json_data_feeder_sharing_and_eof() {
     let r_a = shared_feeder.next_row(&mut vu0).expect("row 0");
     let r_b = shared_feeder.next_row(&mut vu1).expect("row 1");
     assert_ne!(r_a.get("username"), r_b.get("username"));
-    assert!(shared_feeder.next_row(&mut vu0).is_none(), "EOF stops cleanly");
+    assert!(
+        shared_feeder.next_row(&mut vu0).is_none(),
+        "EOF stops cleanly"
+    );
 
     // PerVU + Recycle: each VU gets row 0 independently and wraps around
     let per_vu_feeder =
@@ -43,20 +47,36 @@ fn test_csv_and_json_data_feeder_sharing_and_eof() {
     let mut cur_a = 0;
     let mut cur_b = 0;
     assert_eq!(
-        per_vu_feeder.next_row(&mut cur_a).unwrap().get("username").unwrap(),
+        per_vu_feeder
+            .next_row(&mut cur_a)
+            .unwrap()
+            .get("username")
+            .unwrap(),
         "alice, jr"
     );
     assert_eq!(
-        per_vu_feeder.next_row(&mut cur_b).unwrap().get("username").unwrap(),
+        per_vu_feeder
+            .next_row(&mut cur_b)
+            .unwrap()
+            .get("username")
+            .unwrap(),
         "alice, jr"
     );
     assert_eq!(
-        per_vu_feeder.next_row(&mut cur_a).unwrap().get("username").unwrap(),
+        per_vu_feeder
+            .next_row(&mut cur_a)
+            .unwrap()
+            .get("username")
+            .unwrap(),
         "bob"
     );
     // Wraps around cleanly
     assert_eq!(
-        per_vu_feeder.next_row(&mut cur_a).unwrap().get("username").unwrap(),
+        per_vu_feeder
+            .next_row(&mut cur_a)
+            .unwrap()
+            .get("username")
+            .unwrap(),
         "alice, jr"
     );
 }
@@ -103,11 +123,8 @@ fn test_native_extractors_and_performance_assertions_zero_js() {
         exported_variables: HashMap::new(),
     };
 
-    let mut disabled = NativeExtractor::new(
-        "should_skip",
-        NativeExtractorType::JsonPath,
-        "$.data.token",
-    );
+    let mut disabled =
+        NativeExtractor::new("should_skip", NativeExtractorType::JsonPath, "$.data.token");
     disabled.enabled = false;
 
     let mut fallback = NativeExtractor::new(
@@ -119,9 +136,17 @@ fn test_native_extractors_and_performance_assertions_zero_js() {
 
     let extractors = vec![
         NativeExtractor::new("tok", NativeExtractorType::JsonPath, "$.data.token"),
-        NativeExtractor::new("item_id", NativeExtractorType::JsonPath, "$.data.items[0].id"),
+        NativeExtractor::new(
+            "item_id",
+            NativeExtractorType::JsonPath,
+            "$.data.items[0].id",
+        ),
         NativeExtractor::new("csrf", NativeExtractorType::RegexBody, r"csrf=([a-z0-9_]+)"),
-        NativeExtractor::new("req_num", NativeExtractorType::RegexHeader, r"x-request-id:req-(\d+)"),
+        NativeExtractor::new(
+            "req_num",
+            NativeExtractorType::RegexHeader,
+            r"x-request-id:req-(\d+)",
+        ),
         NativeExtractor::new("hdr", NativeExtractorType::Header, "X-Request-Id"),
         NativeExtractor::new("cookie_sid", NativeExtractorType::Cookie, "sid"),
         disabled,

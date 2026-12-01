@@ -174,8 +174,8 @@ pub(super) fn apply_rendered_auth(
     header_pairs: &mut Vec<(String, String)>,
     url_params: &mut Vec<(String, String)>,
 ) -> Result<()> {
-    let mut full_url = url::Url::parse(rendered_url)
-        .map_err(|e| anyhow!("Invalid URL '{rendered_url}': {e}"))?;
+    let mut full_url =
+        url::Url::parse(rendered_url).map_err(|e| anyhow!("Invalid URL '{rendered_url}': {e}"))?;
     if !url_params.is_empty() {
         let mut qp = full_url.query_pairs_mut();
         for (k, v) in url_params.iter() {
@@ -195,12 +195,7 @@ pub(super) fn apply_rendered_auth(
     } = rendered_auth
     {
         let creds = if *use_profile {
-            resolve_aws_profile_credentials(
-                profile,
-                credentials_path.as_deref(),
-                region,
-                service,
-            )?
+            resolve_aws_profile_credentials(profile, credentials_path.as_deref(), region, service)?
         } else {
             AwsSigV4Credentials {
                 access_key: access_key.clone(),

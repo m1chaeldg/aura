@@ -230,7 +230,11 @@ pub fn load_load_profile(workspace_root: &Path, name: &str) -> Result<WorkspaceL
             return Ok(p);
         }
     }
-    Err(anyhow!("Load profile '{}' not found in {}", name, dir.display()))
+    Err(anyhow!(
+        "Load profile '{}' not found in {}",
+        name,
+        dir.display()
+    ))
 }
 
 /// Saves a load profile to `<workspace_root>/.aura/load-profiles/<name>.json`.
@@ -247,8 +251,8 @@ pub fn save_load_profile(workspace_root: &Path, profile: &WorkspaceLoadProfile) 
 
 /// Deletes a named load profile from `<workspace_root>/.aura/load-profiles/`.
 pub fn delete_load_profile(workspace_root: &Path, name: &str) -> Result<()> {
-    let path = load_profiles_dir(workspace_root)
-        .join(format!("{}.json", sanitize_profile_filename(name)));
+    let path =
+        load_profiles_dir(workspace_root).join(format!("{}.json", sanitize_profile_filename(name)));
     if path.exists() {
         fs::remove_file(path)?;
     }
@@ -327,7 +331,9 @@ fn collect_from_order_items(
             }
             WorkspaceOrderItem::Request { name } => {
                 let candidate = parent_dir.join(name);
-                if candidate.is_file() && is_request_file(&candidate) && seen.insert(candidate.clone())
+                if candidate.is_file()
+                    && is_request_file(&candidate)
+                    && seen.insert(candidate.clone())
                 {
                     out.push(candidate);
                 }
@@ -384,7 +390,7 @@ mod tests {
     #[test]
     fn test_load_profile_save_list_load_delete() {
         let root = temp_dir("aura_lp_crud");
-        let prof = WorkspaceLoadProfile {
+        let mut prof = WorkspaceLoadProfile {
             name: "Smoke 25 VUs".to_string(),
             concurrency: 25,
             target_scope: LoadTargetScope::Folder {

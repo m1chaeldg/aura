@@ -59,7 +59,9 @@ pub fn build_tls_connector(verify_ssl: bool, alpn_protocols: Vec<Vec<u8>>) -> Re
             let _ = root_store.add(cert);
         }
         if root_store.is_empty() {
-            return Err(anyhow!("No system root certificates available for TLS verification"));
+            return Err(anyhow!(
+                "No system root certificates available for TLS verification"
+            ));
         }
         ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()

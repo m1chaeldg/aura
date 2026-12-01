@@ -64,11 +64,15 @@ fn test_multi_collection_workspace_and_per_collection_environments() {
     aura_sync::save_workspace_manifest(&manifest, &manifest_path).unwrap();
     state.open_workspace_manifest_sync(&manifest_path).unwrap();
 
-    state.add_existing_collection_to_workspace(&col1_dir).unwrap();
+    state
+        .add_existing_collection_to_workspace(&col1_dir)
+        .unwrap();
     let env1_id = state.environments[0].1.id.clone();
     state.set_active_environment(Some(env1_id.clone()));
 
-    state.add_existing_collection_to_workspace(&col2_dir).unwrap();
+    state
+        .add_existing_collection_to_workspace(&col2_dir)
+        .unwrap();
     let env2_id = state.environments[0].1.id.clone();
     state.set_active_environment(Some(env2_id.clone()));
 
@@ -83,7 +87,10 @@ fn test_multi_collection_workspace_and_per_collection_environments() {
     );
     assert_eq!(state.environments.len(), 1);
     assert_eq!(state.environments[0].1.name, "Users Dev");
-    assert_eq!(state.active_environment_id.as_deref(), Some(env1_id.as_str()));
+    assert_eq!(
+        state.active_environment_id.as_deref(),
+        Some(env1_id.as_str())
+    );
 
     // Open request from collection 2 -> switches active collection & environments to collection 2
     state.open_file_in_tab(&req2_path).unwrap();
@@ -93,7 +100,10 @@ fn test_multi_collection_workspace_and_per_collection_environments() {
     );
     assert_eq!(state.environments.len(), 1);
     assert_eq!(state.environments[0].1.name, "Billing Prod");
-    assert_eq!(state.active_environment_id.as_deref(), Some(env2_id.as_str()));
+    assert_eq!(
+        state.active_environment_id.as_deref(),
+        Some(env2_id.as_str())
+    );
 
     // Remove collection 1 from workspace -> unlinks without deleting disk files
     state.remove_collection_from_workspace(&col1_dir).unwrap();

@@ -409,12 +409,8 @@ mod tests {
     fn test_aggregate_series_group_by_sum_avg_count() {
         let ds = sample_dataset();
 
-        let sum_pts = ResponseBiService::aggregate_series(
-            &ds,
-            "region",
-            Some("revenue"),
-            AggregationOp::Sum,
-        );
+        let sum_pts =
+            ResponseBiService::aggregate_series(&ds, "region", Some("revenue"), AggregationOp::Sum);
         assert_eq!(sum_pts.len(), 2);
         let north = sum_pts.iter().find(|p| p.label == "North").unwrap();
         let south = sum_pts.iter().find(|p| p.label == "South").unwrap();
@@ -422,12 +418,8 @@ mod tests {
         assert_eq!(south.value, 300.0);
         assert!((north.share_pct - 50.0).abs() < 0.01);
 
-        let avg_pts = ResponseBiService::aggregate_series(
-            &ds,
-            "region",
-            Some("revenue"),
-            AggregationOp::Avg,
-        );
+        let avg_pts =
+            ResponseBiService::aggregate_series(&ds, "region", Some("revenue"), AggregationOp::Avg);
         let north_avg = avg_pts.iter().find(|p| p.label == "North").unwrap();
         assert_eq!(north_avg.value, 150.0);
 

@@ -7,7 +7,7 @@ use gpui::*;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, Sizable};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
@@ -54,12 +54,22 @@ impl RequestEditorView {
             ("Grant Type", grant_type.clone(), 1, false),
             ("Token URL", token_url.clone().unwrap_or_default(), 2, false),
             ("Client ID", client_id.clone().unwrap_or_default(), 3, false),
-            ("Client Secret", client_secret.clone().unwrap_or_default(), 4, true),
+            (
+                "Client Secret",
+                client_secret.clone().unwrap_or_default(),
+                4,
+                true,
+            ),
         ];
 
         let gt_lower = grant_type.trim().to_ascii_lowercase();
         if gt_lower == "authorization_code" || gt_lower == "implicit" || gt_lower.is_empty() {
-            fields.push(("Authorize URL", auth_url.clone().unwrap_or_default(), 5, false));
+            fields.push((
+                "Authorize URL",
+                auth_url.clone().unwrap_or_default(),
+                5,
+                false,
+            ));
             fields.push((
                 "Redirect Callback URI",
                 redirect_uri.clone().unwrap_or_default(),
@@ -250,8 +260,18 @@ impl RequestEditorView {
                 );
                 fields.push(("Username", username.clone(), 0, false));
                 fields.push(("Password", password.clone(), 1, true));
-                fields.push(("Realm (optional)", realm.clone().unwrap_or_default(), 2, false));
-                fields.push(("Nonce (optional)", nonce.clone().unwrap_or_default(), 3, false));
+                fields.push((
+                    "Realm (optional)",
+                    realm.clone().unwrap_or_default(),
+                    2,
+                    false,
+                ));
+                fields.push((
+                    "Nonce (optional)",
+                    nonce.clone().unwrap_or_default(),
+                    3,
+                    false,
+                ));
                 fields.push(("QoP (optional)", qop.clone().unwrap_or_default(), 4, false));
                 fields.push((
                     "Algorithm (MD5 / MD5-sess / SHA-256)",
@@ -305,19 +325,24 @@ impl RequestEditorView {
                             .flex_wrap()
                             .children(methods.into_iter().map(|m| {
                                 let active = signature_method.eq_ignore_ascii_case(m);
-                                let btn = Button::new(ElementId::Name(format!("oauth1-{m}").into()))
-                                    .label(m)
-                                    .xsmall()
-                                    .rounded(ButtonRounded::Small)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        on_action(
-                                            this,
-                                            RequestEditorAction::SetOAuth1SigMethod(m),
-                                            window,
-                                            cx,
-                                        );
-                                    }));
-                                if active { btn.primary() } else { btn.outline() }
+                                let btn =
+                                    Button::new(ElementId::Name(format!("oauth1-{m}").into()))
+                                        .label(m)
+                                        .xsmall()
+                                        .rounded(ButtonRounded::Small)
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            on_action(
+                                                this,
+                                                RequestEditorAction::SetOAuth1SigMethod(m),
+                                                window,
+                                                cx,
+                                            );
+                                        }));
+                                if active {
+                                    btn.primary()
+                                } else {
+                                    btn.outline()
+                                }
                             }))
                             .child(
                                 h_flex()
@@ -339,14 +364,21 @@ impl RequestEditorView {
                                                 });
                                             }),
                                     )
-                                    .child(div().text_xs().text_color(normal).child("Add to Query")),
+                                    .child(
+                                        div().text_xs().text_color(normal).child("Add to Query"),
+                                    ),
                             ),
                     );
                 fields.push(("Consumer Key", consumer_key.clone(), 0, false));
                 fields.push(("Consumer Secret", consumer_secret.clone(), 1, true));
                 fields.push(("Access Token", token.clone(), 2, false));
                 fields.push(("Token Secret", token_secret.clone(), 3, true));
-                fields.push(("Callback URL", callback_url.clone().unwrap_or_default(), 4, false));
+                fields.push((
+                    "Callback URL",
+                    callback_url.clone().unwrap_or_default(),
+                    4,
+                    false,
+                ));
                 fields.push(("Realm", realm.clone().unwrap_or_default(), 5, false));
             }
             AuthConfig::Hawk {
@@ -357,34 +389,36 @@ impl RequestEditorView {
                 app,
                 dlg,
             } => {
-                root = root
-                    .child(
+                root =
+                    root.child(
                         div()
                             .text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(muted)
                             .child("HAWK AUTHENTICATION"),
                     )
-                    .child(
-                        h_flex()
-                            .gap_1p5()
-                            .children(["sha256", "sha1"].into_iter().map(|alg| {
-                                let active = algorithm.eq_ignore_ascii_case(alg);
-                                let btn = Button::new(ElementId::Name(format!("hawk-{alg}").into()))
-                                    .label(alg)
-                                    .xsmall()
-                                    .rounded(ButtonRounded::Small)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        on_action(
-                                            this,
-                                            RequestEditorAction::SetHawkAlgorithm(alg),
-                                            window,
-                                            cx,
-                                        );
-                                    }));
-                                if active { btn.primary() } else { btn.outline() }
-                            })),
-                    );
+                    .child(h_flex().gap_1p5().children(
+                        ["sha256", "sha1"].into_iter().map(|alg| {
+                            let active = algorithm.eq_ignore_ascii_case(alg);
+                            let btn = Button::new(ElementId::Name(format!("hawk-{alg}").into()))
+                                .label(alg)
+                                .xsmall()
+                                .rounded(ButtonRounded::Small)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    on_action(
+                                        this,
+                                        RequestEditorAction::SetHawkAlgorithm(alg),
+                                        window,
+                                        cx,
+                                    );
+                                }));
+                            if active {
+                                btn.primary()
+                            } else {
+                                btn.outline()
+                            }
+                        }),
+                    ));
                 fields.push(("Hawk ID", id.clone(), 0, false));
                 fields.push(("Hawk Key", key.clone(), 1, true));
                 fields.push(("Ext (optional)", ext.clone().unwrap_or_default(), 2, false));

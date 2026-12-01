@@ -37,13 +37,7 @@ impl SplitResizerView {
                         surface_color
                     })
                     .hover(move |s| s.bg(divider_hover_color))
-                    .child(
-                        div()
-                            .w(px(2.0))
-                            .h(px(28.0))
-                            .rounded_full()
-                            .bg(grip_color),
-                    )
+                    .child(div().w(px(2.0)).h(px(28.0)).rounded_full().bg(grip_color))
             })
             .when(!is_horizontal, |el| {
                 el.h(px(6.0))
@@ -57,13 +51,7 @@ impl SplitResizerView {
                         surface_color
                     })
                     .hover(move |s| s.bg(divider_hover_color))
-                    .child(
-                        div()
-                            .h(px(2.0))
-                            .w(px(28.0))
-                            .rounded_full()
-                            .bg(grip_color),
-                    )
+                    .child(div().h(px(2.0)).w(px(28.0)).rounded_full().bg(grip_color))
             })
             .on_mouse_down(
                 MouseButton::Left,

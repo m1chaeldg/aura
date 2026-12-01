@@ -24,9 +24,8 @@ pub use load_profile::{
 };
 pub use sync::{request_to_toml, toml_to_request, TomlRequestSchema};
 pub use workspace_manifest::{
-    create_collection_dir, is_workspace_manifest_path, link_collection_dir,
-    list_workspaces_in_dir, load_workspace_manifest, sanitize_workspace_filename,
-    save_workspace_manifest, workspace_manifest_filename, wrap_legacy_folder_as_manifest,
-    WORKSPACE_MANIFEST_SUFFIX,
+    create_collection_dir, is_workspace_manifest_path, link_collection_dir, list_workspaces_in_dir,
+    load_workspace_manifest, sanitize_workspace_filename, save_workspace_manifest,
+    workspace_manifest_filename, wrap_legacy_folder_as_manifest, WORKSPACE_MANIFEST_SUFFIX,
 };
 pub use workspace_meta::{WorkspaceMetadata, WorkspaceOrderItem};

@@ -1,12 +1,12 @@
 use aura_core::assertions::{
-    AssertOperator, DeclarativeAssertion, PerformanceAssertionConfig, evaluate_assertions,
-    evaluate_flow_condition, evaluate_performance_assertions, parse_assert_block,
-    parse_assertion_kv, parse_assertion_line, serialize_assertion_kv,
+    evaluate_assertions, evaluate_flow_condition, evaluate_performance_assertions,
+    parse_assert_block, parse_assertion_kv, parse_assertion_line, serialize_assertion_kv,
+    AssertOperator, DeclarativeAssertion, PerformanceAssertionConfig,
 };
 use aura_core::grpc::{
-    ProtoMethod, RpcCardinality, decode_protobuf_to_json, encode_json_to_protobuf,
-    encode_server_reflection_request, frame_grpc_message, parse_proto_file,
-    sample_json_for_message, unframe_grpc_messages, ServerReflectionRequestKind,
+    decode_protobuf_to_json, encode_json_to_protobuf, encode_server_reflection_request,
+    frame_grpc_message, parse_proto_file, sample_json_for_message, unframe_grpc_messages,
+    ProtoMethod, RpcCardinality, ServerReflectionRequestKind,
 };
 use aura_core::model::AuraResponse;
 use chrono::Utc;
@@ -63,7 +63,11 @@ fn test_parse_and_serialize_assertions() {
 
 #[test]
 fn test_evaluate_assertions_and_flow_conditions() {
-    let resp = sample_response(200, r#"{"id":42,"name":"aura","tags":["fast","rust"]}"#, 120);
+    let resp = sample_response(
+        200,
+        r#"{"id":42,"name":"aura","tags":["fast","rust"]}"#,
+        120,
+    );
     let rules = vec![
         DeclarativeAssertion::new("res.status", AssertOperator::Eq, "200"),
         DeclarativeAssertion::new("res.body.id", AssertOperator::IsNumber, ""),
@@ -79,8 +83,16 @@ fn test_evaluate_assertions_and_flow_conditions() {
     let mut vars = HashMap::new();
     vars.insert("has_next".to_string(), "true".to_string());
     assert!(evaluate_flow_condition("vars.has_next", Some(&resp), &vars));
-    assert!(!evaluate_flow_condition("!vars.has_next", Some(&resp), &vars));
-    assert!(evaluate_flow_condition("prev.status == 200", Some(&resp), &vars));
+    assert!(!evaluate_flow_condition(
+        "!vars.has_next",
+        Some(&resp),
+        &vars
+    ));
+    assert!(evaluate_flow_condition(
+        "prev.status == 200",
+        Some(&resp),
+        &vars
+    ));
 }
 
 #[test]
@@ -95,7 +107,7 @@ fn test_performance_assertions() {
     assert_eq!(results.len(), 3);
     assert!(!results[0].passed); // duration 250 > 100
     assert!(!results[1].passed); // size 5 < 10
-    assert!(results[2].passed);  // size 5 <= 100
+    assert!(results[2].passed); // size 5 <= 100
 }
 
 #[test]
@@ -117,7 +129,10 @@ fn test_grpc_proto_parse_frame_and_codec() {
     let schema = parse_proto_file(proto).expect("parse proto");
     assert_eq!(schema.package.as_deref(), Some("demo"));
     assert_eq!(schema.services.len(), 1);
-    assert_eq!(schema.services[0].methods[0].cardinality(), RpcCardinality::Unary);
+    assert_eq!(
+        schema.services[0].methods[0].cardinality(),
+        RpcCardinality::Unary
+    );
 
     let sample = sample_json_for_message(&schema, "HelloRequest");
     assert!(sample.get("name").is_some());

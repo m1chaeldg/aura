@@ -39,9 +39,7 @@ pub fn wrap_soap_envelope(
         } else {
             format!("    <{operation} xmlns=\"{target_namespace}\"/>")
         }
-    } else if !operation.trim().is_empty()
-        && !inner_trimmed.starts_with('<')
-    {
+    } else if !operation.trim().is_empty() && !inner_trimmed.starts_with('<') {
         if target_namespace.trim().is_empty() {
             format!("    <{operation}>{inner_trimmed}</{operation}>")
         } else {
@@ -96,8 +94,8 @@ pub fn is_soap_envelope(xml: &str) -> bool {
 }
 
 pub fn extract_soap_body(xml: &str) -> Result<String> {
-    let doc = roxmltree::Document::parse(xml)
-        .map_err(|e| anyhow!("Invalid SOAP XML document: {e}"))?;
+    let doc =
+        roxmltree::Document::parse(xml).map_err(|e| anyhow!("Invalid SOAP XML document: {e}"))?;
     let body_node = doc
         .descendants()
         .find(|n| n.is_element() && n.tag_name().name() == "Body")

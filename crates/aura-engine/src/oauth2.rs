@@ -189,8 +189,7 @@ pub async fn prepare_interactive_oauth2_session(
     } else {
         redirect_uri.trim()
     };
-    let parsed = url::Url::parse(ru)
-        .map_err(|e| anyhow!("Invalid redirect_uri '{ru}': {e}"))?;
+    let parsed = url::Url::parse(ru).map_err(|e| anyhow!("Invalid redirect_uri '{ru}': {e}"))?;
     let host = parsed.host_str().unwrap_or("127.0.0.1");
     let port = parsed.port_or_known_default().unwrap_or(8765);
     let bind_addr = format!("{host}:{port}");
@@ -260,7 +259,9 @@ pub async fn complete_interactive_oauth2_session(
 
         if target.starts_with("/favicon.ico") {
             let _ = stream
-                .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
                 .await;
             continue;
         }
@@ -273,7 +274,10 @@ pub async fn complete_interactive_oauth2_session(
             .collect();
 
         if let Some(err) = params.get("error") {
-            let desc = params.get("error_description").map(|s| s.as_str()).unwrap_or("");
+            let desc = params
+                .get("error_description")
+                .map(|s| s.as_str())
+                .unwrap_or("");
             let html = format!(
                 "<html><body><h2>Authorization Failed</h2><p>{err}: {desc}</p></body></html>"
             );
@@ -360,7 +364,9 @@ pub async fn complete_interactive_oauth2_session(
         }
 
         let _ = stream
-            .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .write_all(
+                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
             .await;
     }
 }
@@ -484,11 +490,19 @@ pub async fn maybe_refresh_oauth2_auth(auth: &mut AuthConfig, verify_ssl: bool) 
         return Ok(false);
     }
 
-    let Some(tu) = token_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+    let Some(tu) = token_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
         return Ok(false);
     };
 
-    if let Some(rt) = refresh_token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(rt) = refresh_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let refreshed = exchange_oauth2_token(
             "refresh_token",
             tu,

@@ -216,7 +216,11 @@ vars:secret [
         }
     );
     assert_eq!(
-        imported.collection.variables.get("base_url").map(String::as_str),
+        imported
+            .collection
+            .variables
+            .get("base_url")
+            .map(String::as_str),
         Some("https://api.example.com")
     );
     assert_eq!(imported.collection.requests.len(), 1);
@@ -249,8 +253,14 @@ vars:secret [
     assert_eq!(imported.environments.len(), 1);
     let env = &imported.environments[0];
     assert_eq!(env.name, "Production");
-    assert!(env.variables.iter().any(|v| v.key == "api_token" && v.is_secret));
-    assert!(env.variables.iter().any(|v| v.key == "disabled_var" && !v.enabled));
+    assert!(env
+        .variables
+        .iter()
+        .any(|v| v.key == "api_token" && v.is_secret));
+    assert!(env
+        .variables
+        .iter()
+        .any(|v| v.key == "disabled_var" && !v.enabled));
 }
 
 #[test]

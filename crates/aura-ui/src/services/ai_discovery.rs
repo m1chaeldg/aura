@@ -179,8 +179,18 @@ pub async fn discover_local_http_runtimes() -> Vec<AiHttpProfile> {
 
     let mut found = Vec::new();
     let probes = [
-        ("http:ollama", "Ollama (Local)", "http://localhost:11434/v1", "llama3.2"),
-        ("http:lmstudio", "LM Studio (Local)", "http://localhost:1234/v1", "local-model"),
+        (
+            "http:ollama",
+            "Ollama (Local)",
+            "http://localhost:11434/v1",
+            "llama3.2",
+        ),
+        (
+            "http:lmstudio",
+            "LM Studio (Local)",
+            "http://localhost:1234/v1",
+            "local-model",
+        ),
     ];
 
     for (id, name, base_url, fallback_model) in probes {

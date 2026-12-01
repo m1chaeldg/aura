@@ -32,7 +32,11 @@ pub fn sanitize_workspace_filename(name: &str) -> String {
 
 /// Returns the default manifest filename for a workspace name (e.g. `My_Workspace.aura-workspace.json`).
 pub fn workspace_manifest_filename(name: &str) -> String {
-    format!("{}{}", sanitize_workspace_filename(name), WORKSPACE_MANIFEST_SUFFIX)
+    format!(
+        "{}{}",
+        sanitize_workspace_filename(name),
+        WORKSPACE_MANIFEST_SUFFIX
+    )
 }
 
 /// Returns true if the path points to a workspace manifest file.
@@ -59,8 +63,8 @@ pub fn save_workspace_manifest(manifest: &WorkspaceManifest, path: &Path) -> Res
         fs::create_dir_all(parent)
             .with_context(|| format!("Failed to create workspace dir '{}'", parent.display()))?;
     }
-    let json = serde_json::to_string_pretty(manifest)
-        .context("Failed to serialize workspace manifest")?;
+    let json =
+        serde_json::to_string_pretty(manifest).context("Failed to serialize workspace manifest")?;
     fs::write(path, json)
         .with_context(|| format!("Failed to write workspace manifest '{}'", path.display()))?;
     Ok(())

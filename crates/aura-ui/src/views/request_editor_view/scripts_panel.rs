@@ -6,7 +6,7 @@ use aura_core::templating::TemplateContext;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
-use gpui_kit::component::{Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, Sizable};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]

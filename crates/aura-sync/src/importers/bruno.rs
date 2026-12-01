@@ -385,7 +385,11 @@ pub fn import_bruno_json(json_str: &str) -> Result<BrunoImportResult> {
         if let Some(auth_val) = root_req.get("auth") {
             collection.auth = parse_bruno_json_auth(auth_val);
         }
-        if let Some(vars) = root_req.get("vars").and_then(|v| v.get("req")).and_then(|v| v.as_array()) {
+        if let Some(vars) = root_req
+            .get("vars")
+            .and_then(|v| v.get("req"))
+            .and_then(|v| v.as_array())
+        {
             for var in vars {
                 if var["enabled"].as_bool().unwrap_or(true) {
                     if let (Some(k), Some(v)) = (var["name"].as_str(), var["value"].as_str()) {
@@ -574,7 +578,9 @@ fn parse_bruno_json_request(name: &str, item_type: &str, req_val: &Value) -> Opt
                                         name,
                                         value: None,
                                         file_path: Some(file_path),
-                                        content_type: item["contentType"].as_str().map(String::from),
+                                        content_type: item["contentType"]
+                                            .as_str()
+                                            .map(String::from),
                                     })
                                 } else {
                                     Some(MultipartPart {
@@ -583,7 +589,9 @@ fn parse_bruno_json_request(name: &str, item_type: &str, req_val: &Value) -> Opt
                                             item["value"].as_str().unwrap_or("").to_string(),
                                         ),
                                         file_path: None,
-                                        content_type: item["contentType"].as_str().map(String::from),
+                                        content_type: item["contentType"]
+                                            .as_str()
+                                            .map(String::from),
                                     })
                                 }
                             })
@@ -972,7 +980,11 @@ fn unquote_bru_value(s: &str) -> String {
 
 fn dedent_block(body: &str) -> String {
     let lines: Vec<&str> = body.lines().collect();
-    let non_empty: Vec<&str> = lines.iter().copied().filter(|l| !l.trim().is_empty()).collect();
+    let non_empty: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| !l.trim().is_empty())
+        .collect();
     if non_empty.is_empty() {
         return String::new();
     }

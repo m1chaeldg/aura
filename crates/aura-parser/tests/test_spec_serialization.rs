@@ -4,7 +4,8 @@ use aura_parser::{parse_request, request_to_spec};
 #[test]
 fn test_request_to_spec_basic_get() {
     let mut req = AuraRequest::new("Get Users", HttpMethod::GET, "https://postman-echo.com/get");
-    req.headers.push(HeaderItem::new("Accept", "application/json"));
+    req.headers
+        .push(HeaderItem::new("Accept", "application/json"));
     req.params.push(ParamItem::new("limit", "10"));
 
     let spec = request_to_spec(&req);
@@ -32,7 +33,11 @@ fn test_request_to_spec_basic_get() {
 
 #[test]
 fn test_request_to_spec_post_json_with_scripts_and_auth() {
-    let mut req = AuraRequest::new("Create Item", HttpMethod::POST, "https://postman-echo.com/post");
+    let mut req = AuraRequest::new(
+        "Create Item",
+        HttpMethod::POST,
+        "https://postman-echo.com/post",
+    );
     req.auth = AuthConfig::Bearer {
         token: "secret-token-123".to_string(),
     };

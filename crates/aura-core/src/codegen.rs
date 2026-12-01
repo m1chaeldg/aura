@@ -101,10 +101,7 @@ fn prepare_request(req: &AuraRequest, ctx: Option<&TemplateContext>) -> Prepared
         parsed.to_string()
     } else {
         let sep = if raw_url.contains('?') { '&' } else { '?' };
-        let q: Vec<String> = url_params
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect();
+        let q: Vec<String> = url_params.iter().map(|(k, v)| format!("{k}={v}")).collect();
         format!("{raw_url}{sep}{}", q.join("&"))
     };
 
@@ -123,7 +120,10 @@ fn prepare_request(req: &AuraRequest, ctx: Option<&TemplateContext>) -> Prepared
             ensure_ct(&mut headers, "text/plain");
             Some(render(s))
         }
-        BodyType::Raw { content, content_type } => {
+        BodyType::Raw {
+            content,
+            content_type,
+        } => {
             if let Some(ct) = content_type {
                 ensure_ct(&mut headers, ct);
             }
@@ -194,7 +194,10 @@ fn prepare_request(req: &AuraRequest, ctx: Option<&TemplateContext>) -> Prepared
 }
 
 fn ensure_ct(headers: &mut Vec<(String, String)>, ct: &str) {
-    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-type")) {
+    if !headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+    {
         headers.push(("Content-Type".to_string(), ct.to_string()));
     }
 }
@@ -281,12 +284,19 @@ fn gen_js_fetch(prep: &PreparedRequest) -> String {
 
 fn gen_js_axios(prep: &PreparedRequest) -> String {
     let mut out = String::from("import axios from \"axios\";\n\nconst response = await axios({\n");
-    out.push_str(&format!("  method: \"{}\",\n", prep.method.to_ascii_lowercase()));
+    out.push_str(&format!(
+        "  method: \"{}\",\n",
+        prep.method.to_ascii_lowercase()
+    ));
     out.push_str(&format!("  url: \"{}\",\n", dq_escape(&prep.full_url)));
     if !prep.headers.is_empty() {
         out.push_str("  headers: {\n");
         for (k, v) in &prep.headers {
-            out.push_str(&format!("    \"{}\": \"{}\",\n", dq_escape(k), dq_escape(v)));
+            out.push_str(&format!(
+                "    \"{}\": \"{}\",\n",
+                dq_escape(k),
+                dq_escape(v)
+            ));
         }
         out.push_str("  },\n");
     }
@@ -302,7 +312,11 @@ fn gen_python(prep: &PreparedRequest) -> String {
     out.push_str(&format!("url = \"{}\"\n", dq_escape(&prep.full_url)));
     out.push_str("headers = {\n");
     for (k, v) in &prep.headers {
-        out.push_str(&format!("    \"{}\": \"{}\",\n", dq_escape(k), dq_escape(v)));
+        out.push_str(&format!(
+            "    \"{}\": \"{}\",\n",
+            dq_escape(k),
+            dq_escape(v)
+        ));
     }
     out.push_str("}\n");
     if let Some(ref b) = prep.body {
@@ -355,7 +369,10 @@ fn gen_go(prep: &PreparedRequest) -> String {
     if prep.body.is_some() {
         imports.push("\"strings\"");
     }
-    let mut out = format!("package main\n\nimport (\n    {}\n)\n\nfunc main() {{\n", imports.join("\n    "));
+    let mut out = format!(
+        "package main\n\nimport (\n    {}\n)\n\nfunc main() {{\n",
+        imports.join("\n    ")
+    );
     out.push_str(&format!(
         "    req, err := http.NewRequest(\"{}\", \"{}\", {body_expr})\n    if err != nil {{ panic(err) }}\n",
         prep.method,
@@ -394,7 +411,11 @@ fn gen_http_raw(prep: &PreparedRequest) -> String {
         .unwrap_or_else(|| "localhost".to_string());
 
     let mut lines = vec![format!("{} {} HTTP/1.1", prep.method, path_q)];
-    if !prep.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+    if !prep
+        .headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("host"))
+    {
         lines.push(format!("Host: {host}"));
     }
     for (k, v) in &prep.headers {

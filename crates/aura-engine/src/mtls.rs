@@ -30,7 +30,12 @@ pub fn resolve_client_cert_for_url<'a>(
         if !cfg.enabled || cfg.cert_path.trim().is_empty() {
             return false;
         }
-        let Some(dom) = cfg.domain.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+        let Some(dom) = cfg
+            .domain
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
             return false;
         };
         let pattern = dom.to_ascii_lowercase();
@@ -61,7 +66,12 @@ pub fn build_reqwest_identity(cfg: &ClientCertificateConfig) -> Result<reqwest::
     } else {
         let mut combined = std::fs::read(cert_path)
             .map_err(|e| anyhow!("Failed to read client certificate '{cert_path}': {e}"))?;
-        if let Some(key_path) = cfg.key_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(key_path) = cfg
+            .key_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             let key_bytes = std::fs::read(key_path)
                 .map_err(|e| anyhow!("Failed to read client private key '{key_path}': {e}"))?;
             combined.push(b'\n');
@@ -155,9 +165,8 @@ fn export_pkcs12_to_pem(path: &str, passphrase: Option<&str>) -> Result<Vec<u8>>
             ));
         }
 
-        let json: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| {
-            anyhow!("Failed to parse Windows PKCS#12 JSON output: {e}")
-        })?;
+        let json: serde_json::Value = serde_json::from_slice(&output.stdout)
+            .map_err(|e| anyhow!("Failed to parse Windows PKCS#12 JSON output: {e}"))?;
         let get_b64 = |k: &str| -> Result<Vec<u8>> {
             let s = json
                 .get(k)

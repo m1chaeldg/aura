@@ -171,34 +171,146 @@ impl AuraAppState {
             .collect();
 
         const APP_COMMANDS: &[(&str, &str, &str)] = &[
-            ("cmd:new_request", "File: New Request", "Create a new request tab (Ctrl+N)"),
-            ("cmd:save_request", "File: Save Request", "Save active request to disk (Ctrl+S)"),
-            ("cmd:close_tab", "File: Close Active Tab", "Close current request tab (Ctrl+W)"),
-            ("cmd:export_code", "File: Export Request Code", "Generate cURL, fetch, Python, Rust, or Go"),
-            ("cmd:open_workspace", "Workspace: Open Folder...", "Open a workspace directory"),
-            ("cmd:new_environment", "Workspace: New Environment...", "Create a new environment profile"),
-            ("cmd:import", "Workspace: Import Bruno / Postman / cURL...", "Import Bruno, Postman, or cURL into workspace"),
-            ("cmd:import_wsdl", "Workspace: Import WSDL...", "Import SOAP WSDL into collection"),
-            ("cmd:git_sync", "Workspace: Git Status & Sync", "Open built-in Git diff, commit & push/pull"),
-            ("cmd:toggle_sidebar", "View: Toggle Sidebar", "Show or hide workspace tree"),
-            ("cmd:toggle_layout", "View: Toggle Split Orientation", "Switch Side-by-Side / Stacked"),
-            ("cmd:reset_divider", "View: Reset Split 50/50", "Reset pane divider to 50%"),
-            ("cmd:toggle_logs", "View: Toggle Diagnostic Logs", "Open or close system log viewer"),
-            ("cmd:cookies", "Tools: Cookie Jar Manager", "Inspect, edit, and clear cookies"),
-            ("cmd:proxy", "Tools: Global Proxy Settings", "Configure HTTP / HTTPS / SOCKS5 proxy"),
-            ("cmd:capture_proxy", "Tools: Capture Proxy & Interceptor", "Local MITM capture proxy & rules"),
-            ("cmd:mock_server", "Tools: Mock Server", "Local & production mock server with rules, fakers & scripts"),
-            ("cmd:security_vault", "Tools: Security Vaults & mTLS", "Configure HashiCorp Vault, AWS SM & certs"),
-            ("cmd:load_tester", "Tools: Load Tester", "Run JMeter-style load & SLA tests"),
-            ("cmd:ai_toggle", "AI: Toggle AI Assistant", "Show or hide the AI Assistant drawer"),
-            ("cmd:ai_discover", "AI: Discover Local CLIs", "Auto-discover Claude, Codex, Copilot, Cursor, Gemini, Antigravity & Ollama"),
-            ("cmd:ai_settings", "AI: AI & Agent Settings", "Configure AI CLIs, OpenAI-compatible & Anthropic endpoints"),
-            ("cmd:settings", "Settings: Preferences & Auto-Update", "Configure auto-save and GitHub release checks"),
-            ("cmd:help", "Help: Help & Quick Reference", "View Aura quick reference, shortcuts, and GitHub links"),
-            ("cmd:open_docs", "Help: Documentation (GitHub)", "Open full Aura docs & examples on GitHub"),
-            ("cmd:open_repo", "Help: GitHub Repository", "Open Aura GitHub repository in browser"),
-            ("cmd:check_updates", "Help: Check for Updates", "Check GitHub Releases for new Aura version"),
-            ("cmd:about", "Help: About Aura & Version", "Show version, license, and build info"),
+            (
+                "cmd:new_request",
+                "File: New Request",
+                "Create a new request tab (Ctrl+N)",
+            ),
+            (
+                "cmd:save_request",
+                "File: Save Request",
+                "Save active request to disk (Ctrl+S)",
+            ),
+            (
+                "cmd:close_tab",
+                "File: Close Active Tab",
+                "Close current request tab (Ctrl+W)",
+            ),
+            (
+                "cmd:export_code",
+                "File: Export Request Code",
+                "Generate cURL, fetch, Python, Rust, or Go",
+            ),
+            (
+                "cmd:open_workspace",
+                "Workspace: Open Folder...",
+                "Open a workspace directory",
+            ),
+            (
+                "cmd:new_environment",
+                "Workspace: New Environment...",
+                "Create a new environment profile",
+            ),
+            (
+                "cmd:import",
+                "Workspace: Import Bruno / Postman / cURL...",
+                "Import Bruno, Postman, or cURL into workspace",
+            ),
+            (
+                "cmd:import_wsdl",
+                "Workspace: Import WSDL...",
+                "Import SOAP WSDL into collection",
+            ),
+            (
+                "cmd:git_sync",
+                "Workspace: Git Status & Sync",
+                "Open built-in Git diff, commit & push/pull",
+            ),
+            (
+                "cmd:toggle_sidebar",
+                "View: Toggle Sidebar",
+                "Show or hide workspace tree",
+            ),
+            (
+                "cmd:toggle_layout",
+                "View: Toggle Split Orientation",
+                "Switch Side-by-Side / Stacked",
+            ),
+            (
+                "cmd:reset_divider",
+                "View: Reset Split 50/50",
+                "Reset pane divider to 50%",
+            ),
+            (
+                "cmd:toggle_logs",
+                "View: Toggle Diagnostic Logs",
+                "Open or close system log viewer",
+            ),
+            (
+                "cmd:cookies",
+                "Tools: Cookie Jar Manager",
+                "Inspect, edit, and clear cookies",
+            ),
+            (
+                "cmd:proxy",
+                "Tools: Global Proxy Settings",
+                "Configure HTTP / HTTPS / SOCKS5 proxy",
+            ),
+            (
+                "cmd:capture_proxy",
+                "Tools: Capture Proxy & Interceptor",
+                "Local MITM capture proxy & rules",
+            ),
+            (
+                "cmd:mock_server",
+                "Tools: Mock Server",
+                "Local & production mock server with rules, fakers & scripts",
+            ),
+            (
+                "cmd:security_vault",
+                "Tools: Security Vaults & mTLS",
+                "Configure HashiCorp Vault, AWS SM & certs",
+            ),
+            (
+                "cmd:load_tester",
+                "Tools: Load Tester",
+                "Run JMeter-style load & SLA tests",
+            ),
+            (
+                "cmd:ai_toggle",
+                "AI: Toggle AI Assistant",
+                "Show or hide the AI Assistant drawer",
+            ),
+            (
+                "cmd:ai_discover",
+                "AI: Discover Local CLIs",
+                "Auto-discover Claude, Codex, Copilot, Cursor, Gemini, Antigravity & Ollama",
+            ),
+            (
+                "cmd:ai_settings",
+                "AI: AI & Agent Settings",
+                "Configure AI CLIs, OpenAI-compatible & Anthropic endpoints",
+            ),
+            (
+                "cmd:settings",
+                "Settings: Preferences & Auto-Update",
+                "Configure auto-save and GitHub release checks",
+            ),
+            (
+                "cmd:help",
+                "Help: Help & Quick Reference",
+                "View Aura quick reference, shortcuts, and GitHub links",
+            ),
+            (
+                "cmd:open_docs",
+                "Help: Documentation (GitHub)",
+                "Open full Aura docs & examples on GitHub",
+            ),
+            (
+                "cmd:open_repo",
+                "Help: GitHub Repository",
+                "Open Aura GitHub repository in browser",
+            ),
+            (
+                "cmd:check_updates",
+                "Help: Check for Updates",
+                "Check GitHub Releases for new Aura version",
+            ),
+            (
+                "cmd:about",
+                "Help: About Aura & Version",
+                "Show version, license, and build info",
+            ),
         ];
 
         for (id, title, subtitle) in APP_COMMANDS {

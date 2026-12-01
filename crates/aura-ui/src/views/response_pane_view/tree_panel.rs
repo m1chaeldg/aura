@@ -11,7 +11,7 @@ use gpui_kit::component::button::{Button, ButtonRounded};
 use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tag::{Tag, TagVariant};
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 use std::collections::HashSet;
 
 impl ResponsePaneView {
@@ -24,15 +24,11 @@ impl ResponsePaneView {
         on_action: impl Fn(&mut V, ResponsePaneAction, &mut Window, &mut Context<V>) + 'static + Copy,
     ) -> Div {
         match ResponseDataService::build_visible_tree(&resp.body, collapsed_ids) {
-            Err(err) => div().child(
-                Empty::new().header(
-                    EmptyHeader::new().description(
-                        EmptyDescription::new().child(format!(
-                            "Tree viewer supports JSON and XML payloads ({err})."
-                        )),
-                    ),
-                ),
-            ),
+            Err(err) => div().child(Empty::new().header(EmptyHeader::new().description(
+                EmptyDescription::new().child(format!(
+                    "Tree viewer supports JSON and XML payloads ({err})."
+                )),
+            ))),
             Ok(nodes) => {
                 let total_visible = nodes.len();
                 let tree_bg = subtle_surface(cx);

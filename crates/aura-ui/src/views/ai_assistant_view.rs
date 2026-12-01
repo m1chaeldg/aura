@@ -8,10 +8,10 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
-use gpui_kit::component::resizable::{ResizablePanel, resizable_panel};
+use gpui_kit::component::resizable::{resizable_panel, ResizablePanel};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 /// Actions emitted by `AiAssistantView` to the workspace controller.
 #[derive(Debug, Clone)]
