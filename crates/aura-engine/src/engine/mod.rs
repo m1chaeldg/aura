@@ -78,7 +78,7 @@ pub async fn execute_request_with_options(
     let mut next_request_override: Option<String> = None;
     let mut stop_chain_override = false;
 
-    if !req.scripts.pre_request.is_empty() {
+    if req.scripts.pre_request_enabled && !req.scripts.pre_request.is_empty() {
         match run_pre_request_script(
             req.scripts.pre_request.clone(),
             working_vars.clone(),
@@ -291,10 +291,22 @@ pub async fn execute_request_with_options(
     let mut assertions = Vec::new();
     let mut exported_vars = working_vars.clone();
 
-    if !req.scripts.post_response.is_empty() || !req.scripts.tests.is_empty() {
+    let run_post = req.scripts.post_response_enabled && !req.scripts.post_response.is_empty();
+    let run_tests = req.scripts.tests_enabled && !req.scripts.tests.is_empty();
+    if run_post || run_tests {
+        let post_src = if run_post {
+            req.scripts.post_response.clone()
+        } else {
+            String::new()
+        };
+        let test_src = if run_tests {
+            req.scripts.tests.clone()
+        } else {
+            String::new()
+        };
         let stage_out = run_post_and_test_scripts(
-            req.scripts.post_response.clone(),
-            req.scripts.tests.clone(),
+            post_src,
+            test_src,
             working_vars,
             script_http_handler,
             status,

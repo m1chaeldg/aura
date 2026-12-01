@@ -209,6 +209,7 @@ pub fn toml_to_request(toml_str: &str, existing_id: Option<&str>) -> Result<Aura
         post_response: schema.post_response_script.unwrap_or_default(),
         tests: schema.tests_script.unwrap_or_default(),
         assertions: Vec::new(),
+        ..Default::default()
     };
     if let Some(t) = schema.timeout_ms {
         req.settings.timeout_ms = Some(t);

@@ -234,7 +234,7 @@ impl AuraWorkspaceView {
             }
 
             SidebarMenuAction::ParentSettings => {
-                self.state.open_parent_settings_modal(&target);
+                self.state.open_scope_tab(&target);
                 cx.notify();
             }
 

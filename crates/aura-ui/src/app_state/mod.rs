@@ -1,4 +1,4 @@
-﻿//! Main application state for UI coordinating Domain Stores and Services.
+//! Main application state for UI coordinating Domain Stores and Services.
 
 use crate::keybindings::KeybindingPreset;
 use crate::preferences::UpdateCheckFrequency;
@@ -37,19 +37,6 @@ pub use import_actions::{
 };
 pub use protocols::WsdlImportDialogState;
 pub use types::*;
-
-#[derive(Debug, Clone)]
-pub struct ParentSettingsModalState {
-    pub collection_root: std::path::PathBuf,
-    pub target_path: std::path::PathBuf,
-    pub is_collection_root: bool,
-    pub title: String,
-    pub settings: aura_core::model::InheritableSettings,
-    pub timeout_draft: String,
-    pub timeout_error: Option<String>,
-    pub max_redirects_draft: String,
-    pub max_redirects_error: Option<String>,
-}
 
 /// Main application state for UI
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -221,8 +208,6 @@ pub struct AuraAppState {
     pub global_max_redirects_draft: Option<String>,
     #[serde(skip)]
     pub global_max_redirects_error: Option<String>,
-    #[serde(skip)]
-    pub parent_settings_modal: Option<ParentSettingsModalState>,
     #[serde(skip)]
     pub is_ai_drawer_open: bool,
     #[serde(skip)]
@@ -535,7 +520,6 @@ impl Default for AuraAppState {
             global_timeout_error: None,
             global_max_redirects_draft: None,
             global_max_redirects_error: None,
-            parent_settings_modal: None,
             is_ai_drawer_open: false,
             ai_chat_history: Vec::new(),
             ai_prompt_draft: String::new(),
@@ -857,6 +841,17 @@ impl AuraAppState {
                     context.request_vars.insert(key.to_string(), value.clone());
                 } else {
                     context.request_vars.remove(key);
+                }
+            }
+            let scope_path = tab
+                .scope_dir()
+                .map(|p| p.as_path())
+                .or(tab.file_path.as_deref());
+            for (_, scope) in self.ancestor_scopes_for_tab_or_path(scope_path) {
+                for (k, v) in &scope.variables {
+                    if !scope.disabled_variables.contains_key(k) {
+                        context.collection_vars.insert(k.clone(), v.clone());
+                    }
                 }
             }
         }

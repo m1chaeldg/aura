@@ -2,7 +2,7 @@ use super::{RequestEditorAction, RequestEditorView};
 use crate::app_state::ActiveInputTarget;
 use crate::input_registry::{InputKey, InputRegistry};
 use crate::theme::icon;
-use aura_core::model::AuraRequest;
+use aura_core::model::{AuraRequest, ParentScopeConfig, SettingSource};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::assets::IconName;
@@ -16,6 +16,7 @@ impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_headers_panel<V: 'static>(
         request: Option<&AuraRequest>,
+        inherited_scopes: &[(SettingSource, &ParentScopeConfig)],
         active_input: Option<&ActiveInputTarget>,
         inputs: &InputRegistry,
         border: Hsla,
@@ -30,6 +31,79 @@ impl RequestEditorView {
         let focus_border = cx.theme().primary;
         let field_bg = cx.theme().background;
         let radius = cx.theme().radius;
+
+        let mut inherited_entries: Vec<(&SettingSource, &aura_core::model::HeaderItem, bool)> =
+            Vec::new();
+        for (idx, (src, scope)) in inherited_scopes.iter().enumerate() {
+            for h in scope.headers.iter().filter(|h| h.enabled) {
+                let overridden_by_later_scope = inherited_scopes[idx + 1..].iter().any(|(_, s)| {
+                    s.headers
+                        .iter()
+                        .any(|sh| sh.enabled && sh.key.eq_ignore_ascii_case(&h.key))
+                });
+                let overridden_by_current = headers
+                    .iter()
+                    .any(|ch| ch.enabled && ch.key.eq_ignore_ascii_case(&h.key));
+                inherited_entries.push((
+                    src,
+                    h,
+                    overridden_by_later_scope || overridden_by_current,
+                ));
+            }
+        }
+        let inherited_section = if inherited_entries.is_empty() {
+            None
+        } else {
+            let count = inherited_entries.len();
+            let rows: Vec<AnyElement> = inherited_entries
+                .into_iter()
+                .map(|(src, h, overridden)| {
+                    h_flex()
+                        .justify_between()
+                        .gap_2()
+                        .px_2()
+                        .py_1()
+                        .rounded(radius)
+                        .bg(field_bg)
+                        .border_1()
+                        .border_color(border)
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .min_w_0()
+                                .child(Self::render_scope_source_tag(src))
+                                .child(
+                                    div()
+                                        .font_family("monospace")
+                                        .text_xs()
+                                        .text_color(if overridden { muted } else { normal })
+                                        .child(h.key.clone()),
+                                )
+                                .when(overridden, |el| {
+                                    el.child(Tag::secondary().xsmall().child("overridden"))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .font_family("monospace")
+                                .text_xs()
+                                .text_color(muted)
+                                .max_w(px(260.0))
+                                .truncate()
+                                .child(h.value.clone()),
+                        )
+                        .into_any_element()
+                })
+                .collect();
+            Some(Self::render_inherited_container(
+                "INHERITED FROM COLLECTION / FOLDER",
+                format!("{count} header{}", if count == 1 { "" } else { "s" }),
+                rows,
+                border,
+                normal,
+                cx,
+            ))
+        };
 
         v_flex()
             .gap_3()
@@ -191,6 +265,7 @@ impl RequestEditorView {
                             })),
                     )
             }))
+            .when_some(inherited_section, |el, sec| el.child(sec))
     }
 
     pub(super) fn render_preset_chip<V: 'static>(

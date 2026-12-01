@@ -188,3 +188,124 @@ fn test_collection_settings_toml_roundtrip_and_ignored_by_reconcile() {
     save_collection_settings(root, None).expect("clear settings.toml");
     assert!(!root.join("settings.toml").exists());
 }
+
+#[test]
+fn test_scope_config_toml_roundtrip_legacy_compat_and_removal() {
+    use aura_core::assertions::{AssertOperator, DeclarativeAssertion};
+    use aura_core::model::{
+        AuthConfig, HeaderItem, InheritableSettings, ParentScopeConfig, ScriptConfig,
+    };
+    use aura_sync::workspace_meta::{load_scope_config, save_scope_config};
+    use std::collections::HashMap;
+
+    let tmp = tempdir().expect("tempdir");
+    let dir = tmp.path();
+
+    // 1. Legacy [settings]-only settings.toml parses cleanly
+    fs::write(
+        dir.join("settings.toml"),
+        "[settings]\nverify_ssl = false\ntimeout_ms = 5000\n",
+    )
+    .unwrap();
+    let legacy = load_scope_config(dir).expect("legacy settings.toml should load");
+    assert_eq!(legacy.settings.verify_ssl, Some(false));
+    assert_eq!(legacy.settings.timeout_ms, Some(5000));
+    assert!(legacy.auth.is_none());
+    assert!(legacy.headers.is_empty());
+    assert!(legacy.variables.is_empty());
+    assert!(legacy.scripts.pre_request_enabled);
+    assert!(legacy.scripts.post_response_enabled);
+    assert!(legacy.scripts.tests_enabled);
+
+    // 2. Full ParentScopeConfig roundtrip
+    let mut vars = HashMap::new();
+    vars.insert("api_host".to_string(), "https://api.example.com".to_string());
+    let mut disabled_vars = HashMap::new();
+    disabled_vars.insert("old_key".to_string(), "old_val".to_string());
+
+    let cfg = ParentScopeConfig {
+        settings: InheritableSettings {
+            verify_ssl: Some(true),
+            follow_redirects: Some(false),
+            max_redirects: Some(4),
+            timeout_ms: Some(9000),
+        },
+        auth: Some(AuthConfig::Bearer {
+            token: "scope-tok".to_string(),
+        }),
+        headers: vec![
+            HeaderItem::new("X-Env", "staging"),
+            HeaderItem::disabled("X-Muted", "off"),
+        ],
+        variables: vars,
+        disabled_variables: disabled_vars,
+        scripts: ScriptConfig {
+            pre_request: "console.log('pre');".to_string(),
+            pre_request_enabled: true,
+            post_response: "console.log('post');".to_string(),
+            post_response_enabled: false,
+            tests: "describe('t', () => {});".to_string(),
+            tests_enabled: true,
+            assertions: vec![DeclarativeAssertion::new(
+                "res.status",
+                AssertOperator::Eq,
+                "200",
+            )],
+        },
+    };
+
+    save_scope_config(dir, Some(&cfg)).expect("save full scope config");
+    assert!(dir.join("settings.toml").exists());
+
+    let reloaded = load_scope_config(dir).expect("reload full scope config");
+    assert_eq!(reloaded, cfg);
+
+    // 3. Empty/default config removes settings.toml
+    save_scope_config(dir, Some(&ParentScopeConfig::default())).expect("clear with default");
+    assert!(!dir.join("settings.toml").exists());
+    assert_eq!(load_scope_config(dir), None);
+}
+
+#[test]
+fn test_load_ancestor_scopes_walks_nested_folders() {
+    use aura_core::model::{HeaderItem, ParentScopeConfig};
+    use aura_sync::workspace_meta::{load_ancestor_scopes, save_scope_config};
+
+    let tmp = tempdir().expect("tempdir");
+    let col_root = tmp.path().join("MyAPI");
+    let outer = col_root.join("Outer");
+    let inner = outer.join("Inner");
+    fs::create_dir_all(&inner).unwrap();
+    let req_path = inner.join("GetUser.aura");
+    fs::write(&req_path, "version = \"1.0\"\nname = \"GetUser\"\n").unwrap();
+
+    let col_cfg = ParentScopeConfig {
+        headers: vec![HeaderItem::new("X-Scope", "col")],
+        ..Default::default()
+    };
+    let inner_cfg = ParentScopeConfig {
+        headers: vec![HeaderItem::new("X-Scope", "inner")],
+        ..Default::default()
+    };
+
+    save_scope_config(&col_root, Some(&col_cfg)).unwrap();
+    // Outer has no settings.toml; Inner has one
+    save_scope_config(&inner, Some(&inner_cfg)).unwrap();
+
+    // Request under Inner sees [Collection, Inner] top-down
+    let scopes_for_req = load_ancestor_scopes(&col_root, &req_path);
+    assert_eq!(scopes_for_req.len(), 2);
+    assert_eq!(scopes_for_req[0].0, "MyAPI");
+    assert_eq!(scopes_for_req[0].1, col_root);
+    assert_eq!(scopes_for_req[1].0, "Inner");
+    assert_eq!(scopes_for_req[1].1, inner);
+
+    // Folder Inner sees only [Collection] (Outer skipped since empty)
+    let scopes_for_inner = load_ancestor_scopes(&col_root, &inner);
+    assert_eq!(scopes_for_inner.len(), 1);
+    assert_eq!(scopes_for_inner[0].0, "MyAPI");
+
+    // Collection root sees none
+    let scopes_for_col = load_ancestor_scopes(&col_root, &col_root);
+    assert!(scopes_for_col.is_empty());
+}

@@ -193,12 +193,24 @@ impl AuraWorkspaceView {
             RequestEditorAction::InsertScriptSnippet(is_pre, snippet) => {
                 self.state.append_script_snippet(is_pre, snippet);
             }
+            RequestEditorAction::TogglePreRequestEnabled => {
+                self.state.toggle_pre_request_enabled();
+                self.schedule_auto_save(cx);
+            }
+            RequestEditorAction::TogglePostResponseEnabled => {
+                self.state.toggle_post_response_enabled();
+                self.schedule_auto_save(cx);
+            }
             RequestEditorAction::FocusTests => {
                 self.state
                     .set_active_input(Some(crate::app_state::ActiveInputTarget::TestScript));
             }
             RequestEditorAction::InsertTestSnippet(snippet) => {
                 self.state.append_test_snippet(snippet);
+            }
+            RequestEditorAction::ToggleTestsEnabled => {
+                self.state.toggle_tests_enabled();
+                self.schedule_auto_save(cx);
             }
             RequestEditorAction::RunTests => match self.state.run_active_tests() {
                 Ok(n) => {

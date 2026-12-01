@@ -20,7 +20,7 @@ pub use keybindings::{Action, KeybindingPreset};
 pub use preferences::AuraPreferences;
 pub use services::{ExecutionService, FormatService, WorkspaceDiskEvent, WorkspaceService};
 pub use stores::{
-    EditorTab, LayoutOrientation, LayoutStore, ResponseTab, SessionStore, WorkspaceStore,
+    EditorTab, LayoutOrientation, LayoutStore, ResponseTab, SessionStore, TabKind, WorkspaceStore,
     WorkspaceTab, WorkspaceTreeNode,
 };
 pub use views::AuraWorkspaceView;

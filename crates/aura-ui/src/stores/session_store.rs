@@ -1,14 +1,33 @@
 //! Session Domain Store: Tracks open document tabs, active selection, and dirty states.
 
-use aura_core::model::{AuraRequest, AuraResponse, HttpMethod};
+use aura_core::model::{
+    AuraRequest, AuraResponse, AuthConfig, HttpMethod, InheritableSettings, ParentScopeConfig,
+    RequestSettings,
+};
 use serde::{Deserialize, Serialize};
 
 use std::path::{Path, PathBuf};
+
+/// Distinguishes regular HTTP/protocol request tabs from Collection/Folder scope configuration tabs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum TabKind {
+    #[default]
+    Request,
+    CollectionScope {
+        root_path: PathBuf,
+    },
+    FolderScope {
+        path: PathBuf,
+        collection_root: PathBuf,
+    },
+}
 
 /// Represents an open tab in the multi-tab workspace
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceTab {
     pub id: String,
+    #[serde(default)]
+    pub kind: TabKind,
     pub title: String,
     pub method: HttpMethod,
     pub is_dirty: bool,
@@ -38,6 +57,7 @@ impl WorkspaceTab {
         variable_rows.sort_by(|a, b| a.0.cmp(&b.0));
         Self {
             id: request.id.clone(),
+            kind: TabKind::Request,
             title: request.name.clone(),
             method: request.method,
             is_dirty: false,
@@ -48,6 +68,71 @@ impl WorkspaceTab {
             spec_buffer: None,
             spec_error: None,
             variable_rows,
+        }
+    }
+
+    pub fn is_scope_tab(&self) -> bool {
+        !matches!(self.kind, TabKind::Request)
+    }
+
+    pub fn scope_dir(&self) -> Option<&PathBuf> {
+        match &self.kind {
+            TabKind::CollectionScope { root_path } => Some(root_path),
+            TabKind::FolderScope { path, .. } => Some(path),
+            TabKind::Request => None,
+        }
+    }
+
+    pub fn scope_collection_root(&self) -> Option<&PathBuf> {
+        match &self.kind {
+            TabKind::CollectionScope { root_path } => Some(root_path),
+            TabKind::FolderScope {
+                collection_root, ..
+            } => Some(collection_root),
+            TabKind::Request => None,
+        }
+    }
+
+    pub fn from_scope_config(kind: TabKind, title: String, config: &ParentScopeConfig) -> Self {
+        let mut req = AuraRequest::new(title.clone(), HttpMethod::GET, "");
+        req.headers = config.headers.clone();
+        req.variables = config.variables.clone();
+        req.disabled_variables = config.disabled_variables.clone();
+        req.auth = config.auth.clone().unwrap_or(AuthConfig::Inherit);
+        req.scripts = config.scripts.clone();
+        req.settings = RequestSettings {
+            inherit_auth: true,
+            verify_ssl: config.settings.verify_ssl,
+            follow_redirects: config.settings.follow_redirects,
+            max_redirects: config.settings.max_redirects,
+            timeout_ms: config.settings.timeout_ms,
+            client_cert: None,
+            proxy: None,
+        };
+        let mut tab = Self::new(req);
+        tab.kind = kind;
+        tab.title = title;
+        tab.file_path = None;
+        tab.is_dirty = false;
+        tab
+    }
+
+    pub fn to_scope_config(&self) -> ParentScopeConfig {
+        ParentScopeConfig {
+            settings: InheritableSettings {
+                verify_ssl: self.request.settings.verify_ssl,
+                follow_redirects: self.request.settings.follow_redirects,
+                max_redirects: self.request.settings.max_redirects,
+                timeout_ms: self.request.settings.timeout_ms,
+            },
+            auth: match &self.request.auth {
+                AuthConfig::Inherit => None,
+                other => Some(other.clone()),
+            },
+            headers: self.request.headers.clone(),
+            variables: self.request.variables.clone(),
+            disabled_variables: self.request.disabled_variables.clone(),
+            scripts: self.request.scripts.clone(),
         }
     }
 
@@ -199,6 +284,29 @@ impl SessionStore {
                     tab.file_path = Some(new_path.join(suffix));
                 }
             }
+            match &mut tab.kind {
+                TabKind::CollectionScope { root_path } => {
+                    if root_path.as_path() == old_path {
+                        *root_path = new_path.to_path_buf();
+                        tab.title = new_name.to_string();
+                    }
+                }
+                TabKind::FolderScope {
+                    path,
+                    collection_root,
+                } => {
+                    if path.as_path() == old_path {
+                        *path = new_path.to_path_buf();
+                        tab.title = new_name.to_string();
+                    } else if let Ok(suffix) = path.strip_prefix(old_path) {
+                        *path = new_path.join(suffix);
+                    }
+                    if collection_root.as_path() == old_path {
+                        *collection_root = new_path.to_path_buf();
+                    }
+                }
+                TabKind::Request => {}
+            }
         }
     }
 
@@ -208,11 +316,14 @@ impl SessionStore {
             .tabs
             .iter()
             .filter(|t| {
-                if let Some(ref fp) = t.file_path {
-                    fp == deleted_path || fp.starts_with(deleted_path)
-                } else {
-                    false
-                }
+                let file_match = t
+                    .file_path
+                    .as_ref()
+                    .is_some_and(|fp| fp == deleted_path || fp.starts_with(deleted_path));
+                let scope_match = t
+                    .scope_dir()
+                    .is_some_and(|sd| sd == deleted_path || sd.starts_with(deleted_path));
+                file_match || scope_match
             })
             .map(|t| t.id.clone())
             .collect();

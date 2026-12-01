@@ -1,17 +1,19 @@
 use super::{RequestEditorAction, RequestEditorView};
 use crate::app_state::{ActiveInputTarget, ScriptSubTab};
 use crate::input_registry::{InputKey, InputRegistry};
-use aura_core::model::AuraRequest;
+use aura_core::model::{AuraRequest, ParentScopeConfig, SettingSource};
 use aura_core::templating::TemplateContext;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
-use gpui_kit::component::{h_flex, v_flex, Sizable};
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_scripts_panel<V: 'static>(
         request: Option<&AuraRequest>,
+        inherited_scopes: &[(SettingSource, &ParentScopeConfig)],
         variable_rows: &[(String, String, bool)],
         template_ctx: &TemplateContext,
         active_input: Option<&ActiveInputTarget>,
@@ -103,13 +105,50 @@ impl RequestEditorView {
                                 }
                             }),
                     )
-                    .child(Self::render_editor_tools(
-                        target_key.clone(),
-                        show_script_reference,
-                        muted,
-                        cx,
-                        on_action,
-                    )),
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .items_center()
+                            .child({
+                                let is_pre = sub_tab == ScriptSubTab::PreRequest;
+                                let enabled = request
+                                    .map(|r| {
+                                        if is_pre {
+                                            r.scripts.pre_request_enabled
+                                        } else {
+                                            r.scripts.post_response_enabled
+                                        }
+                                    })
+                                    .unwrap_or(true);
+                                let id = if is_pre {
+                                    "toggle-pre-script-enabled"
+                                } else {
+                                    "toggle-post-script-enabled"
+                                };
+                                let view_entity = cx.entity().clone();
+                                Checkbox::new(id)
+                                    .checked(enabled)
+                                    .label("Enabled")
+                                    .small()
+                                    .on_click(move |_, window, app| {
+                                        view_entity.update(app, |this, cx| {
+                                            let action = if is_pre {
+                                                RequestEditorAction::TogglePreRequestEnabled
+                                            } else {
+                                                RequestEditorAction::TogglePostResponseEnabled
+                                            };
+                                            on_action(this, action, window, cx);
+                                        });
+                                    })
+                            })
+                            .child(Self::render_editor_tools(
+                                target_key.clone(),
+                                show_script_reference,
+                                muted,
+                                cx,
+                                on_action,
+                            )),
+                    ),
             )
             .child(
                 h_flex()
@@ -181,6 +220,81 @@ impl RequestEditorView {
                         cx,
                         on_action,
                     )),
+            )
+            .when_some(
+                {
+                    let radius = cx.theme().radius;
+                    let field_bg = cx.theme().background;
+                    let mut rows: Vec<AnyElement> = Vec::new();
+                    for (src, scope) in inherited_scopes {
+                        let (enabled, content) = match sub_tab {
+                            ScriptSubTab::PreRequest => (
+                                scope.scripts.pre_request_enabled,
+                                scope.scripts.pre_request.as_str(),
+                            ),
+                            ScriptSubTab::PostResponse => (
+                                scope.scripts.post_response_enabled,
+                                scope.scripts.post_response.as_str(),
+                            ),
+                        };
+                        if enabled && !content.trim().is_empty() {
+                            let first_line = content
+                                .lines()
+                                .find(|l| !l.trim().is_empty())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string();
+                            let line_count = content.lines().count();
+                            rows.push(
+                                h_flex()
+                                    .justify_between()
+                                    .gap_2()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(radius)
+                                    .bg(field_bg)
+                                    .border_1()
+                                    .border_color(border)
+                                    .child(
+                                        h_flex()
+                                            .gap_2()
+                                            .min_w_0()
+                                            .child(Self::render_scope_source_tag(src))
+                                            .child(
+                                                div()
+                                                    .font_family("monospace")
+                                                    .text_xs()
+                                                    .text_color(normal)
+                                                    .max_w(px(320.0))
+                                                    .truncate()
+                                                    .child(first_line),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(format!("{line_count} ln")),
+                                    )
+                                    .into_any_element(),
+                            );
+                        }
+                    }
+                    if rows.is_empty() {
+                        None
+                    } else {
+                        let count = rows.len();
+                        Some(Self::render_inherited_container(
+                            "INHERITED FROM COLLECTION / FOLDER",
+                            format!("{count} script{}", if count == 1 { "" } else { "s" }),
+                            rows,
+                            border,
+                            normal,
+                            cx,
+                        ))
+                    }
+                },
+                |el, section| el.child(section),
             )
             .child(Self::render_editor_with_reference_split(
                 "scripts-reference-split",

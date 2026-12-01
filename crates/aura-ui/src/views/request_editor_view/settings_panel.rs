@@ -16,6 +16,7 @@ impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_settings_panel<V: 'static>(
         request: Option<&AuraRequest>,
+        is_scope_tab: bool,
         resolved: &ResolvedRequestSettings,
         sources: &ResolvedSettingSources,
         timeout_error: Option<&str>,
@@ -141,14 +142,18 @@ impl RequestEditorView {
                     ))
             };
 
-        v_flex()
+        let panel = v_flex()
             .gap_3()
             .child(
                 div()
                     .text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(muted)
-                    .child("REQUEST EXECUTION SETTINGS"),
+                    .child(if is_scope_tab {
+                        "COLLECTION / FOLDER EXECUTION SETTINGS"
+                    } else {
+                        "REQUEST EXECUTION SETTINGS"
+                    }),
             )
             .child(
                 v_flex()
@@ -303,7 +308,11 @@ impl RequestEditorView {
                     &sources.verify_ssl,
                     RequestEditorAction::ResetSettingVerifySsl,
                 )),
-            ))
+            ));
+        if is_scope_tab {
+            return panel;
+        }
+        panel
             .child(render_toggle_row(
                 "setting-inherit-auth-btn",
                 "Inherit Collection Auth",

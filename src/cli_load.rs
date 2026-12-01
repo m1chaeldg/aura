@@ -271,10 +271,33 @@ fn parse_stages_spec(raw: &str) -> Result<Vec<LoadStage>> {
     Ok(stages)
 }
 
+fn infer_collection_root(target: &Path) -> PathBuf {
+    let start = if target.is_file() {
+        target.parent().unwrap_or(target)
+    } else {
+        target
+    };
+    let mut highest_settings_dir: Option<PathBuf> = None;
+    let mut cur = Some(start);
+    for _ in 0..16 {
+        let Some(dir) = cur else { break };
+        if dir.join("collection.json").exists() || dir.join("workspace.json").exists() {
+            return dir.to_path_buf();
+        }
+        if dir.join("settings.toml").exists() {
+            highest_settings_dir = Some(dir.to_path_buf());
+        }
+        cur = dir.parent();
+    }
+    highest_settings_dir.unwrap_or_else(|| start.to_path_buf())
+}
+
 pub fn collect_aura_requests(target: &Path) -> Result<Vec<AuraRequest>> {
     if !target.exists() {
         return Err(anyhow!("Path does not exist: {}", target.display()));
     }
+    let col_root = infer_collection_root(target);
+    let global = aura_core::model::GlobalRequestSettings::default();
     let files = if target.is_file() {
         vec![target.to_path_buf()]
     } else {
@@ -288,7 +311,9 @@ pub fn collect_aura_requests(target: &Path) -> Result<Vec<AuraRequest>> {
         let req = aura::parser::parse_request(&content)
             .or_else(|_| aura_sync::toml_to_request(&content, None).map_err(|e| anyhow!("{e}")))
             .with_context(|| format!("Failed to parse {}", p.display()))?;
-        reqs.push(req);
+        reqs.push(aura_engine::resolve_request_with_disk_scopes(
+            &col_root, &p, &req, &global,
+        ));
     }
     if reqs.is_empty() {
         return Err(anyhow!(
@@ -393,6 +418,12 @@ pub async fn execute_headless_load(opts: LoadCliOptions) -> Result<RunnerReport>
             let mut req = aura::parser::parse_request(&content).or_else(|_| {
                 aura_sync::toml_to_request(&content, None).map_err(|e| anyhow!("{e}"))
             })?;
+            req = aura_engine::resolve_request_with_disk_scopes(
+                ws_root,
+                &p,
+                &req,
+                &aura_core::model::GlobalRequestSettings::default(),
+            );
             if let Some(ov) = override_map.get(&rel) {
                 let flow = req.flow.get_or_insert_with(Default::default);
                 if let Some(w) = ov.weight_percent {

@@ -531,6 +531,24 @@ impl WorkspaceService {
         tracing::info!(target: "aura_ui::workspace", path = %file_path.display(), "Saved request file to disk");
         Ok(())
     }
+
+    /// Asynchronously saves (or removes if empty) `<dir>/settings.toml` and suppresses watcher notification.
+    pub async fn save_scope_config(
+        &self,
+        dir: &Path,
+        config: Option<&aura_core::model::ParentScopeConfig>,
+    ) -> Result<()> {
+        let settings_path = dir.join("settings.toml");
+        self.suppress_path(&settings_path);
+        let dir_owned = dir.to_path_buf();
+        let cfg_owned = config.cloned();
+        tokio::task::spawn_blocking(move || {
+            aura_sync::workspace_meta::save_scope_config(&dir_owned, cfg_owned.as_ref())
+        })
+        .await??;
+        tracing::info!(target: "aura_ui::workspace", path = %settings_path.display(), "Saved scope settings.toml");
+        Ok(())
+    }
 }
 
 async fn copy_dir_all(service: &WorkspaceService, src: &Path, dst: &Path) -> Result<()> {

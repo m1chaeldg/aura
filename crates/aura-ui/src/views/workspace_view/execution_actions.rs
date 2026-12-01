@@ -42,7 +42,13 @@ impl AuraWorkspaceView {
         let request = self
             .state
             .resolved_request_for_execution(&active_tab.request, active_tab.file_path.as_deref());
-        let context = self.state.active_template_context();
+        let mut context = self.state.active_template_context();
+        for (k, v) in &request.variables {
+            context
+                .request_vars
+                .entry(k.clone())
+                .or_insert_with(|| v.clone());
+        }
         let options = aura_engine::ExecutionOptions {
             domain_certs: self.state.domain_client_certs.clone(),
             vault_config: self.state.vault_config.clone(),
@@ -150,21 +156,26 @@ impl AuraWorkspaceView {
             return;
         };
         let tab_id = tab.id.clone();
-        let ctx = self.state.active_template_context();
-        let url = ctx.render(&tab.request.url);
-        let mut headers: Vec<(String, String)> = tab
-            .request
+        let request = self
+            .state
+            .resolved_request_for_execution(&tab.request, tab.file_path.as_deref());
+        let mut ctx = self.state.active_template_context();
+        for (k, v) in &request.variables {
+            ctx.request_vars
+                .entry(k.clone())
+                .or_insert_with(|| v.clone());
+        }
+        let url = ctx.render(&request.url);
+        let mut headers: Vec<(String, String)> = request
             .headers
             .iter()
             .filter(|h| h.enabled)
             .map(|h| (ctx.render(&h.key), ctx.render(&h.value)))
             .collect();
         let mut dummy_params = Vec::new();
-        aura_core::security::apply_auth(&tab.request.auth, &mut headers, &mut dummy_params);
-        let (resolved_settings, _) = self
-            .state
-            .resolve_request_settings(&tab.request, tab.file_path.as_deref());
-        let verify_ssl = resolved_settings.verify_ssl;
+        let rendered_auth = render_auth_tokens(&request.auth, &ctx);
+        aura_core::security::apply_auth(&rendered_auth, &mut headers, &mut dummy_params);
+        let verify_ssl = request.settings.effective_verify_ssl();
 
         self.state.status_message = Some(format!("Connecting WebSocket {url}..."));
         self.state.active_response_tab = crate::stores::ResponseTab::Stream;
@@ -233,10 +244,11 @@ impl AuraWorkspaceView {
     fn dispatch_sse_stream(
         &mut self,
         tab_id: String,
-        request: aura_core::model::AuraRequest,
+        mut request: aura_core::model::AuraRequest,
         context: aura_core::templating::TemplateContext,
         cx: &mut Context<Self>,
     ) {
+        materialize_auth_headers_and_params(&mut request, &context);
         let cancel_token = self
             .state
             .execution_service
@@ -302,10 +314,11 @@ impl AuraWorkspaceView {
     fn dispatch_grpc_request(
         &mut self,
         tab_id: String,
-        request: aura_core::model::AuraRequest,
+        mut request: aura_core::model::AuraRequest,
         context: aura_core::templating::TemplateContext,
         cx: &mut Context<Self>,
     ) {
+        materialize_auth_headers_and_params(&mut request, &context);
         let cancel_token = self
             .state
             .execution_service
@@ -391,14 +404,29 @@ impl AuraWorkspaceView {
         // Cancel any pending debounced auto-save timers
         self.auto_save_seq += 1;
 
+        let srv = self.state.workspace_service.clone();
+        if active_tab.is_scope_tab() {
+            let scope_payload = self.state.save_active_tab_in_memory();
+            if is_auto_save {
+                self.state.status_message = Some(format!("Auto-saved: {}", active_tab.title));
+            }
+            cx.notify();
+            if let Some((dir, opt)) = scope_payload {
+                cx.spawn(move |_this: WeakEntity<Self>, _cx: &mut AsyncApp| async move {
+                    let _ = srv.save_scope_config(&dir, opt.as_ref()).await;
+                })
+                .detach();
+            }
+            return;
+        }
+
         if is_auto_save {
-            self.state.auto_save_active_tab();
+            self.state.auto_save_tab_in_memory(&active_tab.id);
         } else {
-            self.state.save_active_tab();
+            self.state.save_active_tab_in_memory();
         }
         cx.notify();
 
-        let srv = self.state.workspace_service.clone();
         let request = active_tab.request.clone();
         let file_path = active_tab.file_path.clone();
         let root = self.state.workspace_store.workspace_root.clone();
@@ -438,18 +466,25 @@ impl AuraWorkspaceView {
 
     /// Dispatches auto-save for a specific tab ID off the main thread.
     pub fn dispatch_auto_save_tab(&mut self, tab_id: &str, cx: &mut Context<Self>) {
-        let tab = match self.state.tabs.iter_mut().find(|t| t.id == tab_id) {
-            Some(t) if t.is_dirty => {
-                t.mark_dirty(false);
-                self.state.status_message = Some(format!("Auto-saved: {}", t.title));
-                t.clone()
-            }
-            _ => return,
+        let (saved, scope_payload) = self.state.auto_save_tab_in_memory(tab_id);
+        if !saved {
+            return;
+        }
+        let Some(tab) = self.state.tabs.iter().find(|t| t.id == tab_id).cloned() else {
+            return;
         };
 
         cx.notify();
 
         let srv = self.state.workspace_service.clone();
+        if let Some((dir, opt)) = scope_payload {
+            cx.spawn(move |_this: WeakEntity<Self>, _cx: &mut AsyncApp| async move {
+                let _ = srv.save_scope_config(&dir, opt.as_ref()).await;
+            })
+            .detach();
+            return;
+        }
+
         let request = tab.request.clone();
         let file_path = tab.file_path.clone();
         let root = self.state.workspace_store.workspace_root.clone();
@@ -675,5 +710,58 @@ impl AuraWorkspaceView {
             }
         })
         .detach();
+    }
+}
+
+fn render_auth_tokens(
+    auth: &aura_core::model::AuthConfig,
+    ctx: &aura_core::templating::TemplateContext,
+) -> aura_core::model::AuthConfig {
+    use aura_core::model::AuthConfig;
+    match auth {
+        AuthConfig::Bearer { token } => AuthConfig::Bearer {
+            token: ctx.render(token),
+        },
+        AuthConfig::Basic { username, password } => AuthConfig::Basic {
+            username: ctx.render(username),
+            password: ctx.render(password),
+        },
+        AuthConfig::ApiKey {
+            key,
+            value,
+            in_header,
+        } => AuthConfig::ApiKey {
+            key: ctx.render(key),
+            value: ctx.render(value),
+            in_header: *in_header,
+        },
+        AuthConfig::OAuth2 { access_token, .. } => AuthConfig::Bearer {
+            token: ctx.render(access_token),
+        },
+        other => other.clone(),
+    }
+}
+
+fn materialize_auth_headers_and_params(
+    req: &mut aura_core::model::AuraRequest,
+    ctx: &aura_core::templating::TemplateContext,
+) {
+    let rendered = render_auth_tokens(&req.auth, ctx);
+    let mut auth_headers = Vec::new();
+    let mut auth_params = Vec::new();
+    aura_core::security::apply_auth(&rendered, &mut auth_headers, &mut auth_params);
+    for (k, v) in auth_headers {
+        if !req
+            .headers
+            .iter()
+            .any(|h| h.enabled && h.key.eq_ignore_ascii_case(&k))
+        {
+            req.headers.push(aura_core::model::HeaderItem::new(k, v));
+        }
+    }
+    for (k, v) in auth_params {
+        if !req.params.iter().any(|p| p.enabled && p.key == k) {
+            req.params.push(aura_core::model::ParamItem::new(k, v));
+        }
     }
 }

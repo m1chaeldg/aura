@@ -14,6 +14,7 @@ async fn test_execute_request_with_scripts_and_console_logs() {
         post_response: "console.log('Post-response status is', response.status);".to_string(),
         tests: "describe('Status Check', () => { it('is 200', () => { expect(response.status).toBe(200); }); });".to_string(),
         assertions: Vec::new(),
+        ..Default::default()
     };
 
     let context = TemplateContext::default();

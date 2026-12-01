@@ -14,6 +14,10 @@ impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_auth_panel<V: 'static>(
         request: Option<&AuraRequest>,
+        inherited_scopes: &[(
+            aura_core::model::SettingSource,
+            &aura_core::model::ParentScopeConfig,
+        )],
         active_input: Option<&ActiveInputTarget>,
         inputs: &InputRegistry,
         border: Hsla,
@@ -69,26 +73,72 @@ impl RequestEditorView {
                     })),
             )
             .child(match auth {
-                Some(AuthConfig::Inherit) | None => v_flex()
-                    .p_4()
-                    .rounded(radius)
-                    .bg(surface)
-                    .border_1()
-                    .border_color(border)
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(normal)
-                            .child("Inherit Auth from Parent"),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child("This request automatically uses authentication settings defined on its parent collection or folder."),
-                    ),
+                Some(AuthConfig::Inherit) | None => {
+                    let resolved_parent = inherited_scopes.iter().rev().find_map(|(src, scope)| {
+                        scope
+                            .auth
+                            .as_ref()
+                            .filter(|a| !matches!(a, AuthConfig::Inherit))
+                            .map(|a| (src, a))
+                    });
+                    let mut card = v_flex()
+                        .p_4()
+                        .rounded(radius)
+                        .bg(surface)
+                        .border_1()
+                        .border_color(border)
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(normal)
+                                .child("Inherit Auth from Parent"),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child("This item uses authentication settings defined on its parent collection or folder."),
+                        );
+                    if let Some((src, parent_auth)) = resolved_parent {
+                        let kind_label = match parent_auth {
+                            AuthConfig::Bearer { .. } => "Bearer Token",
+                            AuthConfig::Basic { .. } => "Basic Auth",
+                            AuthConfig::ApiKey { .. } => "API Key",
+                            AuthConfig::OAuth2 { .. } => "OAuth 2.0",
+                            AuthConfig::AwsSigV4 { .. } => "AWS SigV4",
+                            AuthConfig::Digest { .. } => "Digest Auth",
+                            AuthConfig::Ntlm { .. } => "NTLM",
+                            AuthConfig::OAuth1 { .. } => "OAuth 1.0",
+                            AuthConfig::Hawk { .. } => "Hawk",
+                            AuthConfig::AkamaiEdgeGrid { .. } => "Akamai EdgeGrid",
+                            AuthConfig::Wsse { .. } => "WSSE",
+                            AuthConfig::None => "No Auth",
+                            AuthConfig::Inherit => "Inherit",
+                        };
+                        card = card.child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(Self::render_scope_source_tag(src))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(normal)
+                                        .child(format!("Active: {kind_label}")),
+                                ),
+                        );
+                    } else {
+                        card = card.child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child("No parent authentication configured (effectively No Auth)."),
+                        );
+                    }
+                    card
+                }
                 Some(AuthConfig::None) => v_flex()
                     .p_4()
                     .rounded(radius)

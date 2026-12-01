@@ -1,4 +1,4 @@
-﻿use super::*;
+use super::*;
 use aura_core::model::AuraResponse;
 use std::collections::HashMap;
 
@@ -535,6 +535,207 @@ use std::collections::HashMap;
         assert_eq!(state.tabs.len(), 1);
 
         std::fs::remove_file(&req_path).unwrap();
+        state.reconcile_workspace_with_disk().await.unwrap();
+        assert_eq!(state.tabs.len(), 0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn test_open_and_save_scope_tabs_for_collection_and_folder() {
+        let dir = std::env::temp_dir().join(format!("aura_scope_tab_test_{}", uuid::Uuid::new_v4()));
+        let folder = dir.join("users");
+        std::fs::create_dir_all(&folder).unwrap();
+        let req_path = folder.join("list.aura");
+        let req = AuraRequest::new("ListUsers", HttpMethod::GET, "https://example.com/users");
+        std::fs::write(&req_path, aura_parser::request_to_spec(&req)).unwrap();
+
+        let mut state = AuraAppState::new();
+        state.open_workspace_directory(&dir).await.unwrap();
+
+        state.open_scope_tab(&dir);
+        assert_eq!(state.tabs.len(), 1);
+        assert!(matches!(
+            state.tabs[0].kind,
+            crate::stores::TabKind::CollectionScope { ref root_path } if root_path == &dir
+        ));
+        assert!(state.tabs[0].file_path.is_none());
+
+        // Re-opening same scope focuses instead of duplicating.
+        state.open_scope_tab(&folder);
+        assert_eq!(state.tabs.len(), 2);
+        assert_eq!(state.active_tab_index, 1);
+        assert!(matches!(
+            state.tabs[1].kind,
+            crate::stores::TabKind::FolderScope { ref path, .. } if path == &folder
+        ));
+        state.open_scope_tab(&dir);
+        assert_eq!(state.tabs.len(), 2);
+        assert_eq!(state.active_tab_index, 0);
+
+        // Configure collection scope fields and save.
+        {
+            let tab = &mut state.tabs[0];
+            tab.request.headers.push(aura_core::model::HeaderItem {
+                enabled: true,
+                key: "X-Collection".to_string(),
+                value: "true".to_string(),
+                description: None,
+            });
+            tab.variable_rows.push(("ENV_TAG".to_string(), "prod".to_string(), true));
+            tab.request.settings.timeout_ms = Some(12_000);
+            tab.request.auth = aura_core::model::AuthConfig::Bearer {
+                token: "col-secret".to_string(),
+            };
+            tab.request.scripts.pre_request = "aura.variables.set('A', '1');".to_string();
+            tab.mark_dirty(true);
+        }
+        state.save_active_tab();
+
+        assert!(dir.join("settings.toml").exists());
+        assert!(!state.tabs[0].is_dirty);
+        let saved_col = state
+            .workspace_store
+            .scope_configs
+            .get(&dir)
+            .expect("collection scope should be cached in workspace_store");
+        assert_eq!(saved_col.settings.timeout_ms, Some(12_000));
+        assert_eq!(saved_col.variables.get("ENV_TAG").map(String::as_str), Some("prod"));
+        assert_eq!(saved_col.headers.len(), 1);
+
+        // Clearing all fields removes settings.toml and clears cache entry.
+        {
+            let tab = &mut state.tabs[0];
+            tab.request.headers.clear();
+            tab.variable_rows.clear();
+            tab.request.settings = aura_core::model::RequestSettings::default();
+            tab.request.auth = aura_core::model::AuthConfig::Inherit;
+            tab.request.scripts = aura_core::model::ScriptConfig::default();
+            tab.mark_dirty(true);
+        }
+        state.save_active_tab();
+        assert!(!dir.join("settings.toml").exists());
+        assert!(!state.workspace_store.scope_configs.contains_key(&dir));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn test_resolved_request_for_execution_with_collection_and_folder_scopes() {
+        let dir = std::env::temp_dir().join(format!("aura_inherit_exec_{}", uuid::Uuid::new_v4()));
+        let folder = dir.join("orders");
+        std::fs::create_dir_all(&folder).unwrap();
+
+        let mut col_scope = aura_core::model::ParentScopeConfig::default();
+        col_scope.headers.push(aura_core::model::HeaderItem {
+            enabled: true,
+            key: "X-Global".to_string(),
+            value: "col".to_string(),
+            description: None,
+        });
+        col_scope.headers.push(aura_core::model::HeaderItem {
+            enabled: true,
+            key: "X-Override".to_string(),
+            value: "from-col".to_string(),
+            description: None,
+        });
+        col_scope.variables.insert("COL_ONLY".to_string(), "1".to_string());
+        col_scope.variables.insert("SHARED".to_string(), "col".to_string());
+        col_scope.scripts.pre_request = "// col pre".to_string();
+        col_scope.settings.verify_ssl = Some(false);
+        col_scope.auth = Some(aura_core::model::AuthConfig::Bearer {
+            token: "tok-col".to_string(),
+        });
+        aura_sync::workspace_meta::save_scope_config(&dir, Some(&col_scope)).unwrap();
+
+        let mut folder_scope = aura_core::model::ParentScopeConfig::default();
+        folder_scope.headers.push(aura_core::model::HeaderItem {
+            enabled: true,
+            key: "x-override".to_string(),
+            value: "from-folder".to_string(),
+            description: None,
+        });
+        folder_scope.variables.insert("SHARED".to_string(), "folder".to_string());
+        folder_scope.scripts.pre_request = "// folder pre".to_string();
+        folder_scope.settings.max_redirects = Some(3);
+        aura_sync::workspace_meta::save_scope_config(&folder, Some(&folder_scope)).unwrap();
+
+        let req_path = folder.join("create.aura");
+        let mut child_req = AuraRequest::new("CreateOrder", HttpMethod::POST, "https://example.com/orders");
+        child_req.headers.push(aura_core::model::HeaderItem {
+            enabled: true,
+            key: "X-Child".to_string(),
+            value: "child".to_string(),
+            description: None,
+        });
+        child_req.variables.insert("CHILD".to_string(), "c".to_string());
+        child_req.scripts.pre_request = "// req pre".to_string();
+        child_req.auth = aura_core::model::AuthConfig::Inherit;
+        child_req.settings.inherit_auth = true;
+        std::fs::write(&req_path, aura_parser::request_to_spec(&child_req)).unwrap();
+
+        let mut state = AuraAppState::new();
+        state.open_workspace_directory(&dir).await.unwrap();
+        state.open_file_in_tab(&req_path).unwrap();
+
+        let tab = &state.tabs[state.active_tab_index];
+        let resolved = state.resolved_request_for_execution(&tab.request, tab.file_path.as_deref());
+
+        let header_map: std::collections::HashMap<String, String> = resolved
+            .headers
+            .iter()
+            .filter(|h| h.enabled)
+            .map(|h| (h.key.to_ascii_lowercase(), h.value.clone()))
+            .collect();
+        assert_eq!(header_map.get("x-global").map(String::as_str), Some("col"));
+        assert_eq!(header_map.get("x-override").map(String::as_str), Some("from-folder"));
+        assert_eq!(header_map.get("x-child").map(String::as_str), Some("child"));
+        assert_eq!(resolved.headers.len(), 3);
+
+        assert_eq!(resolved.variables.get("COL_ONLY").map(String::as_str), Some("1"));
+        assert_eq!(resolved.variables.get("SHARED").map(String::as_str), Some("folder"));
+        assert_eq!(resolved.variables.get("CHILD").map(String::as_str), Some("c"));
+
+        let col_pos = resolved.scripts.pre_request.find("// col pre").unwrap();
+        let fld_pos = resolved.scripts.pre_request.find("// folder pre").unwrap();
+        let req_pos = resolved.scripts.pre_request.find("// req pre").unwrap();
+        assert!(col_pos < fld_pos && fld_pos < req_pos);
+
+        assert_eq!(
+            resolved.auth,
+            aura_core::model::AuthConfig::Bearer {
+                token: "tok-col".to_string()
+            }
+        );
+        assert_eq!(resolved.settings.verify_ssl, Some(false));
+        assert_eq!(resolved.settings.max_redirects, Some(3));
+
+        // Verify toggle helpers flip flags and mark dirty.
+        assert!(state.tabs[state.active_tab_index].request.scripts.pre_request_enabled);
+        state.toggle_pre_request_enabled();
+        assert!(!state.tabs[state.active_tab_index].request.scripts.pre_request_enabled);
+        assert!(state.tabs[state.active_tab_index].is_dirty);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn test_scope_tab_survives_reconcile_until_directory_deleted() {
+        let dir = std::env::temp_dir().join(format!("aura_scope_reconcile_{}", uuid::Uuid::new_v4()));
+        let folder = dir.join("temp_folder");
+        std::fs::create_dir_all(&folder).unwrap();
+
+        let mut state = AuraAppState::new();
+        state.open_workspace_directory(&dir).await.unwrap();
+        state.open_scope_tab(&folder);
+        assert_eq!(state.tabs.len(), 1);
+
+        // Even with no settings.toml on disk, existing directory keeps its scope tab.
+        state.reconcile_workspace_with_disk().await.unwrap();
+        assert_eq!(state.tabs.len(), 1);
+
+        // Deleting the directory prunes the scope tab.
+        std::fs::remove_dir_all(&folder).unwrap();
         state.reconcile_workspace_with_disk().await.unwrap();
         assert_eq!(state.tabs.len(), 0);
 

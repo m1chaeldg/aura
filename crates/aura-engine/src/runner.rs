@@ -9,12 +9,15 @@ use aura_core::assertions::{
 };
 use aura_core::cookies::CookieJar;
 use aura_core::data_feeder::{parse_data_content, DataFeeder, DataFeederConfig};
-use aura_core::model::{pick_weighted_index, AuraRequest, AuraResponse, ThinkTimeConfig};
+use aura_core::model::{
+    pick_weighted_index, AuraRequest, AuraResponse, GlobalRequestSettings, SettingSource,
+    ThinkTimeConfig,
+};
 use aura_core::templating::TemplateContext;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -501,6 +504,51 @@ impl RendezvousBarrier {
             }
         }
     }
+}
+
+/// Resolves a disk-backed `AuraRequest` against ancestor `settings.toml` scopes
+/// between `collection_root` and `request_path`.
+pub fn resolve_request_with_disk_scopes(
+    collection_root: &Path,
+    request_path: &Path,
+    req: &AuraRequest,
+    global: &GlobalRequestSettings,
+) -> AuraRequest {
+    let loaded = aura_sync::workspace_meta::load_ancestor_scopes(collection_root, request_path);
+    if loaded.is_empty() {
+        return AuraRequest::resolve_with_ancestors(req, &[], global).0;
+    }
+    let ancestors: Vec<(SettingSource, &aura_core::model::ParentScopeConfig)> = loaded
+        .iter()
+        .map(|(name, dir, cfg)| {
+            let src = if dir == collection_root {
+                SettingSource::Collection(name.clone())
+            } else {
+                SettingSource::Folder(name.clone())
+            };
+            (src, cfg)
+        })
+        .collect();
+    AuraRequest::resolve_with_ancestors(req, &ancestors, global).0
+}
+
+/// Resolves each `(request_path, AuraRequest)` against ancestor `settings.toml` scopes under
+/// `collection_root`, then executes the collection runner.
+pub async fn run_collection_from_paths(
+    collection_root: &Path,
+    requests: Vec<(PathBuf, AuraRequest)>,
+    context: TemplateContext,
+    base_options: ExecutionOptions,
+    config: RunnerConfig,
+    log_tx: Option<mpsc::UnboundedSender<RunnerExecutionRecord>>,
+    cancel: CancellationToken,
+) -> RunnerReport {
+    let global = GlobalRequestSettings::default();
+    let resolved: Vec<AuraRequest> = requests
+        .into_iter()
+        .map(|(path, req)| resolve_request_with_disk_scopes(collection_root, &path, &req, &global))
+        .collect();
+    run_collection_with_cancel(resolved, context, base_options, config, log_tx, cancel).await
 }
 
 /// Execute a collection with worker pool, HDR metrics, and Postman/Bruno-compatible

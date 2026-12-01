@@ -29,10 +29,15 @@ impl AuraAppState {
             // Close matching or descendant open tabs
             let mut ids_to_close = Vec::new();
             for tab in &self.tabs {
-                if let Some(ref fp) = tab.file_path {
-                    if fp == &target_path || fp.starts_with(&target_path) {
-                        ids_to_close.push(tab.id.clone());
-                    }
+                let file_match = tab
+                    .file_path
+                    .as_ref()
+                    .is_some_and(|fp| fp == &target_path || fp.starts_with(&target_path));
+                let scope_match = tab
+                    .scope_dir()
+                    .is_some_and(|sd| sd == &target_path || sd.starts_with(&target_path));
+                if file_match || scope_match {
+                    ids_to_close.push(tab.id.clone());
                 }
             }
             for id in ids_to_close {
@@ -188,6 +193,29 @@ impl AuraAppState {
                         tab.file_path = Some(new_path.join(rel));
                     }
                 }
+            }
+            match &mut tab.kind {
+                crate::stores::TabKind::CollectionScope { root_path } => {
+                    if root_path.as_path() == old_path {
+                        *root_path = new_path.to_path_buf();
+                        tab.title = new_name.to_string();
+                    }
+                }
+                crate::stores::TabKind::FolderScope {
+                    path,
+                    collection_root,
+                } => {
+                    if path.as_path() == old_path {
+                        *path = new_path.to_path_buf();
+                        tab.title = new_name.to_string();
+                    } else if let Ok(rel) = path.strip_prefix(old_path) {
+                        *path = new_path.join(rel);
+                    }
+                    if collection_root.as_path() == old_path {
+                        *collection_root = new_path.to_path_buf();
+                    }
+                }
+                crate::stores::TabKind::Request => {}
             }
         }
     }

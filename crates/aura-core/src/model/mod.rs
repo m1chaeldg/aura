@@ -15,7 +15,7 @@ pub use flow::{pick_weighted_index, FlowControl, ThinkTimeConfig};
 pub use http::{BodyType, HeaderItem, HttpMethod, MultipartField, MultipartPart, ParamItem};
 pub use protocol::{GrpcConfig, RequestProtocol, SseEvent, StreamMessage, WsMessageTemplate};
 pub use request::{
-    AuraRequest, GlobalRequestSettings, InheritableSettings, RequestSettings,
+    AuraRequest, GlobalRequestSettings, InheritableSettings, ParentScopeConfig, RequestSettings,
     ResolvedRequestSettings, ResolvedSettingSources, ScriptConfig, SettingSource,
 };
 pub use response::{

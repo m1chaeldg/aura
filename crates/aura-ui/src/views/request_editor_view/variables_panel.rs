@@ -2,6 +2,7 @@ use super::{RequestEditorAction, RequestEditorView};
 use crate::app_state::ActiveInputTarget;
 use crate::input_registry::{InputKey, InputRegistry};
 use crate::theme::{icon, subtle_surface};
+use aura_core::model::{ParentScopeConfig, SettingSource};
 use aura_core::templating::{resolve_builtin_dynamic, TemplateContext};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
@@ -34,6 +35,7 @@ impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_variables_panel<V: 'static>(
         variable_rows: &[(String, String, bool)],
+        inherited_scopes: &[(SettingSource, &ParentScopeConfig)],
         template_ctx: &TemplateContext,
         active_input: Option<&ActiveInputTarget>,
         inputs: &InputRegistry,
@@ -49,6 +51,86 @@ impl RequestEditorView {
         let field_bg = cx.theme().background;
         let surface = subtle_surface(cx);
         let radius = cx.theme().radius;
+
+        let mut inherited_var_rows: Vec<(&SettingSource, String, String, bool)> = Vec::new();
+        for (idx, (src, scope)) in inherited_scopes.iter().enumerate() {
+            let mut entries: Vec<(&String, &String)> = scope
+                .variables
+                .iter()
+                .filter(|(k, _)| !scope.disabled_variables.contains_key(*k))
+                .collect();
+            entries.sort_by(|a, b| a.0.cmp(b.0));
+            for (k, v) in entries {
+                let overridden_by_later = inherited_scopes[idx + 1..].iter().any(|(_, s)| {
+                    s.variables.contains_key(k) && !s.disabled_variables.contains_key(k)
+                });
+                let overridden_by_current = variable_rows
+                    .iter()
+                    .any(|(rk, _, enabled)| *enabled && rk.trim() == k.as_str());
+                inherited_var_rows.push((
+                    src,
+                    k.clone(),
+                    v.clone(),
+                    overridden_by_later || overridden_by_current,
+                ));
+            }
+        }
+        let inherited_vars_section = if inherited_var_rows.is_empty() {
+            None
+        } else {
+            let count = inherited_var_rows.len();
+            let rows: Vec<AnyElement> = inherited_var_rows
+                .into_iter()
+                .map(|(src, k, v, overridden)| {
+                    h_flex()
+                        .justify_between()
+                        .gap_2()
+                        .px_2()
+                        .py_1()
+                        .rounded(radius)
+                        .bg(field_bg)
+                        .border_1()
+                        .border_color(border)
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(Self::render_scope_source_tag(src))
+                                .child(
+                                    div()
+                                        .font_family("monospace")
+                                        .text_xs()
+                                        .text_color(if overridden { muted } else { normal })
+                                        .child(format!("{{{{{k}}}}}")),
+                                )
+                                .when(overridden, |el| {
+                                    el.child(Tag::secondary().xsmall().child("overridden"))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .font_family("monospace")
+                                .text_xs()
+                                .text_color(muted)
+                                .max_w(px(240.0))
+                                .truncate()
+                                .child(if aura_core::model::VariableItem::is_secret_uri(&v) {
+                                    "•••••••• (secret)".to_string()
+                                } else {
+                                    v
+                                }),
+                        )
+                        .into_any_element()
+                })
+                .collect();
+            Some(Self::render_inherited_container(
+                "INHERITED FROM COLLECTION / FOLDER",
+                format!("{count} var{}", if count == 1 { "" } else { "s" }),
+                rows,
+                border,
+                normal,
+                cx,
+            ))
+        };
 
         let mut env_vars: Vec<(String, String)> = template_ctx
             .environment_vars
@@ -207,6 +289,7 @@ impl RequestEditorView {
                     )
             }))
             .child(Separator::horizontal().my_1())
+            .when_some(inherited_vars_section, |el, sec| el.child(sec))
             .child(
                 v_flex()
                     .gap_2()

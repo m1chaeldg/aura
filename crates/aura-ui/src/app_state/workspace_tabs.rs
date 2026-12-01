@@ -1,7 +1,8 @@
 use super::layout_and_palette::build_tree_from_metadata;
 use super::AuraAppState;
-use crate::stores::WorkspaceTab;
-use aura_core::model::{AuraRequest, Collection, Folder, HttpMethod};
+use crate::stores::{TabKind, WorkspaceTab};
+use aura_core::model::{AuraRequest, Collection, Folder, HttpMethod, ParentScopeConfig};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 impl AuraAppState {
@@ -27,6 +28,7 @@ impl AuraAppState {
             aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(root, existing)?;
         let _ = metadata.save_to_disk(root);
         let tree = build_tree_from_metadata(root, &metadata.order)?;
+        let scope_configs = aura_sync::workspace_meta::load_all_scope_configs(root);
 
         let col_state = crate::stores::WorkspaceCollectionState {
             id: uuid::Uuid::new_v4().to_string(),
@@ -34,13 +36,17 @@ impl AuraAppState {
             root_path: root.to_path_buf(),
             metadata: metadata.clone(),
             active_environment_id: self.active_environment_id.clone(),
-            settings: aura_sync::workspace_meta::load_collection_settings(root),
+            settings: scope_configs
+                .get(root)
+                .map(|c| c.settings.clone())
+                .filter(|s| !s.is_empty()),
         };
         self.workspace_store.workspace_id = uuid::Uuid::new_v4().to_string();
         self.workspace_store.workspace_name = metadata.name.clone();
         self.workspace_store.workspace_manifest_path = None;
         self.workspace_store.linked_collections = vec![col_state.clone()];
         self.workspace_store.active_collection_id = Some(col_state.id);
+        self.workspace_store.scope_configs = scope_configs;
         self.workspace_store
             .set_workspace(root.to_path_buf(), metadata, tree);
         self.reload_environments_from_workspace();
@@ -55,7 +61,9 @@ impl AuraAppState {
         prefs.last_workspace_manifest_path = Some(manifest_path.to_path_buf());
         let _ = prefs.save();
 
-        let (collections, tree) = Self::reconcile_manifest_collections(&manifest.collections)?;
+        let (collections, tree, scope_configs) =
+            Self::reconcile_manifest_collections(&manifest.collections)?;
+        self.workspace_store.scope_configs = scope_configs;
         self.workspace_store.set_multi_collection_workspace(
             manifest.id,
             manifest.name,
@@ -74,11 +82,13 @@ impl AuraAppState {
     ) -> anyhow::Result<(
         Vec<crate::stores::WorkspaceCollectionState>,
         Vec<crate::stores::WorkspaceTreeNode>,
+        HashMap<PathBuf, ParentScopeConfig>,
     )> {
         use crate::stores::{WorkspaceCollectionState, WorkspaceTreeNode};
 
         let mut states = Vec::with_capacity(metas.len());
         let mut root_nodes = Vec::with_capacity(metas.len());
+        let mut all_scopes = HashMap::new();
 
         for col in metas {
             let existing =
@@ -94,6 +104,7 @@ impl AuraAppState {
                 let _ = metadata.save_collection_to_disk(&col.path);
             }
             let children = if col.path.exists() {
+                all_scopes.extend(aura_sync::workspace_meta::load_all_scope_configs(&col.path));
                 build_tree_from_metadata(&col.path, &metadata.order)?
             } else {
                 Vec::new()
@@ -111,7 +122,10 @@ impl AuraAppState {
                 root_path: col.path.clone(),
                 metadata,
                 active_environment_id: col.active_environment_id.clone(),
-                settings: aura_sync::workspace_meta::load_collection_settings(&col.path),
+                settings: all_scopes
+                    .get(&col.path)
+                    .map(|c| c.settings.clone())
+                    .filter(|s| !s.is_empty()),
             });
 
             root_nodes.push(WorkspaceTreeNode::Folder {
@@ -122,7 +136,7 @@ impl AuraAppState {
             });
         }
 
-        Ok((states, root_nodes))
+        Ok((states, root_nodes, all_scopes))
     }
 
     /// Persists the current workspace manifest if a manifest path is configured.
@@ -352,6 +366,7 @@ impl AuraAppState {
         new_tab.file_path = Some(path.to_path_buf());
 
         if self.tabs.len() == 1
+            && self.tabs[0].kind == TabKind::Request
             && self.tabs[0].file_path.is_none()
             && !self.tabs[0].is_dirty
             && self.tabs[0].title == "Untitled Request"
@@ -373,6 +388,107 @@ impl AuraAppState {
         Ok(())
     }
 
+    /// Opens (or focuses if already open) a Collection or Folder scope settings tab.
+    pub fn open_scope_tab(&mut self, target_path: &Path) {
+        let is_col_root = self.workspace_store.is_collection_root(target_path)
+            || self.workspace_store.workspace_root.as_deref() == Some(target_path);
+        let collection_root = if is_col_root {
+            target_path.to_path_buf()
+        } else {
+            self.workspace_store
+                .collection_root_for_path(target_path)
+                .unwrap_or_else(|| target_path.to_path_buf())
+        };
+
+        let kind = if is_col_root {
+            TabKind::CollectionScope {
+                root_path: target_path.to_path_buf(),
+            }
+        } else {
+            TabKind::FolderScope {
+                path: target_path.to_path_buf(),
+                collection_root,
+            }
+        };
+
+        if let Some(pos) = self.tabs.iter().position(|t| t.kind == kind) {
+            self.select_tab(pos);
+            return;
+        }
+
+        let title = if is_col_root {
+            self.workspace_store
+                .collection_for_path(target_path)
+                .map(|c| c.name.clone())
+                .or_else(|| {
+                    self.workspace_store
+                        .metadata
+                        .as_ref()
+                        .map(|m| m.name.clone())
+                })
+                .filter(|n| !n.trim().is_empty())
+                .unwrap_or_else(|| {
+                    target_path
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Collection")
+                        .to_string()
+                })
+        } else {
+            target_path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Folder")
+                .to_string()
+        };
+
+        let config = self
+            .workspace_store
+            .scope_configs
+            .get(target_path)
+            .cloned()
+            .or_else(|| aura_sync::workspace_meta::load_scope_config(target_path))
+            .unwrap_or_default();
+
+        for tab in &mut self.tabs {
+            tab.is_active = false;
+        }
+
+        let new_tab = WorkspaceTab::from_scope_config(kind, title, &config);
+        if self.tabs.len() == 1
+            && self.tabs[0].kind == TabKind::Request
+            && self.tabs[0].file_path.is_none()
+            && !self.tabs[0].is_dirty
+            && self.tabs[0].title == "Untitled Request"
+        {
+            self.tabs[0] = new_tab;
+            self.active_tab_index = 0;
+        } else {
+            self.tabs.push(new_tab);
+            self.active_tab_index = self.tabs.len() - 1;
+        }
+
+        self.clear_setting_drafts();
+        self.sync_active_collection_for_path(target_path);
+        self.ensure_valid_editor_tab_for_active();
+    }
+
+    fn ensure_valid_editor_tab_for_active(&mut self) {
+        if self.active_tab().is_some_and(|t| t.is_scope_tab())
+            && !matches!(
+                self.active_editor_tab,
+                crate::stores::EditorTab::Headers
+                    | crate::stores::EditorTab::Auth
+                    | crate::stores::EditorTab::Variables
+                    | crate::stores::EditorTab::Scripts
+                    | crate::stores::EditorTab::Tests
+                    | crate::stores::EditorTab::Settings
+            )
+        {
+            self.active_editor_tab = crate::stores::EditorTab::Headers;
+        }
+    }
+
     /// Synchronously reconciles workspace store with disk changes and prunes deleted open tabs.
     pub fn reconcile_workspace_sync(&mut self) -> anyhow::Result<()> {
         if self.workspace_store.workspace_manifest_path.is_some()
@@ -389,8 +505,9 @@ impl AuraAppState {
                     active_environment_id: c.active_environment_id.clone(),
                 })
                 .collect();
-            let (collections, tree) = Self::reconcile_manifest_collections(&metas)?;
+            let (collections, tree, scope_configs) = Self::reconcile_manifest_collections(&metas)?;
             self.workspace_store.linked_collections = collections;
+            self.workspace_store.scope_configs = scope_configs;
             if let Some(active) = self.workspace_store.active_collection().cloned() {
                 self.workspace_store.workspace_root = Some(active.root_path);
                 self.workspace_store.metadata = Some(active.metadata);
@@ -407,18 +524,24 @@ impl AuraAppState {
                 aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(&root, existing)?;
             let _ = metadata.save_to_disk(&root);
             let tree = build_tree_from_metadata(&root, &metadata.order)?;
+            let scope_configs = aura_sync::workspace_meta::load_all_scope_configs(&root);
             if let Some(first) = self.workspace_store.linked_collections.first_mut() {
                 first.metadata = metadata.clone();
+                first.settings = scope_configs
+                    .get(&root)
+                    .map(|c| c.settings.clone())
+                    .filter(|s| !s.is_empty());
             }
+            self.workspace_store.scope_configs = scope_configs;
             self.workspace_store.apply_external_sync(metadata, tree);
         }
 
         let mut ids_to_close = Vec::new();
         for tab in &self.tabs {
-            if let Some(ref fp) = tab.file_path {
-                if !fp.exists() {
-                    ids_to_close.push(tab.id.clone());
-                }
+            let missing_file = tab.file_path.as_ref().is_some_and(|fp| !fp.exists());
+            let missing_scope = tab.scope_dir().is_some_and(|sd| !sd.exists());
+            if missing_file || missing_scope {
+                ids_to_close.push(tab.id.clone());
             }
         }
         for id in ids_to_close {
@@ -444,28 +567,30 @@ impl AuraAppState {
             })
             .collect();
         let root_opt = self.workspace_store.workspace_root.clone();
-        let tab_paths: Vec<(String, Option<PathBuf>)> = self
+        let tab_paths: Vec<(String, Option<PathBuf>, Option<PathBuf>)> = self
             .tabs
             .iter()
-            .map(|t| (t.id.clone(), t.file_path.clone()))
+            .map(|t| (t.id.clone(), t.file_path.clone(), t.scope_dir().cloned()))
             .collect();
 
         enum ReconcileResult {
             Multi(
                 Vec<crate::stores::WorkspaceCollectionState>,
                 Vec<crate::stores::WorkspaceTreeNode>,
+                HashMap<PathBuf, ParentScopeConfig>,
             ),
             Single(
                 aura_sync::workspace_meta::WorkspaceMetadata,
                 Vec<crate::stores::WorkspaceTreeNode>,
+                HashMap<PathBuf, ParentScopeConfig>,
             ),
             None,
         }
 
         let (result, ids_to_close, envs) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
             let result = if is_multi {
-                let (collections, tree) = Self::reconcile_manifest_collections(&metas)?;
-                ReconcileResult::Multi(collections, tree)
+                let (collections, tree, scope_configs) = Self::reconcile_manifest_collections(&metas)?;
+                ReconcileResult::Multi(collections, tree, scope_configs)
             } else if let Some(ref root) = root_opt {
                 let existing =
                     aura_sync::workspace_meta::WorkspaceMetadata::load_collection_from_disk(root)
@@ -476,14 +601,19 @@ impl AuraAppState {
                     )?;
                 let _ = metadata.save_to_disk(root);
                 let tree = build_tree_from_metadata(root, &metadata.order)?;
-                ReconcileResult::Single(metadata, tree)
+                let scope_configs = aura_sync::workspace_meta::load_all_scope_configs(root);
+                ReconcileResult::Single(metadata, tree, scope_configs)
             } else {
                 ReconcileResult::None
             };
 
             let ids_to_close: Vec<String> = tab_paths
                 .into_iter()
-                .filter_map(|(id, fp)| fp.filter(|p| !p.exists()).map(|_| id))
+                .filter_map(|(id, fp, sd)| {
+                    let missing_file = fp.is_some_and(|p| !p.exists());
+                    let missing_scope = sd.is_some_and(|p| !p.exists());
+                    (missing_file || missing_scope).then_some(id)
+                })
                 .collect();
 
             let envs = root_opt
@@ -496,8 +626,9 @@ impl AuraAppState {
         .await??;
 
         match result {
-            ReconcileResult::Multi(collections, tree) => {
+            ReconcileResult::Multi(collections, tree, scope_configs) => {
                 self.workspace_store.linked_collections = collections;
+                self.workspace_store.scope_configs = scope_configs;
                 if let Some(active) = self.workspace_store.active_collection().cloned() {
                     self.workspace_store.workspace_root = Some(active.root_path);
                     self.workspace_store.metadata = Some(active.metadata);
@@ -507,10 +638,17 @@ impl AuraAppState {
                 });
                 self.workspace_store.apply_external_sync(dummy_meta, tree);
             }
-            ReconcileResult::Single(metadata, tree) => {
+            ReconcileResult::Single(metadata, tree, scope_configs) => {
                 if let Some(first) = self.workspace_store.linked_collections.first_mut() {
                     first.metadata = metadata.clone();
+                    if let Some(ref root) = self.workspace_store.workspace_root {
+                        first.settings = scope_configs
+                            .get(root)
+                            .map(|c| c.settings.clone())
+                            .filter(|s| !s.is_empty());
+                    }
                 }
+                self.workspace_store.scope_configs = scope_configs;
                 self.workspace_store.apply_external_sync(metadata, tree);
             }
             ReconcileResult::None => {}
@@ -645,9 +783,14 @@ impl AuraAppState {
             self.tabs[index].is_active = true;
             self.active_tab_index = index;
             self.clear_setting_drafts();
-            if let Some(fp) = self.tabs[index].file_path.clone() {
-                self.sync_active_collection_for_path(&fp);
+            if let Some(col_target) = self.tabs[index]
+                .scope_dir()
+                .cloned()
+                .or_else(|| self.tabs[index].file_path.clone())
+            {
+                self.sync_active_collection_for_path(&col_target);
             }
+            self.ensure_valid_editor_tab_for_active();
         }
     }
 
@@ -726,36 +869,74 @@ impl AuraAppState {
             .unwrap_or(false)
     }
 
-    /// Save the active request and clear dirty indicator
-    pub fn save_active_tab(&mut self) {
+    /// Updates in-memory scope store and dirty indicator for the active tab without disk I/O.
+    /// Returns `Some((scope_dir, scope_config_opt))` if the active tab is a scope tab.
+    pub fn save_active_tab_in_memory(&mut self) -> Option<(PathBuf, Option<ParentScopeConfig>)> {
+        let mut scope_payload = None;
         if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
             tab.mark_dirty(false);
+            if tab.is_scope_tab() {
+                tab.sync_variables_from_rows();
+                if let Some(dir) = tab.scope_dir().cloned() {
+                    let cfg = tab.to_scope_config();
+                    let opt = (!cfg.is_empty()).then_some(cfg);
+                    self.workspace_store.set_scope_config(&dir, opt.clone());
+                    scope_payload = Some((dir, opt));
+                }
+            }
             self.status_message = Some(format!("Saved: {}", tab.title));
         }
+        scope_payload
     }
 
-    /// Automatically saves the active request if dirty, returning whether it was saved
-    pub fn auto_save_active_tab(&mut self) -> bool {
-        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-            if tab.is_dirty {
-                tab.mark_dirty(false);
-                self.status_message = Some(format!("Auto-saved: {}", tab.title));
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Automatically saves a specific request tab by ID if dirty, returning whether it was saved
-    pub fn auto_save_tab(&mut self, id: &str) -> bool {
+    /// Updates in-memory scope store and dirty indicator for auto-save of a specific tab by ID.
+    /// Returns `(was_dirty, optional_scope_payload)` without performing disk I/O.
+    pub fn auto_save_tab_in_memory(
+        &mut self,
+        id: &str,
+    ) -> (bool, Option<(PathBuf, Option<ParentScopeConfig>)>) {
         if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) {
             if tab.is_dirty {
                 tab.mark_dirty(false);
+                let mut scope_payload = None;
+                if tab.is_scope_tab() {
+                    tab.sync_variables_from_rows();
+                    if let Some(dir) = tab.scope_dir().cloned() {
+                        let cfg = tab.to_scope_config();
+                        let opt = (!cfg.is_empty()).then_some(cfg);
+                        self.workspace_store.set_scope_config(&dir, opt.clone());
+                        scope_payload = Some((dir, opt));
+                    }
+                }
                 self.status_message = Some(format!("Auto-saved: {}", tab.title));
-                return true;
+                return (true, scope_payload);
             }
         }
-        false
+        (false, None)
+    }
+
+    /// Save the active tab (persisting scope tabs to `<dir>/settings.toml`) and clear dirty indicator
+    pub fn save_active_tab(&mut self) {
+        if let Some((dir, opt)) = self.save_active_tab_in_memory() {
+            let _ = aura_sync::workspace_meta::save_scope_config(&dir, opt.as_ref());
+        }
+    }
+
+    /// Automatically saves the active tab if dirty, returning whether it was saved
+    pub fn auto_save_active_tab(&mut self) -> bool {
+        let Some(id) = self.tabs.get(self.active_tab_index).map(|t| t.id.clone()) else {
+            return false;
+        };
+        self.auto_save_tab(&id)
+    }
+
+    /// Automatically saves a specific tab by ID if dirty, returning whether it was saved
+    pub fn auto_save_tab(&mut self, id: &str) -> bool {
+        let (saved, scope_payload) = self.auto_save_tab_in_memory(id);
+        if let Some((dir, opt)) = scope_payload {
+            let _ = aura_sync::workspace_meta::save_scope_config(&dir, opt.as_ref());
+        }
+        saved
     }
 
     /// Configures whether delayed auto-save is enabled

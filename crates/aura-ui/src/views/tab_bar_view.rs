@@ -36,11 +36,19 @@ impl TabBarView {
             let tag_variant = method_tag_variant(&tab.method);
             let tab_id_close = tab.id.clone();
 
-            let prefix_badge = Tag::new()
-                .with_variant(tag_variant)
-                .outline()
-                .xsmall()
-                .child(tab.method.as_str());
+            let prefix_badge = match &tab.kind {
+                crate::stores::TabKind::CollectionScope { .. } => {
+                    Tag::info().outline().xsmall().child("COL")
+                }
+                crate::stores::TabKind::FolderScope { .. } => {
+                    Tag::warning().outline().xsmall().child("DIR")
+                }
+                crate::stores::TabKind::Request => Tag::new()
+                    .with_variant(tag_variant)
+                    .outline()
+                    .xsmall()
+                    .child(tab.method.as_str()),
+            };
 
             let mut suffix_area = h_flex().gap_1();
             if tab.is_dirty {

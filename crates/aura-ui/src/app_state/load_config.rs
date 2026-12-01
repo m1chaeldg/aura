@@ -1,4 +1,4 @@
-﻿//! Load-runner configuration builder and per-request flow-control setters on `AuraAppState`.
+//! Load-runner configuration builder and per-request flow-control setters on `AuraAppState`.
 
 use super::{AuraAppState, LoadThinkMode};
 use aura_core::model::AuraRequest;
@@ -400,7 +400,7 @@ impl AuraAppState {
         match &self.load_target_scope {
             aura_sync::LoadTargetScope::ActiveRequest => self
                 .active_tab()
-                .map(|t| vec![t.request.clone()])
+                .map(|t| vec![self.resolved_request_for_execution(&t.request, t.file_path.as_deref())])
                 .unwrap_or_default(),
             aura_sync::LoadTargetScope::Workspace | aura_sync::LoadTargetScope::Folder { .. } => {
                 if !self.load_discovered_requests.is_empty() {

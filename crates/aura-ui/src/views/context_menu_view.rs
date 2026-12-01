@@ -59,6 +59,11 @@ impl ContextMenuView {
             .unwrap_or((100.0, 100.0));
 
         let has_clipboard = state.workspace_store.clipboard_item.is_some();
+        let is_folder = state
+            .workspace_store
+            .active_context_menu
+            .as_ref()
+            .is_some_and(|m| m.is_folder);
         let is_collection_root = state
             .workspace_store
             .active_context_menu
@@ -115,8 +120,14 @@ impl ContextMenuView {
                             cx,
                             on_action,
                         ))
-                        .child(Self::render_menu_item(
-                            "Collection Settings...",
+                    })
+                    .when(is_folder, |el| {
+                        el.child(Self::render_menu_item(
+                            if is_collection_root {
+                                "Collection Settings"
+                            } else {
+                                "Folder Settings"
+                            },
                             IconName::Settings,
                             None,
                             false,

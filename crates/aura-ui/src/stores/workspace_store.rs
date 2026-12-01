@@ -1,13 +1,13 @@
 //! Workspace Domain Store: Manages collections, folders, and request files.
 
 use anyhow::Result;
-use aura_core::model::{AuraRequest, Collection, HttpMethod};
+use aura_core::model::{AuraRequest, Collection, HttpMethod, ParentScopeConfig, SettingSource};
 use aura_sync::toml_to_request;
 use aura_sync::workspace_meta::WorkspaceMetadata;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Node in the hierarchical workspace sidebar tree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +112,8 @@ pub struct WorkspaceStore {
     pub clipboard_item: Option<ClipboardPayload>,
     pub active_context_menu: Option<ContextMenuState>,
     pub drag_state: Option<SidebarDragState>,
+    #[serde(default)]
+    pub scope_configs: HashMap<PathBuf, ParentScopeConfig>,
 }
 
 impl WorkspaceStore {
@@ -293,6 +295,76 @@ impl WorkspaceStore {
             .or_else(|| self.workspace_root.clone())
     }
 
+    /// Stores or removes the `ParentScopeConfig` for `dir` and keeps linked collection settings in sync.
+    pub fn set_scope_config(&mut self, dir: &Path, config: Option<ParentScopeConfig>) {
+        let effective = config.filter(|c| !c.is_empty());
+        match &effective {
+            Some(cfg) => {
+                self.scope_configs.insert(dir.to_path_buf(), cfg.clone());
+            }
+            None => {
+                self.scope_configs.remove(dir);
+            }
+        }
+        if let Some(col) = self
+            .linked_collections
+            .iter_mut()
+            .find(|c| c.root_path == dir)
+        {
+            col.settings = effective
+                .map(|c| c.settings)
+                .filter(|s| !s.is_empty());
+        }
+    }
+
+    /// Returns ancestor scopes for `path` in top-down order (`[Collection, OuterFolder, ..., ImmediateParentFolder]`).
+    /// For a collection root itself, returns empty. For a nested folder, returns scopes strictly above it.
+    pub fn ancestor_scopes_for_path(&self, path: &Path) -> Vec<(SettingSource, &ParentScopeConfig)> {
+        let Some(collection_root) = self.collection_root_for_path(path) else {
+            return Vec::new();
+        };
+        if path == collection_root {
+            return Vec::new();
+        }
+        let Some(stop_dir) = path.parent() else {
+            return Vec::new();
+        };
+        let Ok(rel) = stop_dir.strip_prefix(&collection_root) else {
+            return Vec::new();
+        };
+
+        let col_name = self
+            .collection_for_path(&collection_root)
+            .map(|c| c.name.clone())
+            .or_else(|| self.metadata.as_ref().map(|m| m.name.clone()))
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| {
+                collection_root
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Collection")
+                    .to_string()
+            });
+
+        let mut out = Vec::new();
+        if let Some(cfg) = self.scope_configs.get(&collection_root) {
+            out.push((SettingSource::Collection(col_name), cfg));
+        }
+
+        let mut cur = collection_root;
+        for comp in rel.components() {
+            if let Component::Normal(seg) = comp {
+                cur.push(seg);
+                if let Some(cfg) = self.scope_configs.get(&cur) {
+                    let folder_name = seg.to_string_lossy().to_string();
+                    out.push((SettingSource::Folder(folder_name), cfg));
+                }
+            }
+        }
+
+        out
+    }
+
     /// Formats a forward-slash-normalized path relative to the owning collection root.
     /// For a collection root itself, returns the collection folder name.
     pub fn relative_path_for(&self, path: &Path) -> String {
@@ -411,6 +483,24 @@ impl WorkspaceStore {
                 let _ = meta.rename_item(rel, new_name);
             }
         }
+        let matching_keys: Vec<PathBuf> = self
+            .scope_configs
+            .keys()
+            .filter(|k| *k == old_path || k.starts_with(old_path))
+            .cloned()
+            .collect();
+        for k in matching_keys {
+            if let Some(cfg) = self.scope_configs.remove(&k) {
+                let updated = if k == old_path {
+                    new_path.to_path_buf()
+                } else if let Ok(suffix) = k.strip_prefix(old_path) {
+                    new_path.join(suffix)
+                } else {
+                    k
+                };
+                self.scope_configs.insert(updated, cfg);
+            }
+        }
     }
 
     /// Deletes a node by path.
@@ -421,6 +511,8 @@ impl WorkspaceStore {
                 let _ = meta.remove_item(rel);
             }
         }
+        self.scope_configs
+            .retain(|k, _| k != target_path && !k.starts_with(target_path));
     }
 
     /// Reorders a node into a target parent container at an insert index.

@@ -122,6 +122,7 @@ async fn test_pre_and_post_script_async_fetch_and_send_request() {
             DeclarativeAssertion::new("res.body.user.id", AssertOperator::IsNumber, ""),
             DeclarativeAssertion::new("res.body.seen_auth", AssertOperator::Contains, "secret-99"),
         ],
+        ..Default::default()
     };
 
     let ctx = TemplateContext::default();
@@ -249,4 +250,140 @@ async fn test_collection_runner_chaining_branch_and_stop() {
     assert_eq!(server_requests.len(), 2);
     assert!(server_requests[0].starts_with("POST /login"));
     assert!(server_requests[1].starts_with("GET /profile?tok=tok_abc"));
+}
+
+#[tokio::test]
+async fn test_execute_request_respects_disabled_script_slots() {
+    let (base_url, _srv) = spawn_mock_server(|_raw| {
+        (200, vec![], r#"{"ok":true}"#.to_string())
+    })
+    .await;
+
+    let mut req = AuraRequest::new("Disabled Scripts", HttpMethod::GET, format!("{base_url}/ok"));
+    req.scripts = ScriptConfig {
+        pre_request: "aura.variables.set('should_not_exist', 'yes'); console.log('PRE_RAN');".to_string(),
+        pre_request_enabled: false,
+        post_response: "console.log('POST_RAN');".to_string(),
+        post_response_enabled: false,
+        tests: "describe('disabled', () => { it('should not run', () => expect(1).toBe(2)); });".to_string(),
+        tests_enabled: false,
+        assertions: vec![],
+    };
+
+    let resp = execute_request(&req, &TemplateContext::default())
+        .await
+        .expect("request executes");
+    assert_eq!(resp.status, 200);
+    assert!(resp.console_logs.is_empty());
+    assert!(resp.assertions.is_empty());
+    assert!(!resp.exported_variables.contains_key("should_not_exist"));
+}
+
+#[tokio::test]
+async fn test_execute_resolved_request_with_parent_scopes_and_runner() {
+    use aura_core::model::{GlobalRequestSettings, ParentScopeConfig, SettingSource};
+    use aura_engine::runner::run_collection_from_paths;
+    use aura_engine::ExecutionOptions;
+    use std::collections::HashMap;
+    use tokio_util::sync::CancellationToken;
+
+    let (base_url, _srv) = spawn_mock_server(|raw| {
+        let has_col_hdr = raw.to_ascii_lowercase().contains("x-parent-hdr: from-folder");
+        let has_auth = raw.to_ascii_lowercase().contains("authorization: bearer folder-tok");
+        let has_pre_var = raw.to_ascii_lowercase().contains("x-pre-var: hello-from-col-pre");
+        let body = serde_json::json!({
+            "has_col_hdr": has_col_hdr,
+            "has_auth": has_auth,
+            "has_pre_var": has_pre_var,
+        })
+        .to_string();
+        (200, vec![], body)
+    })
+    .await;
+
+    let tmp = std::env::temp_dir().join(format!("aura_engine_scope_{}", uuid::Uuid::new_v4()));
+    let col_root = tmp.join("API");
+    let folder = col_root.join("Users");
+    std::fs::create_dir_all(&folder).unwrap();
+    let req_path = folder.join("GetMe.aura");
+
+    let mut col_vars = HashMap::new();
+    col_vars.insert("host".to_string(), base_url.clone());
+
+    let col_scope = ParentScopeConfig {
+        headers: vec![HeaderItem::new("X-Parent-Hdr", "from-col")],
+        variables: col_vars,
+        scripts: ScriptConfig {
+            pre_request: "aura.variables.set('dyn_hdr', 'hello-from-col-pre');".to_string(),
+            pre_request_enabled: true,
+            assertions: vec![DeclarativeAssertion::new(
+                "res.body.has_pre_var",
+                AssertOperator::Eq,
+                "true",
+            )],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let folder_scope = ParentScopeConfig {
+        auth: Some(aura_core::model::AuthConfig::Bearer {
+            token: "folder-tok".to_string(),
+        }),
+        headers: vec![HeaderItem::new("x-parent-hdr", "from-folder")],
+        scripts: ScriptConfig {
+            tests: r#"describe("Folder", () => { it("sees parent auth", () => expect(response.json().has_auth).toBe(true)); });"#.to_string(),
+            tests_enabled: true,
+            assertions: vec![DeclarativeAssertion::new(
+                "res.body.has_col_hdr",
+                AssertOperator::Eq,
+                "true",
+            )],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    aura_sync::workspace_meta::save_scope_config(&col_root, Some(&col_scope)).unwrap();
+    aura_sync::workspace_meta::save_scope_config(&folder, Some(&folder_scope)).unwrap();
+
+    let mut req = AuraRequest::new("Get Me", HttpMethod::GET, "{{host}}/me");
+    req.headers.push(HeaderItem::new("X-Pre-Var", "{{dyn_hdr}}"));
+
+    // 1. Direct execute_request after resolve_with_ancestors
+    let (resolved, _) = AuraRequest::resolve_with_ancestors(
+        &req,
+        &[
+            (SettingSource::Collection("API".to_string()), &col_scope),
+            (SettingSource::Folder("Users".to_string()), &folder_scope),
+        ],
+        &GlobalRequestSettings::default(),
+    );
+    let resp = execute_request(&resolved, &TemplateContext::default())
+        .await
+        .expect("resolved request executes");
+    assert_eq!(resp.status, 200);
+    assert_eq!(resp.assertions.len(), 3);
+    assert!(resp.assertions.iter().all(|a| a.passed), "{:#?}", resp.assertions);
+
+    // 2. Disk-backed run_collection_from_paths
+    let report = run_collection_from_paths(
+        &col_root,
+        vec![(req_path, req)],
+        TemplateContext::default(),
+        ExecutionOptions::default(),
+        RunnerConfig {
+            total_iterations: 1,
+            concurrency: 1,
+            delay_ms: 0,
+            ..Default::default()
+        },
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+    assert_eq!(report.total_requests, 1);
+    assert_eq!(report.successful_requests, 1);
+    assert_eq!(report.failed_requests, 0);
+
+    let _ = std::fs::remove_dir_all(&tmp);
 }

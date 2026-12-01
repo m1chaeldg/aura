@@ -7,7 +7,7 @@ use crate::templating_ui::render_template_token;
 use crate::theme::icon;
 use aura_core::graphql::GraphQLSchema;
 use aura_core::grpc::ProtoSchema;
-use aura_core::model::{AuraRequest, HttpMethod, TestAssertion};
+use aura_core::model::{AuraRequest, HttpMethod, ParentScopeConfig, SettingSource, TestAssertion};
 use aura_core::soap::SoapVersion;
 use aura_core::templating::TemplateContext;
 use gpui::*;
@@ -17,6 +17,7 @@ use gpui_kit::component::input::{Editor, EditorState, Input, InputState};
 use gpui_kit::component::resizable::{resizable_panel, v_resizable};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Selectable, Sizable};
 
 mod auth_panel;
@@ -97,10 +98,13 @@ pub enum RequestEditorAction {
     SelectScriptSubTab(ScriptSubTab),
     FocusScript(ScriptSubTab),
     InsertScriptSnippet(bool, &'static str),
+    TogglePreRequestEnabled,
+    TogglePostResponseEnabled,
     // Tests
     FocusTests,
     InsertTestSnippet(&'static str),
     RunTests,
+    ToggleTestsEnabled,
     // Declarative Assertions
     AddAssertion,
     ToggleAssertion(usize),
@@ -175,6 +179,17 @@ impl RequestEditorView {
         ]
     }
 
+    pub const fn scope_tabs() -> &'static [EditorTab] {
+        &[
+            EditorTab::Headers,
+            EditorTab::Auth,
+            EditorTab::Variables,
+            EditorTab::Scripts,
+            EditorTab::Tests,
+            EditorTab::Settings,
+        ]
+    }
+
     pub fn tab_title(tab: EditorTab) -> &'static str {
         match tab {
             EditorTab::Params => "Params",
@@ -203,6 +218,8 @@ impl RequestEditorView {
             &aura_core::model::ResolvedRequestSettings,
             &aura_core::model::ResolvedSettingSources,
         ),
+        is_scope_tab: bool,
+        inherited_scopes: &[(SettingSource, &ParentScopeConfig)],
         setting_timeout_error: Option<&str>,
         setting_max_redirects_error: Option<&str>,
         active_input: Option<&ActiveInputTarget>,
@@ -259,7 +276,12 @@ impl RequestEditorView {
                     .border_color(border_color)
                     .child({
                         let mut bar = TabBar::new("request-editor-tabs");
-                        for tab in Self::available_tabs().iter().copied() {
+                        let tabs = if is_scope_tab {
+                            Self::scope_tabs()
+                        } else {
+                            Self::available_tabs()
+                        };
+                        for tab in tabs.iter().copied() {
                             let is_active = tab == active_tab;
                             let badge = match tab {
                                 EditorTab::Headers if headers_count > 0 => {
@@ -324,6 +346,8 @@ impl RequestEditorView {
                     variable_rows,
                     template_ctx,
                     resolved_settings,
+                    is_scope_tab,
+                    inherited_scopes,
                     setting_timeout_error,
                     setting_max_redirects_error,
                     active_input,
@@ -588,6 +612,47 @@ impl RequestEditorView {
             })
     }
 
+    pub(super) fn render_scope_source_tag(source: &SettingSource) -> Tag {
+        match source {
+            SettingSource::Collection(name) => Tag::info().xsmall().child(format!("COL: {name}")),
+            SettingSource::Folder(name) => Tag::warning().xsmall().child(format!("DIR: {name}")),
+            SettingSource::Request => Tag::secondary().xsmall().child("Request"),
+            SettingSource::Global => Tag::secondary().xsmall().child("Global"),
+        }
+    }
+
+    pub(super) fn render_inherited_container(
+        title: &str,
+        count_label: String,
+        rows: Vec<AnyElement>,
+        border: Hsla,
+        normal: Hsla,
+        cx: &App,
+    ) -> Div {
+        let surface = crate::theme::subtle_surface(cx);
+        let radius = cx.theme().radius;
+        v_flex()
+            .gap_2()
+            .p_3()
+            .rounded(radius)
+            .bg(surface)
+            .border_1()
+            .border_color(border)
+            .child(
+                h_flex()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(normal)
+                            .child(title.to_string()),
+                    )
+                    .child(Tag::secondary().xsmall().child(count_label)),
+            )
+            .child(v_flex().gap_1().children(rows))
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn render_panel_content<V: 'static>(
         tab: EditorTab,
@@ -598,6 +663,8 @@ impl RequestEditorView {
             &aura_core::model::ResolvedRequestSettings,
             &aura_core::model::ResolvedSettingSources,
         ),
+        is_scope_tab: bool,
+        inherited_scopes: &[(SettingSource, &ParentScopeConfig)],
         setting_timeout_error: Option<&str>,
         setting_max_redirects_error: Option<&str>,
         active_input: Option<&ActiveInputTarget>,
@@ -625,6 +692,7 @@ impl RequestEditorView {
         match tab {
             EditorTab::Headers => Self::render_headers_panel(
                 request,
+                inherited_scopes,
                 active_input,
                 inputs,
                 border,
@@ -662,6 +730,7 @@ impl RequestEditorView {
             ),
             EditorTab::Auth => Self::render_auth_panel(
                 request,
+                inherited_scopes,
                 active_input,
                 inputs,
                 border,
@@ -672,6 +741,7 @@ impl RequestEditorView {
             ),
             EditorTab::Variables => Self::render_variables_panel(
                 variable_rows,
+                inherited_scopes,
                 template_ctx,
                 active_input,
                 inputs,
@@ -683,6 +753,7 @@ impl RequestEditorView {
             ),
             EditorTab::Scripts => Self::render_scripts_panel(
                 request,
+                inherited_scopes,
                 variable_rows,
                 template_ctx,
                 active_input,
@@ -698,6 +769,8 @@ impl RequestEditorView {
             ),
             EditorTab::Tests => Self::render_tests_panel(
                 request,
+                inherited_scopes,
+                is_scope_tab,
                 variable_rows,
                 template_ctx,
                 active_input,
@@ -713,6 +786,7 @@ impl RequestEditorView {
             ),
             EditorTab::Settings => Self::render_settings_panel(
                 request,
+                is_scope_tab,
                 resolved_settings.0,
                 resolved_settings.1,
                 setting_timeout_error,

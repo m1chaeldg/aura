@@ -1,4 +1,4 @@
-﻿use super::super::AuraWorkspaceView;
+use super::super::AuraWorkspaceView;
 use crate::input_registry::InputKey;
 use gpui::*;
 
@@ -358,27 +358,6 @@ impl AuraWorkspaceView {
                 InputKey::GlobalSettingMaxRedirects,
                 &g_redirects,
                 "10",
-                false,
-                window,
-                cx,
-                Self::handle_input_event,
-            );
-        }
-
-        if let Some(modal) = &self.state.parent_settings_modal {
-            inputs.ensure_input(
-                InputKey::ParentSettingTimeout,
-                &modal.timeout_draft,
-                "Inherit",
-                false,
-                window,
-                cx,
-                Self::handle_input_event,
-            );
-            inputs.ensure_input(
-                InputKey::ParentSettingMaxRedirects,
-                &modal.max_redirects_draft,
-                "Inherit",
                 false,
                 window,
                 cx,

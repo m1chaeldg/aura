@@ -582,6 +582,7 @@ dependencies = [
  "aura-core",
  "aura-mock",
  "aura-scripting",
+ "aura-sync",
  "base64 0.22.1",
  "bytes",
  "chrono",

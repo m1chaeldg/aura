@@ -2,7 +2,7 @@ use super::{RequestEditorAction, RequestEditorView};
 use crate::app_state::ActiveInputTarget;
 use crate::input_registry::{InputKey, InputRegistry};
 use crate::theme::icon;
-use aura_core::model::{AuraRequest, TestAssertion};
+use aura_core::model::{AuraRequest, ParentScopeConfig, SettingSource, TestAssertion};
 use aura_core::templating::TemplateContext;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
@@ -17,6 +17,8 @@ impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_tests_panel<V: 'static>(
         request: Option<&AuraRequest>,
+        inherited_scopes: &[(SettingSource, &ParentScopeConfig)],
+        is_scope_tab: bool,
         variable_rows: &[(String, String, bool)],
         template_ctx: &TemplateContext,
         active_input: Option<&ActiveInputTarget>,
@@ -31,10 +33,109 @@ impl RequestEditorView {
         on_action: impl Fn(&mut V, RequestEditorAction, &mut Window, &mut Context<V>) + 'static + Copy,
     ) -> Div {
         let tests = request.map(|r| r.scripts.tests.as_str()).unwrap_or("");
+        let tests_enabled = request.map(|r| r.scripts.tests_enabled).unwrap_or(true);
         let decl_rules = request
             .map(|r| r.scripts.assertions.as_slice())
             .unwrap_or(&[]);
         let extractors = request.map(|r| r.extractors.as_slice()).unwrap_or(&[]);
+
+        let radius = cx.theme().radius;
+        let field_bg = cx.theme().background;
+        let view_entity = cx.entity().clone();
+
+        let mut inherited_rows: Vec<AnyElement> = Vec::new();
+        for (src, scope) in inherited_scopes {
+            for rule in scope.scripts.assertions.iter().filter(|a| a.enabled) {
+                inherited_rows.push(
+                    h_flex()
+                        .justify_between()
+                        .gap_2()
+                        .px_2()
+                        .py_1()
+                        .rounded(radius)
+                        .bg(field_bg)
+                        .border_1()
+                        .border_color(border)
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .min_w_0()
+                                .child(Self::render_scope_source_tag(src))
+                                .child(Tag::secondary().xsmall().child("Assert"))
+                                .child(
+                                    div()
+                                        .font_family("monospace")
+                                        .text_xs()
+                                        .text_color(normal)
+                                        .truncate()
+                                        .child(format!(
+                                            "{} {:?} {}",
+                                            rule.expression, rule.operator, rule.expected
+                                        )),
+                                ),
+                        )
+                        .into_any_element(),
+                );
+            }
+            if scope.scripts.tests_enabled && !scope.scripts.tests.trim().is_empty() {
+                let first_line = scope
+                    .scripts
+                    .tests
+                    .lines()
+                    .find(|l| !l.trim().is_empty())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let line_count = scope.scripts.tests.lines().count();
+                inherited_rows.push(
+                    h_flex()
+                        .justify_between()
+                        .gap_2()
+                        .px_2()
+                        .py_1()
+                        .rounded(radius)
+                        .bg(field_bg)
+                        .border_1()
+                        .border_color(border)
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .min_w_0()
+                                .child(Self::render_scope_source_tag(src))
+                                .child(Tag::secondary().xsmall().child("Script"))
+                                .child(
+                                    div()
+                                        .font_family("monospace")
+                                        .text_xs()
+                                        .text_color(normal)
+                                        .max_w(px(320.0))
+                                        .truncate()
+                                        .child(first_line),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(format!("{line_count} ln")),
+                        )
+                        .into_any_element(),
+                );
+            }
+        }
+        let inherited_section = if inherited_rows.is_empty() {
+            None
+        } else {
+            let count = inherited_rows.len();
+            Some(Self::render_inherited_container(
+                "INHERITED FROM COLLECTION / FOLDER",
+                format!("{count} item{}", if count == 1 { "" } else { "s" }),
+                inherited_rows,
+                border,
+                normal,
+                cx,
+            ))
+        };
         let is_focused = matches!(active_input, Some(ActiveInputTarget::TestScript));
 
         let total_tests = assertions.map(|a| a.len()).unwrap_or(0);
@@ -79,17 +180,19 @@ impl RequestEditorView {
                                 cx,
                                 on_action,
                             ))
-                            .child(
-                                Button::new("btn-run-tests")
-                                    .icon(icon(IconName::Play))
-                                    .label("Run Tests")
-                                    .xsmall()
-                                    .success()
-                                    .rounded(ButtonRounded::Small)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        on_action(this, RequestEditorAction::RunTests, window, cx);
-                                    })),
-                            ),
+                            .when(!is_scope_tab, |el| {
+                                el.child(
+                                    Button::new("btn-run-tests")
+                                        .icon(icon(IconName::Play))
+                                        .label("Run Tests")
+                                        .xsmall()
+                                        .success()
+                                        .rounded(ButtonRounded::Small)
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            on_action(this, RequestEditorAction::RunTests, window, cx);
+                                        })),
+                                )
+                            }),
                     ),
             )
             .child(
@@ -98,6 +201,7 @@ impl RequestEditorView {
                     .gap_3()
                     .max_h(px(260.0))
                     .overflow_y_scrollbar()
+                    .when_some(inherited_section, |el, section| el.child(section))
                     .child(Self::render_declarative_assertions_section(
                         decl_rules,
                         active_input,
@@ -108,23 +212,46 @@ impl RequestEditorView {
                         cx,
                         on_action,
                     ))
-                    .child(Self::render_native_extractors_section(
-                        extractors,
-                        active_input,
-                        inputs,
-                        border,
-                        muted,
-                        normal,
-                        cx,
-                        on_action,
-                    )),
+                    .when(!is_scope_tab, |el| {
+                        el.child(Self::render_native_extractors_section(
+                            extractors,
+                            active_input,
+                            inputs,
+                            border,
+                            muted,
+                            normal,
+                            cx,
+                            on_action,
+                        ))
+                    }),
             )
             .child(
-                div()
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(muted)
-                    .child("SCRIPT TESTS (Jasmine / Chai BDD)"),
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(muted)
+                            .child("SCRIPT TESTS (Jasmine / Chai BDD)"),
+                    )
+                    .child(
+                        Checkbox::new("toggle-tests-enabled")
+                            .checked(tests_enabled)
+                            .label("Enabled")
+                            .small()
+                            .on_click(move |_, window, app| {
+                                view_entity.update(app, |this, cx| {
+                                    on_action(
+                                        this,
+                                        RequestEditorAction::ToggleTestsEnabled,
+                                        window,
+                                        cx,
+                                    );
+                                });
+                            }),
+                    ),
             )
             .child(
                 h_flex()

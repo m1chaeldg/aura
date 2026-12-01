@@ -160,6 +160,7 @@ impl From<AuraFileRequest> for AuraRequest {
                 .as_deref()
                 .map(crate::assertions::parse_assert_block)
                 .unwrap_or_default(),
+            ..Default::default()
         };
 
         let settings = RequestSettings {

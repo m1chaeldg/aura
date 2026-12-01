@@ -34,8 +34,9 @@ pub use oauth2::{
     OAuth2TokenResult,
 };
 pub use runner::{
-    run_collection, run_collection_with_cancel, run_collection_with_options, LoadProfileMode,
-    LoadStage, ResolvedSchedule, RunnerConfig, RunnerExecutionRecord, RunnerReport, SlaThresholds,
+    resolve_request_with_disk_scopes, run_collection, run_collection_from_paths,
+    run_collection_with_cancel, run_collection_with_options, LoadProfileMode, LoadStage,
+    ResolvedSchedule, RunnerConfig, RunnerExecutionRecord, RunnerReport, SlaThresholds,
     SlaViolation, SynchronizingTimerConfig,
 };
 pub use runner_reporting::{

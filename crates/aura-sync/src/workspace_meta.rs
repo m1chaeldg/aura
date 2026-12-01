@@ -1,9 +1,11 @@
 use anyhow::{anyhow, Context, Result};
-use aura_core::model::InheritableSettings;
+use aura_core::model::{
+    AuthConfig, HeaderItem, InheritableSettings, ParentScopeConfig, ScriptConfig,
+};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Item in the workspace hierarchy order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -314,41 +316,73 @@ fn find_order_list_mut<'a>(
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct CollectionSettingsFile {
-    #[serde(default)]
+struct DirectoryScopeFile {
+    #[serde(default, skip_serializing_if = "InheritableSettings::is_empty")]
     settings: InheritableSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    auth: Option<AuthConfig>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    headers: Vec<HeaderItem>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    variables: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    disabled_variables: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "ScriptConfig::is_empty")]
+    scripts: ScriptConfig,
 }
 
-/// Loads collection-level inheritable settings from `settings.toml` in `collection_root`.
-/// Returns `None` if `settings.toml` does not exist or has no overrides.
-pub fn load_collection_settings(collection_root: &Path) -> Option<InheritableSettings> {
-    let path = collection_root.join("settings.toml");
-    let content = fs::read_to_string(&path).ok()?;
-    let parsed: CollectionSettingsFile = toml::from_str(&content).ok()?;
-    if parsed.settings.is_empty() {
-        None
-    } else {
-        Some(parsed.settings)
+impl From<DirectoryScopeFile> for ParentScopeConfig {
+    fn from(f: DirectoryScopeFile) -> Self {
+        Self {
+            settings: f.settings,
+            auth: f.auth,
+            headers: f.headers,
+            variables: f.variables,
+            disabled_variables: f.disabled_variables,
+            scripts: f.scripts,
+        }
     }
 }
 
-/// Saves collection-level inheritable settings to `settings.toml` in `collection_root`.
-/// Removes `settings.toml` if `settings` is `None` or empty.
-pub fn save_collection_settings(
-    collection_root: &Path,
-    settings: Option<&InheritableSettings>,
-) -> Result<()> {
-    let path = collection_root.join("settings.toml");
-    match settings.filter(|s| !s.is_empty()) {
-        Some(s) => {
-            if !collection_root.exists() {
-                fs::create_dir_all(collection_root)?;
+impl From<&ParentScopeConfig> for DirectoryScopeFile {
+    fn from(c: &ParentScopeConfig) -> Self {
+        Self {
+            settings: c.settings.clone(),
+            auth: c.auth.clone(),
+            headers: c.headers.clone(),
+            variables: c.variables.clone(),
+            disabled_variables: c.disabled_variables.clone(),
+            scripts: c.scripts.clone(),
+        }
+    }
+}
+
+/// Loads collection or folder-level scope config from `<dir>/settings.toml`.
+/// Returns `None` if `settings.toml` does not exist or has no overrides.
+pub fn load_scope_config(dir: &Path) -> Option<ParentScopeConfig> {
+    let path = dir.join("settings.toml");
+    let content = fs::read_to_string(&path).ok()?;
+    let parsed: DirectoryScopeFile = toml::from_str(&content).ok()?;
+    let cfg: ParentScopeConfig = parsed.into();
+    if cfg.is_empty() {
+        None
+    } else {
+        Some(cfg)
+    }
+}
+
+/// Saves collection or folder-level scope config to `<dir>/settings.toml`.
+/// Removes `settings.toml` if `config` is `None` or empty.
+pub fn save_scope_config(dir: &Path, config: Option<&ParentScopeConfig>) -> Result<()> {
+    let path = dir.join("settings.toml");
+    match config.filter(|c| !c.is_empty()) {
+        Some(c) => {
+            if !dir.exists() {
+                fs::create_dir_all(dir)?;
             }
-            let file = CollectionSettingsFile {
-                settings: s.clone(),
-            };
-            let content = toml::to_string_pretty(&file)
-                .context("Failed to serialize collection settings.toml")?;
+            let file = DirectoryScopeFile::from(c);
+            let content =
+                toml::to_string_pretty(&file).context("Failed to serialize settings.toml")?;
             fs::write(&path, content)
                 .with_context(|| format!("Failed to write {}", path.display()))?;
         }
@@ -360,4 +394,103 @@ pub fn save_collection_settings(
         }
     }
     Ok(())
+}
+
+/// Walks from `collection_root` through each folder segment down to `target_path`'s parent directory,
+/// returning `(dir_name, dir_path, ParentScopeConfig)` in top-down order.
+pub fn load_ancestor_scopes(
+    collection_root: &Path,
+    target_path: &Path,
+) -> Vec<(String, PathBuf, ParentScopeConfig)> {
+    if target_path == collection_root {
+        return Vec::new();
+    }
+    let Some(stop_dir) = target_path.parent() else {
+        return Vec::new();
+    };
+    let Ok(rel) = stop_dir.strip_prefix(collection_root) else {
+        return Vec::new();
+    };
+
+    let mut out = Vec::new();
+    if let Some(cfg) = load_scope_config(collection_root) {
+        let col_name = WorkspaceMetadata::load_collection_from_disk(collection_root)
+            .ok()
+            .map(|m| m.name)
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| {
+                collection_root
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Collection")
+                    .to_string()
+            });
+        out.push((col_name, collection_root.to_path_buf(), cfg));
+    }
+
+    let mut cur = collection_root.to_path_buf();
+    for comp in rel.components() {
+        if let Component::Normal(seg) = comp {
+            cur.push(seg);
+            if let Some(cfg) = load_scope_config(&cur) {
+                let folder_name = seg.to_string_lossy().to_string();
+                out.push((folder_name, cur.clone(), cfg));
+            }
+        }
+    }
+
+    out
+}
+
+/// Recursively discovers all `settings.toml` scope configs under `root` (skipping ignored dirs).
+pub fn load_all_scope_configs(root: &Path) -> HashMap<PathBuf, ParentScopeConfig> {
+    let mut map = HashMap::new();
+    if !root.exists() || !root.is_dir() {
+        return map;
+    }
+    collect_scope_configs_recursive(root, &mut map);
+    map
+}
+
+fn collect_scope_configs_recursive(dir: &Path, out: &mut HashMap<PathBuf, ParentScopeConfig>) {
+    if let Some(cfg) = load_scope_config(dir) {
+        out.insert(dir.to_path_buf(), cfg);
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if is_ignored_workspace_dir(&name_str) {
+            continue;
+        }
+        collect_scope_configs_recursive(&path, out);
+    }
+}
+
+/// Loads collection-level inheritable settings from `settings.toml` in `collection_root`.
+/// Returns `None` if `settings.toml` does not exist or has no overrides.
+pub fn load_collection_settings(collection_root: &Path) -> Option<InheritableSettings> {
+    let cfg = load_scope_config(collection_root)?;
+    if cfg.settings.is_empty() {
+        None
+    } else {
+        Some(cfg.settings)
+    }
+}
+
+/// Saves collection-level inheritable settings to `settings.toml` in `collection_root`.
+/// Removes `settings.toml` if `settings` is `None` or empty and no other scope fields exist.
+pub fn save_collection_settings(
+    collection_root: &Path,
+    settings: Option<&InheritableSettings>,
+) -> Result<()> {
+    let mut cfg = load_scope_config(collection_root).unwrap_or_default();
+    cfg.settings = settings.cloned().unwrap_or_default();
+    save_scope_config(collection_root, Some(&cfg))
 }

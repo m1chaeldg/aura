@@ -1,10 +1,31 @@
-use super::{AuraAppState, ParentSettingsModalState};
+use super::AuraAppState;
 use aura_core::model::{
-    AuraRequest, ResolvedRequestSettings, ResolvedSettingSources, SettingSource,
+    AuraRequest, InheritableSettings, ParentScopeConfig, ResolvedRequestSettings,
+    ResolvedSettingSources, SettingSource,
 };
 use std::path::Path;
 
 impl AuraAppState {
+    pub fn toggle_pre_request_enabled(&mut self) {
+        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
+            tab.request.scripts.pre_request_enabled = !tab.request.scripts.pre_request_enabled;
+            tab.mark_dirty(true);
+        }
+    }
+
+    pub fn toggle_post_response_enabled(&mut self) {
+        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
+            tab.request.scripts.post_response_enabled = !tab.request.scripts.post_response_enabled;
+            tab.mark_dirty(true);
+        }
+    }
+
+    pub fn toggle_tests_enabled(&mut self) {
+        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
+            tab.request.scripts.tests_enabled = !tab.request.scripts.tests_enabled;
+            tab.mark_dirty(true);
+        }
+    }
     pub fn append_script_snippet(&mut self, is_pre_request: bool, snippet: &str) {
         if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
             let target = if is_pre_request {
@@ -43,19 +64,25 @@ impl AuraAppState {
     }
 
     pub fn run_active_tests(&mut self) -> Result<usize, String> {
-        let result = if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-            if tab.request.scripts.tests.trim().is_empty()
-                && tab.request.scripts.assertions.is_empty()
-            {
+        let resolved_req = self
+            .tabs
+            .get(self.active_tab_index)
+            .map(|tab| self.resolved_request_for_execution(&tab.request, tab.file_path.as_deref()));
+        let result = if let (Some(tab), Some(resolved)) =
+            (self.tabs.get_mut(self.active_tab_index), resolved_req)
+        {
+            let run_script =
+                resolved.scripts.tests_enabled && !resolved.scripts.tests.trim().is_empty();
+            if !run_script && resolved.scripts.assertions.is_empty() {
                 return Err("No declarative assertions or test script defined".to_string());
             }
             if let Some(ref mut resp) = tab.response {
                 let mut combined_assertions = aura_core::assertions::evaluate_assertions(
-                    &tab.request.scripts.assertions,
+                    &resolved.scripts.assertions,
                     resp,
                 );
-                if !tab.request.scripts.tests.trim().is_empty() {
-                    let working_vars = tab.request.variables.clone();
+                if run_script {
+                    let working_vars = resolved.variables.clone();
                     let mut script_rt = aura_scripting::AuraScriptRuntime::new(working_vars)
                         .map_err(|e| format!("Script runtime error: {e}"))?;
                     script_rt
@@ -66,7 +93,7 @@ impl AuraAppState {
                             resp.duration_ms,
                         )
                         .map_err(|e| format!("Response injection error: {e}"))?;
-                    match script_rt.run(&tab.request.scripts.tests) {
+                    match script_rt.run(&resolved.scripts.tests) {
                         Ok(test_res) => {
                             combined_assertions.extend(test_res.test_assertions);
                             resp.console_logs.extend(test_res.console_logs);
@@ -223,29 +250,39 @@ impl AuraAppState {
         self.setting_max_redirects_error = None;
     }
 
+    /// Returns top-down ancestor scopes (`[Collection, OuterFolder, ..., InnerFolder]`) for
+    /// `file_path`, or falls back to the active collection root when `file_path` is `None`.
+    pub fn ancestor_scopes_for_tab_or_path(
+        &self,
+        file_path: Option<&Path>,
+    ) -> Vec<(SettingSource, &ParentScopeConfig)> {
+        if let Some(p) = file_path {
+            return self.workspace_store.ancestor_scopes_for_path(p);
+        }
+        if let Some(col) = self.workspace_store.active_collection() {
+            if let Some(cfg) = self.workspace_store.scope_configs.get(&col.root_path) {
+                return vec![(SettingSource::Collection(col.name.clone()), cfg)];
+            }
+        }
+        Vec::new()
+    }
+
     /// Resolves effective request settings for `request` at `file_path` using:
-    /// Request -> Parent Collection -> Global Settings.
+    /// Request -> Inner Folder -> ... -> Outer Folder -> Collection -> Global Settings.
     pub fn resolve_request_settings(
         &self,
         request: &AuraRequest,
         file_path: Option<&Path>,
     ) -> (ResolvedRequestSettings, ResolvedSettingSources) {
-        let collection = file_path
-            .and_then(|p| self.workspace_store.collection_for_path(p))
-            .or_else(|| self.workspace_store.active_collection());
-
-        if let Some(col) = collection {
-            if let Some(col_settings) = &col.settings {
-                let chain = [(SettingSource::Collection(col.name.clone()), col_settings)];
-                return request
-                    .settings
-                    .resolve_with_sources(&chain, &self.global_request_settings);
-            }
-        }
-
+        let ancestors = self.ancestor_scopes_for_tab_or_path(file_path);
+        let chain: Vec<(SettingSource, &InheritableSettings)> = ancestors
+            .iter()
+            .rev()
+            .map(|(src, cfg)| (src.clone(), &cfg.settings))
+            .collect();
         request
             .settings
-            .resolve_with_sources(&[], &self.global_request_settings)
+            .resolve_with_sources(&chain, &self.global_request_settings)
     }
 
     /// Resolves effective request settings for the currently active tab.
@@ -253,27 +290,31 @@ impl AuraAppState {
         &self,
     ) -> (ResolvedRequestSettings, ResolvedSettingSources) {
         if let Some(tab) = self.tabs.get(self.active_tab_index) {
-            self.resolve_request_settings(&tab.request, tab.file_path.as_deref())
+            let scope_or_file = tab
+                .scope_dir()
+                .map(|p| p.as_path())
+                .or(tab.file_path.as_deref());
+            self.resolve_request_settings(&tab.request, scope_or_file)
         } else {
             let dummy = aura_core::model::RequestSettings::default();
             dummy.resolve_with_sources(&[], &self.global_request_settings)
         }
     }
 
-    /// Returns a cloned `AuraRequest` with its `settings` populated with all inherited/resolved values
-    /// for execution (HTTP, WebSocket, SSE, gRPC).
+    /// Returns a cloned `AuraRequest` populated with all inherited headers, variables, auth,
+    /// scripts, declarative assertions, and settings for execution (HTTP, WebSocket, SSE, gRPC).
     pub fn resolved_request_for_execution(
         &self,
         request: &AuraRequest,
         file_path: Option<&Path>,
     ) -> AuraRequest {
-        let (resolved, _) = self.resolve_request_settings(request, file_path);
-        let mut out = request.clone();
-        out.settings.verify_ssl = Some(resolved.verify_ssl);
-        out.settings.follow_redirects = Some(resolved.follow_redirects);
-        out.settings.max_redirects = Some(resolved.max_redirects);
-        out.settings.timeout_ms = Some(resolved.timeout_ms);
-        out
+        let ancestors = self.ancestor_scopes_for_tab_or_path(file_path);
+        let (resolved, _) = AuraRequest::resolve_with_ancestors(
+            request,
+            &ancestors,
+            &self.global_request_settings,
+        );
+        resolved
     }
 
     pub fn update_setting_timeout(&mut self, text: &str) -> bool {
@@ -463,63 +504,6 @@ impl AuraAppState {
                 false
             }
         }
-    }
-
-    pub fn open_parent_settings_modal(&mut self, target_path: &Path) {
-        let Some(col) = self.workspace_store.collection_for_path(target_path) else {
-            return;
-        };
-        let settings = col.settings.clone().unwrap_or_default();
-        let title = format!("Collection Settings: {}", col.name);
-        let timeout_draft = settings
-            .timeout_ms
-            .map(|v| v.to_string())
-            .unwrap_or_default();
-        let max_redirects_draft = settings
-            .max_redirects
-            .map(|v| v.to_string())
-            .unwrap_or_default();
-
-        self.parent_settings_modal = Some(ParentSettingsModalState {
-            collection_root: col.root_path.clone(),
-            target_path: target_path.to_path_buf(),
-            is_collection_root: true,
-            title,
-            settings,
-            timeout_draft,
-            timeout_error: None,
-            max_redirects_draft,
-            max_redirects_error: None,
-        });
-    }
-
-    pub fn save_parent_settings_modal(&mut self) -> anyhow::Result<()> {
-        let Some(modal) = self.parent_settings_modal.as_ref() else {
-            return Ok(());
-        };
-        if modal.timeout_error.is_some() || modal.max_redirects_error.is_some() {
-            anyhow::bail!("Fix validation errors before saving");
-        }
-        let collection_root = modal.collection_root.clone();
-        let new_settings = if modal.settings.is_empty() {
-            None
-        } else {
-            Some(modal.settings.clone())
-        };
-
-        aura_sync::workspace_meta::save_collection_settings(
-            &collection_root,
-            new_settings.as_ref(),
-        )?;
-        if let Some(col) = self
-            .workspace_store
-            .collection_for_path_mut(&collection_root)
-        {
-            col.settings = new_settings;
-        }
-        self.parent_settings_modal = None;
-        self.status_message = Some("Saved collection settings (settings.toml)".to_string());
-        Ok(())
     }
 
     pub fn toggle_setting_inherit_auth(&mut self) {

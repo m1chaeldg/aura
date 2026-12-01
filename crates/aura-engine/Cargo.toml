@@ -7,6 +7,7 @@ edition.workspace = true
 aura-core = { path = "../aura-core" }
 aura-mock = { path = "../aura-mock" }
 aura-scripting = { path = "../aura-scripting" }
+aura-sync = { path = "../aura-sync" }
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "stream", "rustls-tls"] }
 tokio = { version = "1", features = ["full"] }
 dirs = "5"
