@@ -55,6 +55,8 @@ pub struct AuraPreferences {
     pub last_update_check_epoch: Option<i64>,
     #[serde(default)]
     pub ai: AiPreferences,
+    #[serde(default)]
+    pub default_request_settings: aura_core::model::GlobalRequestSettings,
 }
 
 /// Protocol kind for HTTP-based AI endpoints.
@@ -208,6 +210,7 @@ impl Default for AuraPreferences {
             update_check_frequency: UpdateCheckFrequency::default(),
             last_update_check_epoch: None,
             ai: AiPreferences::default(),
+            default_request_settings: aura_core::model::GlobalRequestSettings::default(),
         }
     }
 }

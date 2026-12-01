@@ -76,8 +76,8 @@ fn test_roundtrip_variables_assert_tests_settings() {
     );
 
     let req = cst.to_request().expect("To request");
-    assert_eq!(req.settings.max_redirects, 10);
-    assert_eq!(req.settings.timeout_ms, 0);
+    assert_eq!(req.settings.max_redirects, Some(10));
+    assert_eq!(req.settings.timeout_ms, Some(0));
     assert_eq!(req.variables.get("item_id").unwrap(), "item_999");
     assert_eq!(req.variables.get("api_mode").unwrap(), "strict");
     assert!(req.assert.unwrap().contains("response.status === 200"));
@@ -199,4 +199,20 @@ fn test_disabled_variables_roundtrip_with_tilde() {
     let spec = aura_parser::request_to_spec(&req);
     assert!(spec.contains("active_var = \"yes\""));
     assert!(spec.contains("muted_var~ = \"no\""));
+}
+
+#[test]
+fn test_omitted_settings_default_to_none_for_inheritance() {
+    let input = "version = \"1.0\"\nname = \"Inherit Test\"\nmethod = \"GET\"\nurl = \"https://api.example.com\"\n\n[settings]\ntimeout_ms = 2500\n";
+    let req = aura_parser::parse_request(input).expect("parse_request");
+    assert_eq!(req.settings.verify_ssl, None);
+    assert_eq!(req.settings.follow_redirects, None);
+    assert_eq!(req.settings.max_redirects, None);
+    assert_eq!(req.settings.timeout_ms, Some(2500));
+
+    let spec = aura_parser::request_to_spec(&req);
+    assert!(spec.contains("timeout_ms = 2500"));
+    assert!(!spec.contains("verify_ssl"));
+    assert!(!spec.contains("follow_redirects"));
+    assert!(!spec.contains("max_redirects"));
 }

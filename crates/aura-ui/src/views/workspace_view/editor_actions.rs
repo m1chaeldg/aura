@@ -1,4 +1,5 @@
 use super::AuraWorkspaceView;
+use crate::input_registry::InputKey;
 use crate::views::RequestEditorAction;
 use gpui::*;
 
@@ -361,6 +362,26 @@ impl AuraWorkspaceView {
             RequestEditorAction::ToggleSettingInheritAuth => {
                 self.state.toggle_setting_inherit_auth();
             }
+            RequestEditorAction::ResetSettingTimeout => {
+                self.state.reset_setting_timeout();
+                let (resolved, _) = self.state.resolve_active_request_settings();
+                if let Some(input) = self.inputs.get_input(&InputKey::SettingTimeout) {
+                    input.update(cx, |s, cx| s.set_value(resolved.timeout_ms.to_string(), window, cx));
+                }
+            }
+            RequestEditorAction::ResetSettingMaxRedirects => {
+                self.state.reset_setting_max_redirects();
+                let (resolved, _) = self.state.resolve_active_request_settings();
+                if let Some(input) = self.inputs.get_input(&InputKey::SettingMaxRedirects) {
+                    input.update(cx, |s, cx| s.set_value(resolved.max_redirects.to_string(), window, cx));
+                }
+            }
+            RequestEditorAction::ResetSettingFollowRedirects => {
+                self.state.reset_setting_follow_redirects();
+            }
+            RequestEditorAction::ResetSettingVerifySsl => {
+                self.state.reset_setting_verify_ssl();
+            }
             RequestEditorAction::IntrospectGraphQLSchema => {
                 let Some(tab) = self.state.active_tab().cloned() else {
                     return;
@@ -490,7 +511,8 @@ impl AuraWorkspaceView {
                     .filter(|h| h.enabled)
                     .map(|h| (ctx.render(&h.key), ctx.render(&h.value)))
                     .collect();
-                let verify_ssl = tab.request.settings.verify_ssl;
+                let (resolved_settings, _) = self.state.resolve_active_request_settings();
+                let verify_ssl = resolved_settings.verify_ssl;
                 self.state.status_message = Some(format!("Reflecting gRPC services on {url}..."));
                 cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                     let mut cx = cx.clone();

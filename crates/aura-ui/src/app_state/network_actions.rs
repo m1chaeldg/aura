@@ -176,7 +176,9 @@ impl AuraAppState {
         } else {
             None
         };
-        generate_snippet(&tab.request, ctx.as_ref(), self.codegen_language)
+        let resolved_req =
+            self.resolved_request_for_execution(&tab.request, tab.file_path.as_deref());
+        generate_snippet(&resolved_req, ctx.as_ref(), self.codegen_language)
     }
 
     pub fn set_codegen_language(&mut self, lang: CodegenLanguage) {

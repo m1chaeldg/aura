@@ -231,7 +231,7 @@ pub fn generate_snippet(
 fn gen_curl(req: &AuraRequest, prep: &PreparedRequest) -> String {
     let mut lines = vec![format!("curl --request {} \\", prep.method)];
     lines.push(format!("  --url {} \\", sh_quote(&prep.full_url)));
-    if !req.settings.verify_ssl {
+    if !req.settings.effective_verify_ssl() {
         lines.push("  --insecure \\".to_string());
     }
     if let Some(ref proxy) = req.settings.proxy {

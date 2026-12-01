@@ -83,8 +83,13 @@ impl AuraWorkspaceView {
         cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
-                let (entries, profiles) = bg_task.await;
+                let (mut entries, profiles) = bg_task.await;
                 let _ = this.update(&mut cx, |this, cx| {
+                    for entry in &mut entries {
+                        entry.request = this
+                            .state
+                            .resolved_request_for_execution(&entry.request, Some(&entry.abs_path));
+                    }
                     this.state.load_discovered_requests = entries;
                     this.state.apply_overrides_to_discovered_requests();
                     this.state.load_saved_profiles = profiles;

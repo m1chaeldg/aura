@@ -651,16 +651,22 @@ impl AuraAppState {
             ActiveInputTarget::VariableValue(idx) => {
                 tab.variable_rows.get(*idx).map(|(_, v, _)| v.clone())
             }
-            ActiveInputTarget::SettingTimeout => Some(
-                self.setting_timeout_draft
-                    .clone()
-                    .unwrap_or_else(|| tab.request.settings.timeout_ms.to_string()),
-            ),
-            ActiveInputTarget::SettingMaxRedirects => Some(
-                self.setting_max_redirects_draft
-                    .clone()
-                    .unwrap_or_else(|| tab.request.settings.max_redirects.to_string()),
-            ),
+            ActiveInputTarget::SettingTimeout => {
+                let (resolved, _) = self.resolve_active_request_settings();
+                Some(
+                    self.setting_timeout_draft
+                        .clone()
+                        .unwrap_or_else(|| resolved.timeout_ms.to_string()),
+                )
+            }
+            ActiveInputTarget::SettingMaxRedirects => {
+                let (resolved, _) = self.resolve_active_request_settings();
+                Some(
+                    self.setting_max_redirects_draft
+                        .clone()
+                        .unwrap_or_else(|| resolved.max_redirects.to_string()),
+                )
+            }
         }
     }
 

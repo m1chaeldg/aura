@@ -27,6 +27,19 @@ mod workspace_tabs;
 pub use protocols::WsdlImportDialogState;
 pub use types::*;
 
+#[derive(Debug, Clone)]
+pub struct ParentSettingsModalState {
+    pub collection_root: std::path::PathBuf,
+    pub target_path: std::path::PathBuf,
+    pub is_collection_root: bool,
+    pub title: String,
+    pub settings: aura_core::model::InheritableSettings,
+    pub timeout_draft: String,
+    pub timeout_error: Option<String>,
+    pub max_redirects_draft: String,
+    pub max_redirects_error: Option<String>,
+}
+
 /// Main application state for UI
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuraAppState {
@@ -183,6 +196,18 @@ pub struct AuraAppState {
     pub update_status_message: Option<String>,
     #[serde(default)]
     pub ai_prefs: crate::preferences::AiPreferences,
+    #[serde(default)]
+    pub global_request_settings: aura_core::model::GlobalRequestSettings,
+    #[serde(skip)]
+    pub global_timeout_draft: Option<String>,
+    #[serde(skip)]
+    pub global_timeout_error: Option<String>,
+    #[serde(skip)]
+    pub global_max_redirects_draft: Option<String>,
+    #[serde(skip)]
+    pub global_max_redirects_error: Option<String>,
+    #[serde(skip)]
+    pub parent_settings_modal: Option<ParentSettingsModalState>,
     #[serde(skip)]
     pub is_ai_drawer_open: bool,
     #[serde(skip)]
@@ -528,6 +553,12 @@ impl Default for AuraAppState {
             update_available: None,
             update_status_message: None,
             ai_prefs: crate::preferences::AiPreferences::default(),
+            global_request_settings: aura_core::model::GlobalRequestSettings::default(),
+            global_timeout_draft: None,
+            global_timeout_error: None,
+            global_max_redirects_draft: None,
+            global_max_redirects_error: None,
+            parent_settings_modal: None,
             is_ai_drawer_open: false,
             ai_chat_history: Vec::new(),
             ai_prompt_draft: String::new(),
@@ -1764,31 +1795,31 @@ mod tests {
     fn test_settings_validation_rejects_invalid_and_accepts_valid() {
         let mut state = AuraAppState::new();
         state.new_request();
-        assert_eq!(state.tabs[0].request.settings.timeout_ms, 0);
+        assert_eq!(state.tabs[0].request.settings.timeout_ms, None);
 
         assert!(!state.update_setting_timeout("abc"));
         assert!(state.setting_timeout_error.is_some());
-        assert_eq!(state.tabs[0].request.settings.timeout_ms, 0);
+        assert_eq!(state.tabs[0].request.settings.timeout_ms, None);
 
         assert!(!state.update_setting_timeout("50"));
         assert!(state.setting_timeout_error.is_some());
-        assert_eq!(state.tabs[0].request.settings.timeout_ms, 0);
+        assert_eq!(state.tabs[0].request.settings.timeout_ms, None);
 
         assert!(state.update_setting_timeout("5000"));
         assert!(state.setting_timeout_error.is_none());
-        assert_eq!(state.tabs[0].request.settings.timeout_ms, 5000);
+        assert_eq!(state.tabs[0].request.settings.timeout_ms, Some(5000));
 
         assert!(state.update_setting_timeout("0"));
         assert!(state.setting_timeout_error.is_none());
-        assert_eq!(state.tabs[0].request.settings.timeout_ms, 0);
+        assert_eq!(state.tabs[0].request.settings.timeout_ms, Some(0));
 
         assert!(!state.update_setting_max_redirects("99"));
         assert!(state.setting_max_redirects_error.is_some());
-        assert_eq!(state.tabs[0].request.settings.max_redirects, 10);
+        assert_eq!(state.tabs[0].request.settings.max_redirects, None);
 
         assert!(state.update_setting_max_redirects("5"));
         assert!(state.setting_max_redirects_error.is_none());
-        assert_eq!(state.tabs[0].request.settings.max_redirects, 5);
+        assert_eq!(state.tabs[0].request.settings.max_redirects, Some(5));
     }
 
     #[test]

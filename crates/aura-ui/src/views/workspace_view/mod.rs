@@ -73,6 +73,7 @@ impl AuraWorkspaceView {
         view.state.update_check_frequency = prefs.update_check_frequency;
         view.state.last_update_check_epoch = prefs.last_update_check_epoch;
         view.state.ai_prefs = prefs.ai.clone();
+        view.state.global_request_settings = prefs.default_request_settings.clone();
         if view.state.ai_prefs.cli_profiles.is_empty() {
             view.spawn_ai_discovery(cx);
         }
@@ -215,6 +216,7 @@ impl AuraWorkspaceView {
         prefs.cookie_jar = self.state.cookie_jar.clone();
         prefs.update_check_frequency = self.state.update_check_frequency;
         prefs.last_update_check_epoch = self.state.last_update_check_epoch;
+        prefs.default_request_settings = self.state.global_request_settings.clone();
         if let Some(ref root) = self.state.workspace_store.workspace_root {
             prefs.last_workspace_path = Some(root.clone());
         }

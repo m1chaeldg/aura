@@ -13,6 +13,7 @@ use gpui_kit::component::dialog::{Dialog, DialogFooter};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Sizable, ThemeStyled as _, h_flex, v_flex};
 
@@ -533,6 +534,93 @@ impl AuraWorkspaceView {
                                         },
                                     ),
                             )
+                            .child({
+                                let g = &self.state.global_request_settings;
+                                let danger = cx.theme().danger;
+                                let timeout_err = self.state.global_timeout_error.clone();
+                                let redirects_err = self.state.global_max_redirects_error.clone();
+                                v_flex()
+                                    .gap_2()
+                                    .p_3()
+                                    .rounded(radius)
+                                    .border_1()
+                                    .border_color(border)
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(fg)
+                                            .child("Default Request Settings (Global)"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child("Fallback defaults when not set on a request or parent collection."),
+                                    )
+                                    .child(
+                                        h_flex()
+                                            .justify_between()
+                                            .items_center()
+                                            .child(div().text_xs().text_color(fg).child("Verify SSL Certificates"))
+                                            .child(
+                                                Switch::new("global-verify-ssl-sw")
+                                                    .checked(g.verify_ssl)
+                                                    .small()
+                                                    .on_change(cx.listener(|this, _, _window, cx| {
+                                                        this.state.global_request_settings.verify_ssl =
+                                                            !this.state.global_request_settings.verify_ssl;
+                                                        this.save_preferences_sync();
+                                                        cx.notify();
+                                                    })),
+                                            ),
+                                    )
+                                    .child(
+                                        h_flex()
+                                            .justify_between()
+                                            .items_center()
+                                            .child(div().text_xs().text_color(fg).child("Follow Redirects"))
+                                            .child(
+                                                Switch::new("global-follow-redirects-sw")
+                                                    .checked(g.follow_redirects)
+                                                    .small()
+                                                    .on_change(cx.listener(|this, _, _window, cx| {
+                                                        this.state.global_request_settings.follow_redirects =
+                                                            !this.state.global_request_settings.follow_redirects;
+                                                        this.save_preferences_sync();
+                                                        cx.notify();
+                                                    })),
+                                            ),
+                                    )
+                                    .child(
+                                        h_flex()
+                                            .justify_between()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(div().text_xs().text_color(fg).child("Max Redirects (0 - 50)"))
+                                            .when_some(
+                                                self.inputs.get_input(&InputKey::GlobalSettingMaxRedirects),
+                                                |el, inp| el.child(div().w(px(120.0)).child(Input::new(inp).xsmall())),
+                                            ),
+                                    )
+                                    .when_some(redirects_err, |el, err| {
+                                        el.child(div().text_xs().text_color(danger).child(err))
+                                    })
+                                    .child(
+                                        h_flex()
+                                            .justify_between()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(div().text_xs().text_color(fg).child("Timeout ms (0 = unlimited)"))
+                                            .when_some(
+                                                self.inputs.get_input(&InputKey::GlobalSettingTimeout),
+                                                |el, inp| el.child(div().w(px(120.0)).child(Input::new(inp).xsmall())),
+                                            ),
+                                    )
+                                    .when_some(timeout_err, |el, err| {
+                                        el.child(div().text_xs().text_color(danger).child(err))
+                                    })
+                            })
                             }),
                     )
                     .footer(
@@ -560,6 +648,150 @@ impl AuraWorkspaceView {
                                     .rounded(ButtonRounded::Medium)
                                     .on_click(cx.listener(|this, _, _window, cx| {
                                         this.state.is_settings_modal_open = false;
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+            )
+        })
+        .when_some(self.state.parent_settings_modal.clone(), |el, modal| {
+            let view_close = cx.entity().clone();
+            let view_tri = cx.entity().clone();
+            let fg = cx.theme().foreground;
+            let muted = cx.theme().muted_foreground;
+            let border = cx.theme().border;
+            let danger = cx.theme().danger;
+            let radius = cx.theme().radius;
+
+            let tri_state_row = |id_prefix: &'static str,
+                                 label: &'static str,
+                                 val: Option<bool>,
+                                 on_select: fn(&mut AuraWorkspaceView, Option<bool>, &mut Context<AuraWorkspaceView>)| {
+                let options = [(None, "Inherit"), (Some(true), "Enabled"), (Some(false), "Disabled")];
+                let mut btns = h_flex().gap_1();
+                for (idx, (opt_val, opt_label)) in options.iter().enumerate() {
+                    let active = val == *opt_val;
+                    let chosen = *opt_val;
+                    let entity = view_tri.clone();
+                    let btn = Button::new(ElementId::Name(format!("{id_prefix}-{idx}").into()))
+                        .label(*opt_label)
+                        .xsmall()
+                        .rounded(ButtonRounded::Small)
+                        .on_click(move |_, _window, app| {
+                            let _ = entity.update(app, |this, cx| {
+                                on_select(this, chosen, cx);
+                            });
+                        });
+                    btns = btns.child(if active { btn.primary() } else { btn.outline() });
+                }
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(div().text_xs().text_color(fg).child(label))
+                    .child(btns)
+            };
+
+            el.child(
+                Dialog::new(cx)
+                    .w(px(460.0))
+                    .title(modal.title.clone())
+                    .on_close(move |_, _window, app| {
+                        let _ = view_close.update(app, |this, cx| {
+                            this.state.parent_settings_modal = None;
+                            cx.notify();
+                        });
+                    })
+                    .child(
+                        v_flex()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child("Requests inside this container inherit these settings unless overridden. Leave fields as Inherit/empty to fall back to the parent or global defaults."),
+                            )
+                            .child(
+                                v_flex()
+                                    .gap_2p5()
+                                    .p_3()
+                                    .rounded(radius)
+                                    .border_1()
+                                    .border_color(border)
+                                    .child(tri_state_row(
+                                        "parent-verify-ssl",
+                                        "Verify SSL Certificates",
+                                        modal.settings.verify_ssl,
+                                        |this, v, cx| {
+                                            if let Some(m) = this.state.parent_settings_modal.as_mut() {
+                                                m.settings.verify_ssl = v;
+                                            }
+                                            cx.notify();
+                                        },
+                                    ))
+                                    .child(tri_state_row(
+                                        "parent-follow-redirects",
+                                        "Follow Redirects",
+                                        modal.settings.follow_redirects,
+                                        |this, v, cx| {
+                                            if let Some(m) = this.state.parent_settings_modal.as_mut() {
+                                                m.settings.follow_redirects = v;
+                                            }
+                                            cx.notify();
+                                        },
+                                    ))
+                                    .child(
+                                        h_flex()
+                                            .justify_between()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(div().text_xs().text_color(fg).child("Max Redirects (0 - 50)"))
+                                            .when_some(
+                                                self.inputs.get_input(&InputKey::ParentSettingMaxRedirects),
+                                                |el, inp| el.child(div().w(px(120.0)).child(Input::new(inp).xsmall())),
+                                            ),
+                                    )
+                                    .when_some(modal.max_redirects_error.clone(), |el, err| {
+                                        el.child(div().text_xs().text_color(danger).child(err))
+                                    })
+                                    .child(
+                                        h_flex()
+                                            .justify_between()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(div().text_xs().text_color(fg).child("Timeout ms (0 = unlimited)"))
+                                            .when_some(
+                                                self.inputs.get_input(&InputKey::ParentSettingTimeout),
+                                                |el, inp| el.child(div().w(px(120.0)).child(Input::new(inp).xsmall())),
+                                            ),
+                                    )
+                                    .when_some(modal.timeout_error.clone(), |el, err| {
+                                        el.child(div().text_xs().text_color(danger).child(err))
+                                    }),
+                            ),
+                    )
+                    .footer(
+                        DialogFooter::new()
+                            .child(
+                                Button::new("parent-settings-cancel-btn")
+                                    .label("Cancel")
+                                    .small()
+                                    .outline()
+                                    .rounded(ButtonRounded::Medium)
+                                    .on_click(cx.listener(|this, _, _window, cx| {
+                                        this.state.parent_settings_modal = None;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                Button::new("parent-settings-save-btn")
+                                    .label("Save")
+                                    .small()
+                                    .primary()
+                                    .rounded(ButtonRounded::Medium)
+                                    .on_click(cx.listener(|this, _, _window, cx| {
+                                        if let Err(e) = this.state.save_parent_settings_modal() {
+                                            this.state.status_message = Some(format!("Failed to save settings: {e}"));
+                                        }
                                         cx.notify();
                                     })),
                             ),

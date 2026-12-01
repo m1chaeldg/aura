@@ -1,4 +1,8 @@
-use super::AuraAppState;
+use super::{AuraAppState, ParentSettingsModalState};
+use aura_core::model::{
+    AuraRequest, ResolvedRequestSettings, ResolvedSettingSources, SettingSource,
+};
+use std::path::Path;
 
 impl AuraAppState {
     pub fn append_script_snippet(&mut self, is_pre_request: bool, snippet: &str) {
@@ -219,6 +223,59 @@ impl AuraAppState {
         self.setting_max_redirects_error = None;
     }
 
+    /// Resolves effective request settings for `request` at `file_path` using:
+    /// Request -> Parent Collection -> Global Settings.
+    pub fn resolve_request_settings(
+        &self,
+        request: &AuraRequest,
+        file_path: Option<&Path>,
+    ) -> (ResolvedRequestSettings, ResolvedSettingSources) {
+        let collection = file_path
+            .and_then(|p| self.workspace_store.collection_for_path(p))
+            .or_else(|| self.workspace_store.active_collection());
+
+        if let Some(col) = collection {
+            if let Some(col_settings) = &col.settings {
+                let chain = [(SettingSource::Collection(col.name.clone()), col_settings)];
+                return request
+                    .settings
+                    .resolve_with_sources(&chain, &self.global_request_settings);
+            }
+        }
+
+        request
+            .settings
+            .resolve_with_sources(&[], &self.global_request_settings)
+    }
+
+    /// Resolves effective request settings for the currently active tab.
+    pub fn resolve_active_request_settings(
+        &self,
+    ) -> (ResolvedRequestSettings, ResolvedSettingSources) {
+        if let Some(tab) = self.tabs.get(self.active_tab_index) {
+            self.resolve_request_settings(&tab.request, tab.file_path.as_deref())
+        } else {
+            let dummy = aura_core::model::RequestSettings::default();
+            dummy.resolve_with_sources(&[], &self.global_request_settings)
+        }
+    }
+
+    /// Returns a cloned `AuraRequest` with its `settings` populated with all inherited/resolved values
+    /// for execution (HTTP, WebSocket, SSE, gRPC).
+    pub fn resolved_request_for_execution(
+        &self,
+        request: &AuraRequest,
+        file_path: Option<&Path>,
+    ) -> AuraRequest {
+        let (resolved, _) = self.resolve_request_settings(request, file_path);
+        let mut out = request.clone();
+        out.settings.verify_ssl = Some(resolved.verify_ssl);
+        out.settings.follow_redirects = Some(resolved.follow_redirects);
+        out.settings.max_redirects = Some(resolved.max_redirects);
+        out.settings.timeout_ms = Some(resolved.timeout_ms);
+        out
+    }
+
     pub fn update_setting_timeout(&mut self, text: &str) -> bool {
         self.setting_timeout_draft = Some(text.to_string());
         let trimmed = text.trim();
@@ -230,9 +287,12 @@ impl AuraAppState {
         match trimmed.parse::<u64>() {
             Ok(v) if v == 0 || (100..=300_000).contains(&v) => {
                 self.setting_timeout_error = None;
+                let (resolved, _) = self.resolve_active_request_settings();
                 if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-                    if tab.request.settings.timeout_ms != v {
-                        tab.request.settings.timeout_ms = v;
+                    if tab.request.settings.timeout_ms != Some(v)
+                        && (tab.request.settings.timeout_ms.is_some() || resolved.timeout_ms != v)
+                    {
+                        tab.request.settings.timeout_ms = Some(v);
                         tab.mark_dirty(true);
                     }
                 }
@@ -261,9 +321,13 @@ impl AuraAppState {
         match trimmed.parse::<usize>() {
             Ok(v) if v <= 50 => {
                 self.setting_max_redirects_error = None;
+                let (resolved, _) = self.resolve_active_request_settings();
                 if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-                    if tab.request.settings.max_redirects != v {
-                        tab.request.settings.max_redirects = v;
+                    if tab.request.settings.max_redirects != Some(v)
+                        && (tab.request.settings.max_redirects.is_some()
+                            || resolved.max_redirects != v)
+                    {
+                        tab.request.settings.max_redirects = Some(v);
                         tab.mark_dirty(true);
                     }
                 }
@@ -281,17 +345,174 @@ impl AuraAppState {
     }
 
     pub fn toggle_setting_follow_redirects(&mut self) {
+        let (resolved, _) = self.resolve_active_request_settings();
         if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-            tab.request.settings.follow_redirects = !tab.request.settings.follow_redirects;
+            let current = tab
+                .request
+                .settings
+                .follow_redirects
+                .unwrap_or(resolved.follow_redirects);
+            tab.request.settings.follow_redirects = Some(!current);
             tab.mark_dirty(true);
         }
     }
 
     pub fn toggle_setting_verify_ssl(&mut self) {
+        let (resolved, _) = self.resolve_active_request_settings();
         if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-            tab.request.settings.verify_ssl = !tab.request.settings.verify_ssl;
+            let current = tab
+                .request
+                .settings
+                .verify_ssl
+                .unwrap_or(resolved.verify_ssl);
+            tab.request.settings.verify_ssl = Some(!current);
             tab.mark_dirty(true);
         }
+    }
+
+    pub fn reset_setting_timeout(&mut self) {
+        self.setting_timeout_draft = None;
+        self.setting_timeout_error = None;
+        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
+            if tab.request.settings.timeout_ms.take().is_some() {
+                tab.mark_dirty(true);
+            }
+        }
+    }
+
+    pub fn reset_setting_max_redirects(&mut self) {
+        self.setting_max_redirects_draft = None;
+        self.setting_max_redirects_error = None;
+        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
+            if tab.request.settings.max_redirects.take().is_some() {
+                tab.mark_dirty(true);
+            }
+        }
+    }
+
+    pub fn reset_setting_follow_redirects(&mut self) {
+        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
+            if tab.request.settings.follow_redirects.take().is_some() {
+                tab.mark_dirty(true);
+            }
+        }
+    }
+
+    pub fn reset_setting_verify_ssl(&mut self) {
+        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
+            if tab.request.settings.verify_ssl.take().is_some() {
+                tab.mark_dirty(true);
+            }
+        }
+    }
+
+    pub fn update_global_setting_timeout(&mut self, text: &str) -> bool {
+        self.global_timeout_draft = Some(text.to_string());
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            self.global_timeout_error =
+                Some("Timeout is required (0 = unlimited, or 100 - 300000 ms)".to_string());
+            return false;
+        }
+        match trimmed.parse::<u64>() {
+            Ok(v) if v == 0 || (100..=300_000).contains(&v) => {
+                self.global_timeout_error = None;
+                self.global_request_settings.timeout_ms = v;
+                true
+            }
+            Ok(_) => {
+                self.global_timeout_error =
+                    Some("Timeout must be 0 (unlimited) or 100 - 300000 ms".to_string());
+                false
+            }
+            Err(_) => {
+                self.global_timeout_error = Some(
+                    "Timeout must be a valid integer (0 = unlimited, or 100 - 300000)".to_string(),
+                );
+                false
+            }
+        }
+    }
+
+    pub fn update_global_setting_max_redirects(&mut self, text: &str) -> bool {
+        self.global_max_redirects_draft = Some(text.to_string());
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            self.global_max_redirects_error =
+                Some("Max redirects is required (0 - 50)".to_string());
+            return false;
+        }
+        match trimmed.parse::<usize>() {
+            Ok(v) if v <= 50 => {
+                self.global_max_redirects_error = None;
+                self.global_request_settings.max_redirects = v;
+                true
+            }
+            Ok(_) => {
+                self.global_max_redirects_error =
+                    Some("Max redirects must be between 0 and 50".to_string());
+                false
+            }
+            Err(_) => {
+                self.global_max_redirects_error =
+                    Some("Max redirects must be a valid integer (0 - 50)".to_string());
+                false
+            }
+        }
+    }
+
+    pub fn open_parent_settings_modal(&mut self, target_path: &Path) {
+        let Some(col) = self.workspace_store.collection_for_path(target_path) else {
+            return;
+        };
+        let settings = col.settings.clone().unwrap_or_default();
+        let title = format!("Collection Settings: {}", col.name);
+        let timeout_draft = settings
+            .timeout_ms
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        let max_redirects_draft = settings
+            .max_redirects
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+
+        self.parent_settings_modal = Some(ParentSettingsModalState {
+            collection_root: col.root_path.clone(),
+            target_path: target_path.to_path_buf(),
+            is_collection_root: true,
+            title,
+            settings,
+            timeout_draft,
+            timeout_error: None,
+            max_redirects_draft,
+            max_redirects_error: None,
+        });
+    }
+
+    pub fn save_parent_settings_modal(&mut self) -> anyhow::Result<()> {
+        let Some(modal) = self.parent_settings_modal.as_ref() else {
+            return Ok(());
+        };
+        if modal.timeout_error.is_some() || modal.max_redirects_error.is_some() {
+            anyhow::bail!("Fix validation errors before saving");
+        }
+        let collection_root = modal.collection_root.clone();
+        let new_settings = if modal.settings.is_empty() {
+            None
+        } else {
+            Some(modal.settings.clone())
+        };
+
+        aura_sync::workspace_meta::save_collection_settings(
+            &collection_root,
+            new_settings.as_ref(),
+        )?;
+        if let Some(col) = self.workspace_store.collection_for_path_mut(&collection_root) {
+            col.settings = new_settings;
+        }
+        self.parent_settings_modal = None;
+        self.status_message = Some("Saved collection settings (settings.toml)".to_string());
+        Ok(())
     }
 
     pub fn toggle_setting_inherit_auth(&mut self) {

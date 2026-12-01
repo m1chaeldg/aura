@@ -39,7 +39,9 @@ impl AuraWorkspaceView {
         };
         let execution_service = self.state.execution_service.clone();
         let tab_id = active_tab.id.clone();
-        let request = active_tab.request.clone();
+        let request = self
+            .state
+            .resolved_request_for_execution(&active_tab.request, active_tab.file_path.as_deref());
         let context = self.state.active_template_context();
         let options = aura_engine::ExecutionOptions {
             domain_certs: self.state.domain_client_certs.clone(),
@@ -157,7 +159,10 @@ impl AuraWorkspaceView {
             .collect();
         let mut dummy_params = Vec::new();
         aura_core::security::apply_auth(&tab.request.auth, &mut headers, &mut dummy_params);
-        let verify_ssl = tab.request.settings.verify_ssl;
+        let (resolved_settings, _) = self
+            .state
+            .resolve_request_settings(&tab.request, tab.file_path.as_deref());
+        let verify_ssl = resolved_settings.verify_ssl;
 
         self.state.status_message = Some(format!("Connecting WebSocket {url}..."));
         self.state.active_response_tab = crate::stores::ResponseTab::Stream;
@@ -515,7 +520,10 @@ impl AuraWorkspaceView {
         let username = username.as_ref().map(|s| ctx.render(s));
         let password = password.as_ref().map(|s| ctx.render(s));
         let use_pkce = *use_pkce;
-        let verify_ssl = tab.request.settings.verify_ssl;
+        let (resolved_settings, _) = self
+            .state
+            .resolve_request_settings(&tab.request, tab.file_path.as_deref());
+        let verify_ssl = resolved_settings.verify_ssl;
 
         self.state.is_oauth2_in_flight = true;
         self.state.status_message = Some(format!(

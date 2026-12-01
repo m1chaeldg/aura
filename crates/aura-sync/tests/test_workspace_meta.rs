@@ -151,3 +151,36 @@ fn test_workspace_meta_item_mutations() {
     meta.remove_item(Path::new("Root.aura")).expect("remove");
     assert_eq!(meta.order.len(), 2);
 }
+
+#[test]
+fn test_collection_settings_toml_roundtrip_and_ignored_by_reconcile() {
+    use aura_core::model::InheritableSettings;
+    use aura_sync::workspace_meta::{load_collection_settings, save_collection_settings};
+    use std::fs;
+
+    let tmp = tempdir().expect("tempdir");
+    let root = tmp.path();
+    fs::write(root.join("Ping.aura"), "version = \"1.0\"\nname = \"Ping\"\n").unwrap();
+
+    assert_eq!(load_collection_settings(root), None);
+
+    let settings = InheritableSettings {
+        verify_ssl: Some(false),
+        follow_redirects: None,
+        max_redirects: Some(3),
+        timeout_ms: Some(12000),
+    };
+    save_collection_settings(root, Some(&settings)).expect("save settings.toml");
+    assert!(root.join("settings.toml").exists());
+
+    let loaded = load_collection_settings(root).expect("load settings.toml");
+    assert_eq!(loaded, settings);
+
+    let meta = WorkspaceMetadata::reconcile_with_disk(root, None).expect("reconcile");
+    assert_eq!(meta.order.len(), 1);
+    assert_eq!(meta.order[0].name(), "Ping.aura");
+
+    // Clearing settings removes settings.toml
+    save_collection_settings(root, None).expect("clear settings.toml");
+    assert!(!root.join("settings.toml").exists());
+}

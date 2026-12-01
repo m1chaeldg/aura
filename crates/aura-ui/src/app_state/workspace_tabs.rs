@@ -33,6 +33,7 @@ impl AuraAppState {
             root_path: root.to_path_buf(),
             metadata: metadata.clone(),
             active_environment_id: self.active_environment_id.clone(),
+            settings: aura_sync::workspace_meta::load_collection_settings(root),
         };
         self.workspace_store.workspace_id = uuid::Uuid::new_v4().to_string();
         self.workspace_store.workspace_name = metadata.name.clone();
@@ -110,6 +111,7 @@ impl AuraAppState {
                 root_path: col.path.clone(),
                 metadata,
                 active_environment_id: col.active_environment_id.clone(),
+                settings: aura_sync::workspace_meta::load_collection_settings(&col.path),
             });
 
             root_nodes.push(WorkspaceTreeNode::Folder {
@@ -213,6 +215,7 @@ impl AuraAppState {
         let _ = metadata.save_collection_to_disk(col_path);
 
         let col_id = col_meta.id.clone();
+        let loaded_settings = aura_sync::workspace_meta::load_collection_settings(col_path);
         self.workspace_store
             .linked_collections
             .push(crate::stores::WorkspaceCollectionState {
@@ -221,6 +224,7 @@ impl AuraAppState {
                 root_path: col_meta.path,
                 metadata,
                 active_environment_id: None,
+                settings: loaded_settings,
             });
         self.workspace_store.set_active_collection(&col_id);
         self.save_current_workspace_manifest();
@@ -239,6 +243,7 @@ impl AuraAppState {
 
         let col_id = col_meta.id.clone();
         let metadata = aura_sync::workspace_meta::WorkspaceMetadata::new(&col_meta.name);
+        let loaded_settings = aura_sync::workspace_meta::load_collection_settings(col_path);
         self.workspace_store
             .linked_collections
             .push(crate::stores::WorkspaceCollectionState {
@@ -247,6 +252,7 @@ impl AuraAppState {
                 root_path: col_meta.path,
                 metadata,
                 active_environment_id: None,
+                settings: loaded_settings,
             });
         self.workspace_store.set_active_collection(&col_id);
         self.save_current_workspace_manifest();

@@ -179,22 +179,22 @@ impl CstDocument {
                                     }
                                     "verify_ssl" => {
                                         if let Some(b) = kv.value.as_bool() {
-                                            req.settings.verify_ssl = b;
+                                            req.settings.verify_ssl = Some(b);
                                         }
                                     }
                                     "follow_redirects" => {
                                         if let Some(b) = kv.value.as_bool() {
-                                            req.settings.follow_redirects = b;
+                                            req.settings.follow_redirects = Some(b);
                                         }
                                     }
                                     "max_redirects" => {
                                         if let Some(i) = kv.value.as_i64() {
-                                            req.settings.max_redirects = i as u32;
+                                            req.settings.max_redirects = Some(i as u32);
                                         }
                                     }
                                     "timeout_ms" => {
                                         if let Some(i) = kv.value.as_i64() {
-                                            req.settings.timeout_ms = i as u64;
+                                            req.settings.timeout_ms = Some(i as u64);
                                         }
                                     }
                                     _ => {}

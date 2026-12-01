@@ -228,7 +228,7 @@ pub async fn execute_grpc_call(
     }
 
     let start = Instant::now();
-    let (mut client, parsed) = open_h2_client(&rendered_url, req.settings.verify_ssl).await?;
+    let (mut client, parsed) = open_h2_client(&rendered_url, req.settings.effective_verify_ssl()).await?;
     client = client.ready().await?;
     let authority = match parsed.port() {
         Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),

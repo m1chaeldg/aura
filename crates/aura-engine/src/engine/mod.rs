@@ -55,7 +55,7 @@ pub async fn execute_request_with_options(
     for s in crate::vaults::resolve_template_secrets(
         &mut resolved_ctx,
         &options.vault_config,
-        req.settings.verify_ssl,
+        req.settings.effective_verify_ssl(),
     )
     .await?
     {
@@ -72,7 +72,7 @@ pub async fn execute_request_with_options(
     }
 
     let mut working_vars = collect_working_vars(req, &resolved_ctx);
-    let script_http_handler = build_script_http_handler(req.settings.verify_ssl);
+    let script_http_handler = build_script_http_handler(req.settings.effective_verify_ssl());
     let mut next_request_override: Option<String> = None;
     let mut stop_chain_override = false;
 
@@ -203,7 +203,11 @@ pub async fn execute_request_with_options(
     let resp = request_builder.send().await.map_err(|e| {
         let elapsed_ms = start_time.elapsed().as_millis() as u64;
         let details =
-            describe_reqwest_error(&e, req.settings.timeout_ms, req.settings.max_redirects);
+            describe_reqwest_error(
+                &e,
+                req.settings.effective_timeout_ms(),
+                req.settings.effective_max_redirects(),
+            );
         tracing::error!(
             target: "aura_engine",
             method = %req.method,
@@ -469,7 +473,10 @@ async fn maybe_refresh_oauth2(req: &mut AuraRequest, active_context: &TemplateCo
         return;
     }
     let mut rendered_oauth = render_auth_config(&req.auth, active_context);
-    if crate::oauth2::maybe_refresh_oauth2_auth(&mut rendered_oauth, req.settings.verify_ssl)
+    if crate::oauth2::maybe_refresh_oauth2_auth(
+        &mut rendered_oauth,
+        req.settings.effective_verify_ssl(),
+    )
         .await
         .unwrap_or(false)
     {
@@ -508,10 +515,10 @@ async fn build_http_client(
     u64,
 )> {
     let mut client_builder = reqwest::Client::builder()
-        .danger_accept_invalid_certs(!req.settings.verify_ssl);
-    if req.settings.timeout_ms > 0 {
-        client_builder =
-            client_builder.timeout(std::time::Duration::from_millis(req.settings.timeout_ms));
+        .danger_accept_invalid_certs(!req.settings.effective_verify_ssl());
+    let timeout_ms = req.settings.effective_timeout_ms();
+    if timeout_ms > 0 {
+        client_builder = client_builder.timeout(std::time::Duration::from_millis(timeout_ms));
     }
     if let Some(matched_cert) = crate::mtls::resolve_client_cert_for_url(
         rendered_url,
@@ -555,9 +562,9 @@ async fn build_http_client(
         crate::proxy::configure_proxy_and_timing(client_builder, rendered_url, matched_proxy)
             .await?;
 
-    let client_builder = if req.settings.follow_redirects {
+    let client_builder = if req.settings.effective_follow_redirects() {
         client_builder.redirect(reqwest::redirect::Policy::limited(
-            req.settings.max_redirects,
+            req.settings.effective_max_redirects(),
         ))
     } else {
         client_builder.redirect(reqwest::redirect::Policy::none())

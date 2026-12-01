@@ -104,7 +104,7 @@ pub fn request_to_toml(req: &AuraRequest) -> Result<String> {
         } else {
             Some(req.scripts.tests.clone())
         },
-        timeout_ms: Some(req.settings.timeout_ms),
+        timeout_ms: req.settings.timeout_ms,
     };
 
     toml::to_string_pretty(&schema).context("Failed to serialize request to TOML")
@@ -211,7 +211,7 @@ pub fn toml_to_request(toml_str: &str, existing_id: Option<&str>) -> Result<Aura
         assertions: Vec::new(),
     };
     if let Some(t) = schema.timeout_ms {
-        req.settings.timeout_ms = t;
+        req.settings.timeout_ms = Some(t);
     }
 
     Ok(req)

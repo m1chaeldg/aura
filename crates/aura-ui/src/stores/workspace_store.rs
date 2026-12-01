@@ -93,6 +93,8 @@ pub struct WorkspaceCollectionState {
     pub metadata: WorkspaceMetadata,
     #[serde(default)]
     pub active_environment_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<aura_core::model::InheritableSettings>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

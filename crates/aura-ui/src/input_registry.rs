@@ -103,6 +103,10 @@ pub enum InputKey {
     GlobalProxyUsername,
     GlobalProxyPassword,
     GlobalProxyBypass,
+    GlobalSettingTimeout,
+    GlobalSettingMaxRedirects,
+    ParentSettingTimeout,
+    ParentSettingMaxRedirects,
     CookieFilter,
     CookieDraftDomain,
     CookieDraftPath,
@@ -251,6 +255,10 @@ impl InputKey {
             | InputKey::GlobalProxyUsername
             | InputKey::GlobalProxyPassword
             | InputKey::GlobalProxyBypass
+            | InputKey::GlobalSettingTimeout
+            | InputKey::GlobalSettingMaxRedirects
+            | InputKey::ParentSettingTimeout
+            | InputKey::ParentSettingMaxRedirects
             | InputKey::CookieFilter
             | InputKey::CookieDraftDomain
             | InputKey::CookieDraftPath

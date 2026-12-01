@@ -43,7 +43,7 @@ async fn test_execute_request_network_error_handled_gracefully() {
         "http://127.0.0.1:59999/unreachable",
     );
     let mut settings = RequestSettings::default();
-    settings.timeout_ms = 1000;
+    settings.timeout_ms = Some(1000);
     let mut req = req;
     req.settings = settings;
 

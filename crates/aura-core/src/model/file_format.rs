@@ -8,28 +8,32 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-fn default_max_redirects_u32() -> u32 {
-    5
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
+    #[serde(default = "default_true")]
     pub inherit_auth: bool,
-    pub verify_ssl: bool,
-    pub follow_redirects: bool,
-    #[serde(default = "default_max_redirects_u32")]
-    pub max_redirects: u32,
-    pub timeout_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verify_ssl: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_redirects: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_redirects: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<u64>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             inherit_auth: true,
-            verify_ssl: true,
-            follow_redirects: true,
-            max_redirects: 5,
-            timeout_ms: 0,
+            verify_ssl: None,
+            follow_redirects: None,
+            max_redirects: None,
+            timeout_ms: None,
         }
     }
 }
@@ -162,7 +166,7 @@ impl From<AuraFileRequest> for AuraRequest {
             inherit_auth: r.settings.inherit_auth,
             verify_ssl: r.settings.verify_ssl,
             follow_redirects: r.settings.follow_redirects,
-            max_redirects: r.settings.max_redirects as usize,
+            max_redirects: r.settings.max_redirects.map(|v| v as usize),
             timeout_ms: r.settings.timeout_ms,
             client_cert: None,
             proxy: None,
@@ -256,7 +260,7 @@ impl From<AuraRequest> for AuraFileRequest {
                 inherit_auth: req.settings.inherit_auth,
                 verify_ssl: req.settings.verify_ssl,
                 follow_redirects: req.settings.follow_redirects,
-                max_redirects: req.settings.max_redirects as u32,
+                max_redirects: req.settings.max_redirects.map(|v| v as u32),
                 timeout_ms: req.settings.timeout_ms,
             },
             headers,

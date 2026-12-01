@@ -370,11 +370,12 @@ impl AuraWorkspaceView {
                 );
             }
 
+            let (resolved_settings, _) = self.state.resolve_active_request_settings();
             let timeout_str = self
                 .state
                 .setting_timeout_draft
                 .clone()
-                .unwrap_or_else(|| tab.request.settings.timeout_ms.to_string());
+                .unwrap_or_else(|| resolved_settings.timeout_ms.to_string());
             inputs.ensure_input(
                 InputKey::SettingTimeout,
                 &timeout_str,
@@ -389,7 +390,7 @@ impl AuraWorkspaceView {
                 .state
                 .setting_max_redirects_draft
                 .clone()
-                .unwrap_or_else(|| tab.request.settings.max_redirects.to_string());
+                .unwrap_or_else(|| resolved_settings.max_redirects.to_string());
             inputs.ensure_input(
                 InputKey::SettingMaxRedirects,
                 &max_redirects_str,
@@ -1338,6 +1339,58 @@ impl AuraWorkspaceView {
                 InputKey::GlobalProxyBypass,
                 &gproxy_bypass,
                 "localhost, 127.0.0.1",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+        }
+
+        if self.state.is_settings_modal_open && !self.state.settings_tab_ai {
+            let g_timeout = self
+                .state
+                .global_timeout_draft
+                .clone()
+                .unwrap_or_else(|| self.state.global_request_settings.timeout_ms.to_string());
+            inputs.ensure_input(
+                InputKey::GlobalSettingTimeout,
+                &g_timeout,
+                "0",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            let g_redirects = self
+                .state
+                .global_max_redirects_draft
+                .clone()
+                .unwrap_or_else(|| self.state.global_request_settings.max_redirects.to_string());
+            inputs.ensure_input(
+                InputKey::GlobalSettingMaxRedirects,
+                &g_redirects,
+                "10",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+        }
+
+        if let Some(modal) = &self.state.parent_settings_modal {
+            inputs.ensure_input(
+                InputKey::ParentSettingTimeout,
+                &modal.timeout_draft,
+                "Inherit",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::ParentSettingMaxRedirects,
+                &modal.max_redirects_draft,
+                "Inherit",
                 false,
                 window,
                 cx,

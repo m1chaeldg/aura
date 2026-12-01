@@ -187,6 +187,61 @@ impl AuraWorkspaceView {
                         InputKey::GlobalProxyBypass => {
                             self.state.set_global_proxy_bypass_csv(&val);
                         }
+                        InputKey::GlobalSettingTimeout => {
+                            if self.state.update_global_setting_timeout(&val) {
+                                self.save_preferences_sync();
+                            }
+                        }
+                        InputKey::GlobalSettingMaxRedirects => {
+                            if self.state.update_global_setting_max_redirects(&val) {
+                                self.save_preferences_sync();
+                            }
+                        }
+                        InputKey::ParentSettingTimeout => {
+                            if let Some(modal) = self.state.parent_settings_modal.as_mut() {
+                                modal.timeout_draft = val.clone();
+                                let trimmed = val.trim();
+                                if trimmed.is_empty() {
+                                    modal.timeout_error = None;
+                                    modal.settings.timeout_ms = None;
+                                } else {
+                                    match trimmed.parse::<u64>() {
+                                        Ok(v) if v == 0 || (100..=300_000).contains(&v) => {
+                                            modal.timeout_error = None;
+                                            modal.settings.timeout_ms = Some(v);
+                                        }
+                                        _ => {
+                                            modal.timeout_error = Some(
+                                                "Leave empty to inherit, or 0 / 100 - 300000 ms"
+                                                    .to_string(),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        InputKey::ParentSettingMaxRedirects => {
+                            if let Some(modal) = self.state.parent_settings_modal.as_mut() {
+                                modal.max_redirects_draft = val.clone();
+                                let trimmed = val.trim();
+                                if trimmed.is_empty() {
+                                    modal.max_redirects_error = None;
+                                    modal.settings.max_redirects = None;
+                                } else {
+                                    match trimmed.parse::<usize>() {
+                                        Ok(v) if v <= 50 => {
+                                            modal.max_redirects_error = None;
+                                            modal.settings.max_redirects = Some(v);
+                                        }
+                                        _ => {
+                                            modal.max_redirects_error = Some(
+                                                "Leave empty to inherit, or 0 - 50".to_string(),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         InputKey::CookieFilter => {
                             self.state.cookie_domain_filter = val;
                         }

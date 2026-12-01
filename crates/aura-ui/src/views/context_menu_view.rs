@@ -12,6 +12,7 @@ pub enum SidebarMenuAction {
     NewRequest,
     NewFolder,
     ManageEnvironments,
+    ParentSettings,
     Duplicate,
     Copy,
     Paste,
@@ -91,6 +92,16 @@ impl ContextMenuView {
                             false,
                             false,
                             SidebarMenuAction::ManageEnvironments,
+                            cx,
+                            on_action,
+                        ))
+                        .child(Self::render_menu_item(
+                            "Collection Settings...",
+                            IconName::Settings,
+                            None,
+                            false,
+                            false,
+                            SidebarMenuAction::ParentSettings,
                             cx,
                             on_action,
                         ))

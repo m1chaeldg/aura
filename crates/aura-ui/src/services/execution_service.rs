@@ -121,7 +121,7 @@ impl ExecutionService {
             target: "aura_ui::execution",
             method = %request.method,
             url = %request.url,
-            timeout_ms = request.settings.timeout_ms,
+            timeout_ms = request.settings.effective_timeout_ms(),
             has_pre_script = !request.scripts.pre_request.trim().is_empty(),
             has_post_script = !request.scripts.post_response.trim().is_empty(),
             has_tests = !request.scripts.tests.trim().is_empty(),

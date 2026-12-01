@@ -52,10 +52,18 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
 
     out.push_str("\n[settings]\n");
     out.push_str(&format!("inherit_auth = {}\n", req.settings.inherit_auth));
-    out.push_str(&format!("verify_ssl = {}\n", req.settings.verify_ssl));
-    out.push_str(&format!("follow_redirects = {}\n", req.settings.follow_redirects));
-    out.push_str(&format!("max_redirects = {}\n", req.settings.max_redirects));
-    out.push_str(&format!("timeout_ms = {}\n", req.settings.timeout_ms));
+    if let Some(v) = req.settings.verify_ssl {
+        out.push_str(&format!("verify_ssl = {v}\n"));
+    }
+    if let Some(v) = req.settings.follow_redirects {
+        out.push_str(&format!("follow_redirects = {v}\n"));
+    }
+    if let Some(v) = req.settings.max_redirects {
+        out.push_str(&format!("max_redirects = {v}\n"));
+    }
+    if let Some(v) = req.settings.timeout_ms {
+        out.push_str(&format!("timeout_ms = {v}\n"));
+    }
 
     if !req.headers.is_empty() {
         out.push_str("\n[headers]\n");

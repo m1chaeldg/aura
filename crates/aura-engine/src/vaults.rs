@@ -1083,7 +1083,7 @@ pub async fn resolve_inline_secrets_in_request(
         if !is_secret_uri(&uri) || ctx.request_vars.contains_key(&uri) {
             continue;
         }
-        let val = resolve_secret_reference(&uri, vault_cfg, req.settings.verify_ssl)
+        let val = resolve_secret_reference(&uri, vault_cfg, req.settings.effective_verify_ssl())
             .await
             .map_err(|e| anyhow!("Failed to resolve inline secret '{uri}': {e}"))?;
         resolved_secrets.push(val.clone());

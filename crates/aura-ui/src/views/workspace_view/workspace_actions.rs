@@ -218,6 +218,11 @@ impl AuraWorkspaceView {
                 cx.notify();
             }
 
+            SidebarMenuAction::ParentSettings => {
+                self.state.open_parent_settings_modal(&target);
+                cx.notify();
+            }
+
             SidebarMenuAction::MoveTo => {
                 self.state.open_move_to_dialog(target);
                 cx.notify();

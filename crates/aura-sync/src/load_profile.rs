@@ -316,7 +316,7 @@ fn collect_from_order_items(
 ) {
     for item in items {
         match item {
-            WorkspaceOrderItem::Folder { name, order } => {
+            WorkspaceOrderItem::Folder { name, order, .. } => {
                 if is_ignored_workspace_dir(name) {
                     continue;
                 }

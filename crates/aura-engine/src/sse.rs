@@ -123,7 +123,7 @@ pub async fn execute_sse_request(
     }
 
     let client = reqwest::Client::builder()
-        .danger_accept_invalid_certs(!req.settings.verify_ssl)
+        .danger_accept_invalid_certs(!req.settings.effective_verify_ssl())
         .build()?;
 
     let mut params = Vec::new();

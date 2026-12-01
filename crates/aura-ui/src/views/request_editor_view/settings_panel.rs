@@ -2,16 +2,20 @@ use super::{RequestEditorAction, RequestEditorView};
 use crate::app_state::ActiveInputTarget;
 use crate::input_registry::{InputKey, InputRegistry};
 use crate::theme::subtle_surface;
-use aura_core::model::AuraRequest;
+use aura_core::model::{AuraRequest, ResolvedRequestSettings, ResolvedSettingSources, SettingSource};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
+use gpui_kit::component::button::{Button, ButtonRounded};
 use gpui_kit::component::switch::Switch;
+use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Sizable, h_flex, v_flex};
 
 impl RequestEditorView {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_settings_panel<V: 'static>(
         request: Option<&AuraRequest>,
+        resolved: &ResolvedRequestSettings,
+        sources: &ResolvedSettingSources,
         timeout_error: Option<&str>,
         max_redirects_error: Option<&str>,
         active_input: Option<&ActiveInputTarget>,
@@ -22,10 +26,10 @@ impl RequestEditorView {
         cx: &mut Context<V>,
         on_action: impl Fn(&mut V, RequestEditorAction, &mut Window, &mut Context<V>) + 'static + Copy,
     ) -> Div {
-        let timeout = request.map(|r| r.settings.timeout_ms).unwrap_or(0);
-        let redirects = request.map(|r| r.settings.follow_redirects).unwrap_or(true);
-        let max_redirects = request.map(|r| r.settings.max_redirects).unwrap_or(10);
-        let ssl = request.map(|r| r.settings.verify_ssl).unwrap_or(true);
+        let timeout = resolved.timeout_ms;
+        let redirects = resolved.follow_redirects;
+        let max_redirects = resolved.max_redirects;
+        let ssl = resolved.verify_ssl;
         let inherit_auth = request.map(|r| r.settings.inherit_auth).unwrap_or(true);
         let client_cert = request.and_then(|r| r.settings.client_cert.as_ref());
         let cert_enabled = client_cert.map(|c| c.enabled).unwrap_or(false);
@@ -61,12 +65,42 @@ impl RequestEditorView {
         let radius = cx.theme().radius;
         let view_entity = cx.entity().clone();
 
+        let render_source_badge = |reset_id: &'static str,
+                                   src: &SettingSource,
+                                   reset_action: RequestEditorAction| {
+            let entity = view_entity.clone();
+            let is_overridden = !src.is_inherited();
+            h_flex()
+                .gap_1()
+                .items_center()
+                .child(if is_overridden {
+                    Tag::warning().xsmall().child("Overridden")
+                } else {
+                    Tag::secondary().xsmall().child(src.label())
+                })
+                .when(is_overridden, |el| {
+                    el.child(
+                        Button::new(reset_id)
+                            .label("Inherit")
+                            .xsmall()
+                            .outline()
+                            .rounded(ButtonRounded::Small)
+                            .on_click(move |_, window, app| {
+                                let _ = entity.update(app, |this, cx| {
+                                    on_action(this, reset_action.clone(), window, cx);
+                                });
+                            }),
+                    )
+                })
+        };
+
         let render_toggle_row =
             |id: &'static str,
              label: &'static str,
              desc: &'static str,
              enabled: bool,
-             action: RequestEditorAction| {
+             action: RequestEditorAction,
+             badge: Option<(&'static str, &SettingSource, RequestEditorAction)>| {
                 let entity = view_entity.clone();
                 h_flex()
                     .justify_between()
@@ -79,11 +113,19 @@ impl RequestEditorView {
                         v_flex()
                             .gap_0p5()
                             .child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(normal)
-                                    .child(label),
+                                h_flex()
+                                    .gap_2()
+                                    .items_center()
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(normal)
+                                            .child(label),
+                                    )
+                                    .when_some(badge, |el, (rid, src, ract)| {
+                                        el.child(render_source_badge(rid, src, ract))
+                                    }),
                             )
                             .child(div().text_xs().text_color(muted).child(desc)),
                     )
@@ -130,11 +172,21 @@ impl RequestEditorView {
                                 v_flex()
                                     .gap_0p5()
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(normal)
-                                            .child("Request Timeout (ms)"),
+                                        h_flex()
+                                            .gap_2()
+                                            .items_center()
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(normal)
+                                                    .child("Request Timeout (ms)"),
+                                            )
+                                            .child(render_source_badge(
+                                                "reset-setting-timeout-btn",
+                                                &sources.timeout_ms,
+                                                RequestEditorAction::ResetSettingTimeout,
+                                            )),
                                     )
                                     .child(
                                         div()
@@ -169,6 +221,11 @@ impl RequestEditorView {
                 "Automatically follow HTTP 3xx redirect responses",
                 redirects,
                 RequestEditorAction::ToggleSettingFollowRedirects,
+                Some((
+                    "reset-setting-follow-redirects-btn",
+                    &sources.follow_redirects,
+                    RequestEditorAction::ResetSettingFollowRedirects,
+                )),
             ))
             .child(
                 v_flex()
@@ -192,11 +249,21 @@ impl RequestEditorView {
                                 v_flex()
                                     .gap_0p5()
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(normal)
-                                            .child("Max Redirects"),
+                                        h_flex()
+                                            .gap_2()
+                                            .items_center()
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(normal)
+                                                    .child("Max Redirects"),
+                                            )
+                                            .child(render_source_badge(
+                                                "reset-setting-max-redirects-btn",
+                                                &sources.max_redirects,
+                                                RequestEditorAction::ResetSettingMaxRedirects,
+                                            )),
                                     )
                                     .child(
                                         div()
@@ -231,6 +298,11 @@ impl RequestEditorView {
                 "Validate TLS/SSL certificates on HTTPS requests",
                 ssl,
                 RequestEditorAction::ToggleSettingVerifySsl,
+                Some((
+                    "reset-setting-verify-ssl-btn",
+                    &sources.verify_ssl,
+                    RequestEditorAction::ResetSettingVerifySsl,
+                )),
             ))
             .child(render_toggle_row(
                 "setting-inherit-auth-btn",
@@ -238,6 +310,7 @@ impl RequestEditorView {
                 "Use parent folder or collection authentication when Auth is Inherit",
                 inherit_auth,
                 RequestEditorAction::ToggleSettingInheritAuth,
+                None,
             ))
             .child(
                 v_flex()

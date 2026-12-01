@@ -1,4 +1,5 @@
 use anyhow::{anyhow, Context, Result};
+use aura_core::model::InheritableSettings;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -27,7 +28,7 @@ impl WorkspaceOrderItem {
     }
 }
 
-/// Workspace metadata persisted in `workspace.json`.
+/// Workspace metadata persisted in `workspace.json` or `collection.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceMetadata {
     pub version: u32,
@@ -231,6 +232,7 @@ fn reconcile_directory(
         if is_ignored_workspace_dir(&file_name)
             || file_name == "workspace.json"
             || file_name == "collection.json"
+            || file_name == "settings.toml"
         {
             continue;
         }
@@ -309,4 +311,53 @@ fn find_order_list_mut<'a>(
         current = folder;
     }
     Ok(current)
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct CollectionSettingsFile {
+    #[serde(default)]
+    settings: InheritableSettings,
+}
+
+/// Loads collection-level inheritable settings from `settings.toml` in `collection_root`.
+/// Returns `None` if `settings.toml` does not exist or has no overrides.
+pub fn load_collection_settings(collection_root: &Path) -> Option<InheritableSettings> {
+    let path = collection_root.join("settings.toml");
+    let content = fs::read_to_string(&path).ok()?;
+    let parsed: CollectionSettingsFile = toml::from_str(&content).ok()?;
+    if parsed.settings.is_empty() {
+        None
+    } else {
+        Some(parsed.settings)
+    }
+}
+
+/// Saves collection-level inheritable settings to `settings.toml` in `collection_root`.
+/// Removes `settings.toml` if `settings` is `None` or empty.
+pub fn save_collection_settings(
+    collection_root: &Path,
+    settings: Option<&InheritableSettings>,
+) -> Result<()> {
+    let path = collection_root.join("settings.toml");
+    match settings.filter(|s| !s.is_empty()) {
+        Some(s) => {
+            if !collection_root.exists() {
+                fs::create_dir_all(collection_root)?;
+            }
+            let file = CollectionSettingsFile {
+                settings: s.clone(),
+            };
+            let content = toml::to_string_pretty(&file)
+                .context("Failed to serialize collection settings.toml")?;
+            fs::write(&path, content)
+                .with_context(|| format!("Failed to write {}", path.display()))?;
+        }
+        None => {
+            if path.exists() {
+                fs::remove_file(&path)
+                    .with_context(|| format!("Failed to remove {}", path.display()))?;
+            }
+        }
+    }
+    Ok(())
 }

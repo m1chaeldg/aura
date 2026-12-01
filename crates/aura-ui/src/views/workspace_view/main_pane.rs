@@ -176,6 +176,7 @@ impl AuraWorkspaceView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let tpl_ctx = self.state.active_template_context();
+        let (resolved_settings, resolved_sources) = self.state.resolve_active_request_settings();
         let editor_panel = resizable_panel()
             .size_range(px(180.)..Pixels::MAX)
             .child(RequestEditorView::render(
@@ -189,6 +190,7 @@ impl AuraWorkspaceView {
                     .map(|t| t.variable_rows.as_slice())
                     .unwrap_or(&[]),
                 &tpl_ctx,
+                (&resolved_settings, &resolved_sources),
                 self.state.setting_timeout_error.as_deref(),
                 self.state.setting_max_redirects_error.as_deref(),
                 self.state.active_input_target.as_ref(),
