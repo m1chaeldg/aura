@@ -7,7 +7,9 @@ use std::path::Path;
 impl AuraAppState {
     /// Adjust pane divider percentage (clamped between 0.1 and 0.9)
     pub fn set_split_ratio(&mut self, ratio: f32) {
-        self.split_ratio = ratio.clamp(0.1, 0.9);
+        if ratio.is_finite() {
+            self.split_ratio = ratio.clamp(0.1, 0.9);
+        }
     }
 
     /// Start dragging divider

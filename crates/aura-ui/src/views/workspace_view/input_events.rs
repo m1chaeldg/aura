@@ -284,37 +284,37 @@ impl AuraWorkspaceView {
                             self.state.draft_rule_target = val;
                         }
                         InputKey::MockHostPort => {
-                            self.state.mock_host_port = val;
+                            self.state.mock.host_port = val;
                         }
                         InputKey::MockDraftMethod => {
-                            self.state.mock_draft_method = val;
+                            self.state.mock.draft_method = val;
                         }
                         InputKey::MockDraftPath => {
-                            self.state.mock_draft_path = val;
+                            self.state.mock.draft_path = val;
                         }
                         InputKey::MockDraftStatus => {
-                            self.state.mock_draft_status = val;
+                            self.state.mock.draft_status = val;
                         }
                         InputKey::MockDraftBody => {
-                            self.state.mock_draft_body = val;
+                            self.state.mock.draft_body = val;
                         }
                         InputKey::MockDraftHeaderRule => {
-                            self.state.mock_draft_header_rule = val;
+                            self.state.mock.draft_header_rule = val;
                         }
                         InputKey::MockDraftQueryRule => {
-                            self.state.mock_draft_query_rule = val;
+                            self.state.mock.draft_query_rule = val;
                         }
                         InputKey::MockDraftBodyRule => {
-                            self.state.mock_draft_body_rule = val;
+                            self.state.mock.draft_body_rule = val;
                         }
                         InputKey::MockDraftDatasetPath => {
-                            self.state.mock_draft_dataset_path = val;
+                            self.state.mock.draft_dataset_path = val;
                         }
                         InputKey::GitCommitMessage => {
-                            self.state.git_commit_message = val;
+                            self.state.git.commit_message = val;
                         }
                         InputKey::GitNewBranchName => {
-                            self.state.git_new_branch_name = val;
+                            self.state.git.new_branch_name = val;
                         }
                         InputKey::LoadIterations => {
                             self.state.load_iterations_str = val;

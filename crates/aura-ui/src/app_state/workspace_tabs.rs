@@ -2,7 +2,7 @@ use super::layout_and_palette::build_tree_from_metadata;
 use super::AuraAppState;
 use crate::stores::WorkspaceTab;
 use aura_core::model::{AuraRequest, Collection, Folder, HttpMethod};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 impl AuraAppState {
     /// Toggles folder expanded/collapsed state in the workspace store.
@@ -428,9 +428,99 @@ impl AuraAppState {
         Ok(())
     }
 
-    /// Reconciles workspace store with disk changes and prunes deleted open tabs.
+    /// Reconciles workspace store with disk changes and prunes deleted open tabs off the UI thread.
     pub async fn reconcile_workspace_with_disk(&mut self) -> anyhow::Result<()> {
-        self.reconcile_workspace_sync()
+        let is_multi = self.workspace_store.workspace_manifest_path.is_some()
+            || self.workspace_store.linked_collections.len() > 1;
+        let metas: Vec<aura_core::model::CollectionMeta> = self
+            .workspace_store
+            .linked_collections
+            .iter()
+            .map(|c| aura_core::model::CollectionMeta {
+                id: c.id.clone(),
+                name: c.name.clone(),
+                path: c.root_path.clone(),
+                active_environment_id: c.active_environment_id.clone(),
+            })
+            .collect();
+        let root_opt = self.workspace_store.workspace_root.clone();
+        let tab_paths: Vec<(String, Option<PathBuf>)> = self
+            .tabs
+            .iter()
+            .map(|t| (t.id.clone(), t.file_path.clone()))
+            .collect();
+
+        enum ReconcileResult {
+            Multi(
+                Vec<crate::stores::WorkspaceCollectionState>,
+                Vec<crate::stores::WorkspaceTreeNode>,
+            ),
+            Single(
+                aura_sync::workspace_meta::WorkspaceMetadata,
+                Vec<crate::stores::WorkspaceTreeNode>,
+            ),
+            None,
+        }
+
+        let (result, ids_to_close, envs) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+            let result = if is_multi {
+                let (collections, tree) = Self::reconcile_manifest_collections(&metas)?;
+                ReconcileResult::Multi(collections, tree)
+            } else if let Some(ref root) = root_opt {
+                let existing =
+                    aura_sync::workspace_meta::WorkspaceMetadata::load_collection_from_disk(root)
+                        .ok();
+                let metadata =
+                    aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(
+                        root, existing,
+                    )?;
+                let _ = metadata.save_to_disk(root);
+                let tree = build_tree_from_metadata(root, &metadata.order)?;
+                ReconcileResult::Single(metadata, tree)
+            } else {
+                ReconcileResult::None
+            };
+
+            let ids_to_close: Vec<String> = tab_paths
+                .into_iter()
+                .filter_map(|(id, fp)| fp.filter(|p| !p.exists()).map(|_| id))
+                .collect();
+
+            let envs = root_opt
+                .as_deref()
+                .map(aura_sync::load_environments_from_dir)
+                .unwrap_or_default();
+
+            Ok((result, ids_to_close, envs))
+        })
+        .await??;
+
+        match result {
+            ReconcileResult::Multi(collections, tree) => {
+                self.workspace_store.linked_collections = collections;
+                if let Some(active) = self.workspace_store.active_collection().cloned() {
+                    self.workspace_store.workspace_root = Some(active.root_path);
+                    self.workspace_store.metadata = Some(active.metadata);
+                }
+                let dummy_meta = self.workspace_store.metadata.clone().unwrap_or_else(|| {
+                    aura_sync::workspace_meta::WorkspaceMetadata::new("Workspace")
+                });
+                self.workspace_store.apply_external_sync(dummy_meta, tree);
+            }
+            ReconcileResult::Single(metadata, tree) => {
+                if let Some(first) = self.workspace_store.linked_collections.first_mut() {
+                    first.metadata = metadata.clone();
+                }
+                self.workspace_store.apply_external_sync(metadata, tree);
+            }
+            ReconcileResult::None => {}
+        }
+
+        for id in ids_to_close {
+            self.close_tab(&id);
+        }
+        self.apply_loaded_environments(envs);
+        Ok(())
     }
 
     /// Discover and load collections from workspace directory

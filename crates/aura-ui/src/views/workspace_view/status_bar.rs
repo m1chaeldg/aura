@@ -14,7 +14,7 @@ impl AuraWorkspaceView {
         split_pct: u32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let git_status_label = match &self.state.git_snapshot {
+        let git_status_label = match &self.state.git.snapshot {
             Some(s) if s.is_repo => {
                 let count = s.total_changes();
                 if count > 0 {

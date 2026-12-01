@@ -280,12 +280,13 @@ impl ResponsePaneView {
                         ChartType::Bar => Self::render_bar_chart(&points, muted, cx),
                         ChartType::Line => Self::render_line_chart(&points, border, muted, cx),
                         ChartType::Donut => Self::render_donut_chart(&points, muted, cx),
-                        ChartType::Pivot => Self::render_pivot_table(
-                            pivot_data.as_ref().unwrap(),
-                            border,
-                            muted,
-                            cx,
-                        ),
+                        ChartType::Pivot => match pivot_data.as_ref() {
+                            Some(pivot) => Self::render_pivot_table(pivot, border, muted, cx),
+                            None => div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child("No pivot data available."),
+                        },
                     }),
             )
     }

@@ -16,7 +16,7 @@ use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl AuraWorkspaceView {
     pub(super) fn render_git_modal(&self, el: Div, cx: &mut Context<Self>) -> Div {
-        if !self.state.is_git_modal_open {
+        if !self.state.git.is_open {
             return el;
         }
 
@@ -25,8 +25,8 @@ impl AuraWorkspaceView {
         let fg = cx.theme().foreground;
         let radius = cx.theme().radius;
         let surface = subtle_surface(cx);
-        let busy = self.state.git_is_busy;
-        let snap_opt = self.state.git_snapshot.clone();
+        let busy = self.state.git.is_busy;
+        let snap_opt = self.state.git.snapshot.clone();
         let dir_display = self.state.git_workspace_dir().display().to_string();
 
         let content = match snap_opt {
@@ -53,7 +53,7 @@ impl AuraWorkspaceView {
                     let view = cx.entity().clone();
                     move |_, _, app| {
                         view.update(app, |this, cx| {
-                            this.state.is_git_modal_open = false;
+                            this.state.git.is_open = false;
                             cx.notify();
                         });
                     }
@@ -80,7 +80,7 @@ impl AuraWorkspaceView {
                                 .small()
                                 .rounded(ButtonRounded::Medium)
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.state.is_git_modal_open = false;
+                                    this.state.git.is_open = false;
                                     cx.notify();
                                 })),
                         ),
@@ -120,7 +120,7 @@ impl AuraWorkspaceView {
                     .text_color(muted)
                     .child(format!("Workspace path: {dir_display}")),
             )
-            .when_some(self.state.git_error.clone(), |d, err| {
+            .when_some(self.state.git.error.clone(), |d, err| {
                 d.child(div().text_xs().text_color(cx.theme().red).child(err))
             })
             .child(
@@ -237,7 +237,7 @@ impl AuraWorkspaceView {
                 el.child(self.render_git_recent_commits(snap, border, muted, fg, radius, surface))
             })
             // Status / error banners
-            .when_some(self.state.git_last_output.clone(), |el, out| {
+            .when_some(self.state.git.last_output.clone(), |el, out| {
                 el.child(
                     div()
                         .text_xs()
@@ -246,7 +246,7 @@ impl AuraWorkspaceView {
                         .child(out),
                 )
             })
-            .when_some(self.state.git_error.clone(), |el, err| {
+            .when_some(self.state.git.error.clone(), |el, err| {
                 el.child(div().text_xs().text_color(cx.theme().red).child(err))
             })
     }
@@ -313,7 +313,7 @@ impl AuraWorkspaceView {
                             .xsmall()
                             .secondary()
                             .rounded(ButtonRounded::Small)
-                            .disabled(busy || self.state.git_new_branch_name.trim().is_empty())
+                            .disabled(busy || self.state.git.new_branch_name.trim().is_empty())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.spawn_git_create_branch(cx);
                             })),
@@ -334,7 +334,7 @@ impl AuraWorkspaceView {
         cx: &mut Context<Self>,
     ) -> Div {
         let can_commit =
-            !busy && !self.state.git_commit_message.trim().is_empty() && snap.total_changes() > 0;
+            !busy && !self.state.git.commit_message.trim().is_empty() && snap.total_changes() > 0;
         let has_staged = !snap.staged.is_empty();
 
         v_flex()
@@ -410,7 +410,7 @@ impl AuraWorkspaceView {
                                 .text_xs()
                                 .text_color(muted)
                                 .py_2()
-                                .child("Working tree clean — no uncommitted changes."),
+                                .child("Working tree clean â€” no uncommitted changes."),
                         )
                     })
                     .children(snap.unstaged.iter().enumerate().map(|(idx, entry)| {
@@ -462,7 +462,7 @@ impl AuraWorkspaceView {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let is_selected =
-            self.state.git_selected_file.as_ref() == Some(&(entry.path.clone(), staged));
+            self.state.git.selected_file.as_ref() == Some(&(entry.path.clone(), staged));
         let kind_color = match entry.kind {
             GitFileStatusKind::Added | GitFileStatusKind::Untracked => cx.theme().green,
             GitFileStatusKind::Deleted => cx.theme().red,
@@ -561,7 +561,7 @@ impl AuraWorkspaceView {
         surface: Hsla,
         cx: &Context<Self>,
     ) -> Div {
-        let header_title = match &self.state.git_selected_file {
+        let header_title = match &self.state.git.selected_file {
             Some((path, staged)) => format!(
                 "{path} ({})",
                 if *staged {
@@ -572,7 +572,7 @@ impl AuraWorkspaceView {
             ),
             None => "Diff Viewer".to_string(),
         };
-        let diff_text = &self.state.git_selected_diff;
+        let diff_text = &self.state.git.selected_diff;
         let green = cx.theme().green;
         let red = cx.theme().red;
         let blue = cx.theme().blue;
@@ -680,7 +680,7 @@ impl AuraWorkspaceView {
                     .child(
                         div()
                             .text_color(muted)
-                            .child(format!("{} • {}", c.author, c.relative_time)),
+                            .child(format!("{} â€¢ {}", c.author, c.relative_time)),
                     )
             }))
     }

@@ -98,12 +98,12 @@ impl AuraWorkspaceView {
                                 String::new()
                             } else {
                                 let passed = resp.assertions.iter().filter(|a| a.passed).count();
-                                format!(" • {passed}/{} Tests Passed", resp.assertions.len())
+                                format!(" â€¢ {passed}/{} Tests Passed", resp.assertions.len())
                             };
                             this.state.status_message =
                                 if let Some(first_err) = resp.script_errors.first() {
                                     Some(format!(
-                                        "⚠ {} error: {}",
+                                        "âš  {} error: {}",
                                         first_err.stage, first_err.message
                                     ))
                                 } else {
@@ -618,15 +618,15 @@ impl AuraWorkspaceView {
     }
 
     pub(super) fn dispatch_toggle_mock_server(&mut self, cx: &mut Context<Self>) {
-        if let Some(handle) = self.state.mock_server_handle.take() {
+        if let Some(handle) = self.state.mock.server_handle.take() {
             handle.stop();
             self.state.status_message = Some("Mock server stopped".to_string());
             cx.notify();
             return;
         }
 
-        let mut cfg = self.state.mock_config.clone();
-        let raw_hp = self.state.mock_host_port.trim();
+        let mut cfg = self.state.mock.config.clone();
+        let raw_hp = self.state.mock.host_port.trim();
         if let Some((h, p_str)) = raw_hp.rsplit_once(':') {
             if !h.is_empty() {
                 cfg.host = h.to_string();
@@ -635,8 +635,8 @@ impl AuraWorkspaceView {
                 cfg.port = p;
             }
         }
-        if !self.state.mock_draft_dataset_path.trim().is_empty() {
-            let ds_path = self.state.mock_draft_dataset_path.trim().to_string();
+        if !self.state.mock.draft_dataset_path.trim().is_empty() {
+            let ds_path = self.state.mock.draft_dataset_path.trim().to_string();
             cfg.datasets.retain(|d| d.name != "user_data");
             cfg.datasets.push(aura_core::mock::MockDatasetConfig {
                 name: "user_data".to_string(),
@@ -661,7 +661,7 @@ impl AuraWorkspaceView {
                     match res {
                         Ok(handle) => {
                             let addr = handle.listen_addr;
-                            this.state.mock_server_handle = Some(handle);
+                            this.state.mock.server_handle = Some(handle);
                             this.state.status_message =
                                 Some(format!("Mock server listening on http://{addr}"));
                         }

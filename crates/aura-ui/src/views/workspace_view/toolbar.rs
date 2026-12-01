@@ -71,7 +71,7 @@ impl AuraWorkspaceView {
                             .small()
                             .ghost()
                             .rounded(ButtonRounded::Medium)
-                            .tooltip("Command Palette — search requests & commands (Ctrl+K)")
+                            .tooltip("Command Palette â€” search requests & commands (Ctrl+K)")
                             .on_click(cx.listener(|this, _, _window, cx| {
                                 this.state.toggle_command_palette();
                                 cx.notify();
@@ -122,7 +122,7 @@ impl AuraWorkspaceView {
                                 .xsmall()
                                 .primary()
                                 .rounded(ButtonRounded::Medium)
-                                .tooltip("Global proxy is active — click to configure")
+                                .tooltip("Global proxy is active â€” click to configure")
                                 .on_click(cx.listener(|this, _, _window, cx| {
                                     this.state.is_proxy_modal_open = true;
                                     cx.notify();
@@ -137,17 +137,17 @@ impl AuraWorkspaceView {
                                 .xsmall()
                                 .primary()
                                 .rounded(ButtonRounded::Medium)
-                                .tooltip("MITM Capture Proxy is running — click to inspect")
+                                .tooltip("MITM Capture Proxy is running â€” click to inspect")
                                 .on_click(cx.listener(|this, _, _window, cx| {
                                     this.state.is_interceptor_modal_open = true;
                                     cx.notify();
                                 })),
                         )
                     })
-                    .when(self.state.mock_server_handle.is_some(), |el| {
+                    .when(self.state.mock.server_handle.is_some(), |el| {
                         let hits = self
                             .state
-                            .mock_server_handle
+                            .mock.server_handle
                             .as_ref()
                             .map(|h| h.hit_logs().len())
                             .unwrap_or(0);
@@ -157,9 +157,9 @@ impl AuraWorkspaceView {
                                 .xsmall()
                                 .primary()
                                 .rounded(ButtonRounded::Medium)
-                                .tooltip("Local Mock Server is running — click to configure")
+                                .tooltip("Local Mock Server is running â€” click to configure")
                                 .on_click(cx.listener(|this, _, _window, cx| {
-                                    this.state.is_mock_modal_open = true;
+                                    this.state.mock.is_open = true;
                                     cx.notify();
                                 })),
                         )
@@ -172,7 +172,7 @@ impl AuraWorkspaceView {
                                 .xsmall()
                                 .primary()
                                 .rounded(ButtonRounded::Medium)
-                                .tooltip("Load test in progress — click to view")
+                                .tooltip("Load test in progress â€” click to view")
                                 .on_click(cx.listener(|this, _, _window, cx| {
                                     this.open_load_tester_modal(cx);
                                 })),
@@ -183,7 +183,7 @@ impl AuraWorkspaceView {
     }
 
     fn render_git_toolbar_button(&self, cx: &mut Context<Self>) -> Button {
-        let git_label = match &self.state.git_snapshot {
+        let git_label = match &self.state.git.snapshot {
             Some(s) if s.is_repo => {
                 let count = s.total_changes();
                 if count > 0 {
@@ -196,7 +196,7 @@ impl AuraWorkspaceView {
         };
         let has_changes = self
             .state
-            .git_snapshot
+            .git.snapshot
             .as_ref()
             .map(|s| s.is_repo && s.total_changes() > 0)
             .unwrap_or(false);
@@ -207,7 +207,7 @@ impl AuraWorkspaceView {
             .rounded(ButtonRounded::Medium)
             .tooltip("Open built-in Git status, diff viewer, commit, branch & push/pull")
             .on_click(cx.listener(|this, _, _window, cx| {
-                this.state.is_git_modal_open = true;
+                this.state.git.is_open = true;
                 this.spawn_git_refresh(cx);
             }));
         if has_changes {

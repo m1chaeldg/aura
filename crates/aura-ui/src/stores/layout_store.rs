@@ -92,7 +92,9 @@ impl LayoutStore {
 
     /// Set split ratio clamped between 0.2 and 0.8
     pub fn set_split_ratio(&mut self, ratio: f32) {
-        self.split_ratio = ratio.clamp(0.2, 0.8);
+        if ratio.is_finite() {
+            self.split_ratio = ratio.clamp(0.2, 0.8);
+        }
     }
 
     /// Toggle layout between Horizontal and Vertical
@@ -129,5 +131,21 @@ impl LayoutStore {
 
     pub fn clear_status_message(&mut self) {
         self.status_message = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LayoutStore;
+
+    #[test]
+    fn set_split_ratio_ignores_nan_and_clamps_bounds() {
+        let mut store = LayoutStore::new();
+        store.set_split_ratio(0.6);
+        assert_eq!(store.split_ratio, 0.6);
+
+        store.set_split_ratio(f32::NAN);
+        assert!(store.split_ratio.is_finite());
+        assert_eq!(store.split_ratio, 0.6);
     }
 }

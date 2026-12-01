@@ -12,29 +12,29 @@ use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
 impl AuraWorkspaceView {
     pub(super) fn render_mock_server_modal(&self, el: Div, cx: &mut Context<Self>) -> Div {
-        if !self.state.is_mock_modal_open {
+        if !self.state.mock.is_open {
             return el;
         }
 
         let border = cx.theme().border;
         let muted = cx.theme().muted_foreground;
         let fg = cx.theme().foreground;
-        let running = self.state.mock_server_handle.is_some();
+        let running = self.state.mock.server_handle.is_some();
         let listen_addr = self
             .state
-            .mock_server_handle
+            .mock.server_handle
             .as_ref()
             .map(|h| format!("http://{}", h.listen_addr))
-            .unwrap_or_else(|| format!("http://{}", self.state.mock_host_port));
+            .unwrap_or_else(|| format!("http://{}", self.state.mock.host_port));
         let hit_logs = self
             .state
-            .mock_server_handle
+            .mock.server_handle
             .as_ref()
             .map(|h| h.hit_logs())
             .unwrap_or_default();
-        let routes = &self.state.mock_config.routes;
+        let routes = &self.state.mock.config.routes;
         let is_passthrough = matches!(
-            self.state.mock_config.unmatched,
+            self.state.mock.config.unmatched,
             MockUnmatchedPolicy::ProxyPassthrough { .. }
         );
         let view_close = cx.entity().clone();
@@ -45,7 +45,7 @@ impl AuraWorkspaceView {
                 .title("Local & Production Mock Server")
                 .on_close(move |_, _window, app| {
                     view_close.update(app, |this, cx| {
-                        this.state.is_mock_modal_open = false;
+                        this.state.mock.is_open = false;
                         cx.notify();
                     });
                 })
@@ -116,8 +116,8 @@ impl AuraWorkspaceView {
                                         .outline()
                                         .rounded(ButtonRounded::Medium)
                                         .on_click(cx.listener(|this, _, _, cx| {
-                                            this.state.mock_config.unmatched = if matches!(
-                                                this.state.mock_config.unmatched,
+                                            this.state.mock.config.unmatched = if matches!(
+                                                this.state.mock.config.unmatched,
                                                 MockUnmatchedPolicy::NotFound
                                             ) {
                                                 MockUnmatchedPolicy::ProxyPassthrough {
@@ -164,7 +164,7 @@ impl AuraWorkspaceView {
                                         ))
                                         .child(
                                             Button::new("mock-mode-cycle-btn")
-                                                .label(self.state.mock_draft_mode.label())
+                                                .label(self.state.mock.draft_mode.label())
                                                 .small()
                                                 .outline()
                                                 .rounded(ButtonRounded::Medium)
@@ -240,7 +240,7 @@ impl AuraWorkspaceView {
                                             div()
                                                 .text_xs()
                                                 .text_color(muted)
-                                                .child(format!("{status} · {mode}")),
+                                                .child(format!("{status} Â· {mode}")),
                                         )
                                         .child(
                                             Button::new(("mock-toggle-route", idx))
@@ -287,7 +287,7 @@ impl AuraWorkspaceView {
                                                 .xsmall()
                                                 .ghost()
                                                 .on_click(cx.listener(|this, _, _, cx| {
-                                                    if let Some(h) = &this.state.mock_server_handle
+                                                    if let Some(h) = &this.state.mock.server_handle
                                                     {
                                                         h.clear_hit_logs();
                                                     }
@@ -315,7 +315,7 @@ impl AuraWorkspaceView {
                             .small()
                             .rounded(ButtonRounded::Medium)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.state.is_mock_modal_open = false;
+                                this.state.mock.is_open = false;
                                 cx.notify();
                             })),
                     ),

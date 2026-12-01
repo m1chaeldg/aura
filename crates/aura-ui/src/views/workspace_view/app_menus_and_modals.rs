@@ -77,7 +77,7 @@ impl AuraWorkspaceView {
                 self.state.open_wsdl_import_dialog();
             }
             "cmd:git_sync" => {
-                self.state.is_git_modal_open = true;
+                self.state.git.is_open = true;
                 self.spawn_git_refresh(cx);
             }
             "cmd:toggle_sidebar" => {
@@ -104,7 +104,7 @@ impl AuraWorkspaceView {
                 self.state.is_interceptor_modal_open = true;
             }
             "cmd:mock_server" => {
-                self.state.is_mock_modal_open = true;
+                self.state.mock.is_open = true;
             }
             "cmd:security_vault" => {
                 self.state.is_security_vault_modal_open = true;
@@ -1006,15 +1006,15 @@ impl AuraWorkspaceView {
             let help_sections: &[(&str, &str)] = &[
                 (
                     "Full Documentation & Sample Collections",
-                    "Complete guides for using Aura, writing pre-request & post-response scripts, creating declarative [assert] & BDD tests, request chaining, and load testing — plus ready-to-run .aura examples — live in the GitHub repository (docs/ & docs/examples/).",
+                    "Complete guides for using Aura, writing pre-request & post-response scripts, creating declarative [assert] & BDD tests, request chaining, and load testing â€” plus ready-to-run .aura examples â€” live in the GitHub repository (docs/ & docs/examples/).",
                 ),
                 (
                     "Keyboard Shortcuts",
-                    "Ctrl+K / Ctrl+P: Command Palette · Ctrl+N: New Request · Ctrl+S: Save · Ctrl+W: Close Tab · Ctrl+Enter: Send Request · Ctrl+R: Reset Split 50/50",
+                    "Ctrl+K / Ctrl+P: Command Palette Â· Ctrl+N: New Request Â· Ctrl+S: Save Â· Ctrl+W: Close Tab Â· Ctrl+Enter: Send Request Â· Ctrl+R: Reset Split 50/50",
                 ),
                 (
                     "Variables, Environments & Secrets",
-                    "Precedence: Request → Active Environment → Collection → Built-in ({{$uuid}}, {{$timestamp}}, {{$randomEmail}}) → OS Env ({{$VAR}}). Secrets: keyring://, vault://, aws-sm://, keepass://.",
+                    "Precedence: Request â†’ Active Environment â†’ Collection â†’ Built-in ({{$uuid}}, {{$timestamp}}, {{$randomEmail}}) â†’ OS Env ({{$VAR}}). Secrets: keyring://, vault://, aws-sm://, keepass://.",
                 ),
                 (
                     "Pre-Request, Post-Response & BDD Tests",

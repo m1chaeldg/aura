@@ -7,9 +7,9 @@ use std::path::PathBuf;
 impl AuraWorkspaceView {
     pub(super) fn spawn_git_refresh(&mut self, cx: &mut Context<Self>) {
         let dir = self.state.git_workspace_dir();
-        let selected = self.state.git_selected_file.clone();
-        self.state.git_is_busy = true;
-        self.state.git_error = None;
+        let selected = self.state.git.selected_file.clone();
+        self.state.git.is_busy = true;
+        self.state.git.error = None;
         cx.notify();
 
         let bg = cx.background_executor().spawn(async move {
@@ -38,16 +38,16 @@ impl AuraWorkspaceView {
             async move {
                 let res = bg.await;
                 let _ = this.update(&mut cx, |this, cx| {
-                    this.state.git_is_busy = false;
+                    this.state.git.is_busy = false;
                     match res {
                         Ok((snap, diff)) => {
-                            let auto_sel = if this.state.git_selected_file.is_none() {
+                            let auto_sel = if this.state.git.selected_file.is_none() {
                                 snap.unstaged
                                     .first()
                                     .or_else(|| snap.staged.first())
                                     .map(|f| (f.path.clone(), f.staged))
                             } else {
-                                this.state.git_selected_file.clone().filter(|(p, staged)| {
+                                this.state.git.selected_file.clone().filter(|(p, staged)| {
                                     if *staged {
                                         snap.staged.iter().any(|f| &f.path == p)
                                     } else {
@@ -55,13 +55,13 @@ impl AuraWorkspaceView {
                                     }
                                 })
                             };
-                            this.state.git_selected_file = auto_sel;
-                            this.state.git_selected_diff = diff;
-                            this.state.git_snapshot = Some(snap);
-                            this.state.git_error = None;
+                            this.state.git.selected_file = auto_sel;
+                            this.state.git.selected_diff = diff;
+                            this.state.git.snapshot = Some(snap);
+                            this.state.git.error = None;
                         }
                         Err(e) => {
-                            this.state.git_error = Some(format!("{e:#}"));
+                            this.state.git.error = Some(format!("{e:#}"));
                         }
                     }
                     cx.notify();
@@ -78,8 +78,8 @@ impl AuraWorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let dir = self.state.git_workspace_dir();
-        self.state.git_selected_file = Some((path.clone(), staged));
-        self.state.git_error = None;
+        self.state.git.selected_file = Some((path.clone(), staged));
+        self.state.git.error = None;
         cx.notify();
 
         let p_bg = path.clone();
@@ -92,10 +92,10 @@ impl AuraWorkspaceView {
             async move {
                 let res = bg.await;
                 let _ = this.update(&mut cx, |this, cx| {
-                    if this.state.git_selected_file.as_ref() == Some(&(path, staged)) {
+                    if this.state.git.selected_file.as_ref() == Some(&(path, staged)) {
                         match res {
-                            Ok(diff) => this.state.git_selected_diff = diff,
-                            Err(e) => this.state.git_error = Some(format!("{e:#}")),
+                            Ok(diff) => this.state.git.selected_diff = diff,
+                            Err(e) => this.state.git.error = Some(format!("{e:#}")),
                         }
                         cx.notify();
                     }
@@ -116,9 +116,9 @@ impl AuraWorkspaceView {
         F: FnOnce(PathBuf) -> anyhow::Result<String> + Send + 'static,
     {
         let dir = self.state.git_workspace_dir();
-        let selected = self.state.git_selected_file.clone();
-        self.state.git_is_busy = true;
-        self.state.git_error = None;
+        let selected = self.state.git.selected_file.clone();
+        self.state.git.is_busy = true;
+        self.state.git.error = None;
         cx.notify();
 
         let bg = cx.background_executor().spawn(async move {
@@ -146,29 +146,29 @@ impl AuraWorkspaceView {
             async move {
                 let res = bg.await;
                 let _ = this.update(&mut cx, |this, cx| {
-                    this.state.git_is_busy = false;
+                    this.state.git.is_busy = false;
                     match res {
                         Ok((output, snap, diff)) => {
                             if !output.trim().is_empty() {
-                                this.state.git_last_output = Some(output.clone());
+                                this.state.git.last_output = Some(output.clone());
                                 this.state.status_message = Some(output);
                             }
                             if clear_commit_msg {
-                                this.state.git_commit_message.clear();
+                                this.state.git.commit_message.clear();
                             }
                             if clear_branch_input {
-                                this.state.git_new_branch_name.clear();
+                                this.state.git.new_branch_name.clear();
                             }
-                            this.state.git_selected_diff = diff;
-                            this.state.git_snapshot = Some(snap);
-                            this.state.git_error = None;
+                            this.state.git.selected_diff = diff;
+                            this.state.git.snapshot = Some(snap);
+                            this.state.git.error = None;
                             if reload_workspace {
                                 let _ = this.state.reconcile_workspace_sync();
                             }
                         }
                         Err(e) => {
                             let msg = format!("{e:#}");
-                            this.state.git_error = Some(msg.clone());
+                            this.state.git.error = Some(msg.clone());
                             this.state.status_message = Some(format!("Git error: {msg}"));
                         }
                     }
@@ -216,7 +216,7 @@ impl AuraWorkspaceView {
     }
 
     pub(super) fn spawn_git_commit(&mut self, stage_all_if_none: bool, cx: &mut Context<Self>) {
-        let msg = self.state.git_commit_message.clone();
+        let msg = self.state.git.commit_message.clone();
         self.spawn_git_mutation(false, true, false, cx, move |dir| {
             aura_sync::git_commit(&dir, &msg, stage_all_if_none)
         });
@@ -234,7 +234,7 @@ impl AuraWorkspaceView {
     }
 
     pub(super) fn spawn_git_create_branch(&mut self, cx: &mut Context<Self>) {
-        let branch = self.state.git_new_branch_name.clone();
+        let branch = self.state.git.new_branch_name.clone();
         self.spawn_git_mutation(false, false, true, cx, move |dir| {
             let out = aura_sync::git_create_branch(&dir, &branch)?;
             Ok(if out.is_empty() {

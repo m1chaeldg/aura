@@ -155,7 +155,7 @@ impl AuraWorkspaceView {
                             if let Err(e) = this.state.reconcile_workspace_sync() {
                                 tracing::error!(target: "aura_ui::workspace", "Failed to reconcile workspace: {e}");
                             }
-                            if this.state.is_git_modal_open {
+                            if this.state.git.is_open {
                                 this.spawn_git_refresh(cx);
                             }
                             cx.notify();
@@ -188,7 +188,7 @@ impl AuraWorkspaceView {
                             if let Err(e) = this.state.reconcile_workspace_sync() {
                                 tracing::error!(target: "aura_ui::workspace", "Failed to reconcile workspace: {e}");
                             }
-                            if this.state.is_git_modal_open {
+                            if this.state.git.is_open {
                                 this.spawn_git_refresh(cx);
                             }
                             cx.notify();

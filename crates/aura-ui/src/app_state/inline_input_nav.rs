@@ -1,280 +1,74 @@
 use super::{ActiveInputTarget, AuraAppState};
 
 impl AuraAppState {
-    /// Pastes a text string (such as from system clipboard) into the currently active input target
-    pub fn paste_text_into_active(&mut self, text: &str) {
-        let target = match &self.active_input_target {
-            Some(t) => t.clone(),
-            None => return,
-        };
+    fn advance_or_add_param(&mut self, idx: usize) {
+        let total = self
+            .tabs
+            .get(self.active_tab_index)
+            .map(|t| t.request.params.len())
+            .unwrap_or(0);
+        if idx + 1 < total {
+            self.active_input_target = Some(ActiveInputTarget::ParamKey(idx + 1));
+        } else {
+            self.add_param(String::new(), String::new());
+            let new_idx = self
+                .tabs
+                .get(self.active_tab_index)
+                .map(|t| t.request.params.len().saturating_sub(1))
+                .unwrap_or(0);
+            self.active_input_target = Some(ActiveInputTarget::ParamKey(new_idx));
+        }
+    }
 
-        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
-            match target {
-                ActiveInputTarget::Url => {
-                    tab.request.url.push_str(text);
-                    tab.mark_dirty(true);
-                    Self::sync_url_to_params(&mut tab.request);
-                }
-                ActiveInputTarget::ParamKey(idx) => {
-                    if let Some(p) = tab.request.params.get_mut(idx) {
-                        p.key.push_str(text);
-                        tab.mark_dirty(true);
-                        Self::sync_params_to_url(&mut tab.request);
+    fn advance_or_add_header(&mut self, idx: usize) {
+        let total = self
+            .tabs
+            .get(self.active_tab_index)
+            .map(|t| t.request.headers.len())
+            .unwrap_or(0);
+        if idx + 1 < total {
+            self.active_input_target = Some(ActiveInputTarget::HeaderKey(idx + 1));
+        } else {
+            self.add_header(String::new(), String::new());
+            let new_idx = self
+                .tabs
+                .get(self.active_tab_index)
+                .map(|t| t.request.headers.len().saturating_sub(1))
+                .unwrap_or(0);
+            self.active_input_target = Some(ActiveInputTarget::HeaderKey(new_idx));
+        }
+    }
+
+    fn advance_or_add_form_param(&mut self, idx: usize) {
+        let total = self
+            .tabs
+            .get(self.active_tab_index)
+            .and_then(|t| match &t.request.body {
+                aura_core::model::BodyType::FormUrlEncoded(items) => Some(items.len()),
+                _ => None,
+            })
+            .unwrap_or(0);
+        if idx + 1 < total {
+            self.active_input_target = Some(ActiveInputTarget::FormParamKey(idx + 1));
+        } else {
+            self.add_form_urlencoded_param(String::new(), String::new());
+            let new_idx = self
+                .tabs
+                .get(self.active_tab_index)
+                .and_then(|t| match &t.request.body {
+                    aura_core::model::BodyType::FormUrlEncoded(items) => {
+                        Some(items.len().saturating_sub(1))
                     }
-                }
-                ActiveInputTarget::ParamValue(idx) => {
-                    if let Some(p) = tab.request.params.get_mut(idx) {
-                        p.value.push_str(text);
-                        tab.mark_dirty(true);
-                        Self::sync_params_to_url(&mut tab.request);
-                    }
-                }
-                ActiveInputTarget::HeaderKey(idx) => {
-                    if let Some(h) = tab.request.headers.get_mut(idx) {
-                        h.key.push_str(text);
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::HeaderValue(idx) => {
-                    if let Some(h) = tab.request.headers.get_mut(idx) {
-                        h.value.push_str(text);
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::AssertExpr(idx) => {
-                    if let Some(a) = tab.request.scripts.assertions.get_mut(idx) {
-                        a.expression.push_str(text);
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::AssertExpected(idx) => {
-                    if let Some(a) = tab.request.scripts.assertions.get_mut(idx) {
-                        a.expected.push_str(text);
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::ExtractorVar(idx) => {
-                    if let Some(e) = tab.request.extractors.get_mut(idx) {
-                        e.variable.push_str(text);
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::ExtractorExpr(idx) => {
-                    if let Some(e) = tab.request.extractors.get_mut(idx) {
-                        e.expression.push_str(text);
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::FormParamKey(idx) => {
-                    if let aura_core::model::BodyType::FormUrlEncoded(items) = &mut tab.request.body
-                    {
-                        if let Some(item) = items.get_mut(idx) {
-                            item.key.push_str(text);
-                            tab.mark_dirty(true);
-                        }
-                    }
-                }
-                ActiveInputTarget::FormParamValue(idx) => {
-                    if let aura_core::model::BodyType::FormUrlEncoded(items) = &mut tab.request.body
-                    {
-                        if let Some(item) = items.get_mut(idx) {
-                            item.value.push_str(text);
-                            tab.mark_dirty(true);
-                        }
-                    }
-                }
-                ActiveInputTarget::AuthBearerToken => {
-                    match &mut tab.request.auth {
-                        aura_core::model::AuthConfig::Bearer { token } => token.push_str(text),
-                        _ => {
-                            tab.request.auth = aura_core::model::AuthConfig::Bearer {
-                                token: text.to_string(),
-                            }
-                        }
-                    }
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::AuthBasicUsername => {
-                    match &mut tab.request.auth {
-                        aura_core::model::AuthConfig::Basic { username, .. } => {
-                            username.push_str(text)
-                        }
-                        _ => {
-                            tab.request.auth = aura_core::model::AuthConfig::Basic {
-                                username: text.to_string(),
-                                password: String::new(),
-                            }
-                        }
-                    }
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::AuthBasicPassword => {
-                    match &mut tab.request.auth {
-                        aura_core::model::AuthConfig::Basic { password, .. } => {
-                            password.push_str(text)
-                        }
-                        _ => {
-                            tab.request.auth = aura_core::model::AuthConfig::Basic {
-                                username: String::new(),
-                                password: text.to_string(),
-                            }
-                        }
-                    }
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::AuthApiKeyName => {
-                    match &mut tab.request.auth {
-                        aura_core::model::AuthConfig::ApiKey { key, .. } => key.push_str(text),
-                        _ => {
-                            tab.request.auth = aura_core::model::AuthConfig::ApiKey {
-                                key: text.to_string(),
-                                value: String::new(),
-                                in_header: true,
-                            }
-                        }
-                    }
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::AuthApiKeyValue => {
-                    match &mut tab.request.auth {
-                        aura_core::model::AuthConfig::ApiKey { value, .. } => value.push_str(text),
-                        _ => {
-                            tab.request.auth = aura_core::model::AuthConfig::ApiKey {
-                                key: String::new(),
-                                value: text.to_string(),
-                                in_header: true,
-                            }
-                        }
-                    }
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::AuthAwsField(field_idx) => {
-                    if let aura_core::model::AuthConfig::AwsSigV4 {
-                        profile,
-                        credentials_path,
-                        access_key,
-                        secret_key,
-                        region,
-                        service,
-                        session_token,
-                        ..
-                    } = &mut tab.request.auth
-                    {
-                        match field_idx {
-                            0 => access_key.push_str(text),
-                            1 => secret_key.push_str(text),
-                            2 => region.push_str(text),
-                            3 => service.push_str(text),
-                            5 => profile.push_str(text),
-                            6 => {
-                                if let Some(cp) = credentials_path {
-                                    cp.push_str(text);
-                                } else {
-                                    *credentials_path = Some(text.to_string());
-                                }
-                            }
-                            _ => {
-                                if let Some(st) = session_token {
-                                    st.push_str(text);
-                                } else {
-                                    *session_token = Some(text.to_string());
-                                }
-                            }
-                        }
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::AuthOAuth2Field(field_idx) => {
-                    if super::security_actions::edit_oauth2_field(
-                        &mut tab.request.auth,
-                        field_idx,
-                        super::security_actions::FieldOp::PushStr(text),
-                    ) {
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::AuthSchemeField(field_idx) => {
-                    if super::security_actions::edit_auth_scheme_field(
-                        &mut tab.request.auth,
-                        field_idx,
-                        super::security_actions::FieldOp::PushStr(text),
-                    ) {
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::SettingCertField(field_idx) => {
-                    super::security_actions::edit_request_cert_field(
-                        &mut tab.request.settings.client_cert,
-                        field_idx,
-                        super::security_actions::FieldOp::PushStr(text),
-                    );
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::SettingProxyField(field_idx) => {
-                    super::network_actions::edit_request_proxy_field(
-                        &mut tab.request.settings.proxy,
-                        field_idx,
-                        super::security_actions::FieldOp::PushStr(text),
-                    );
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::BodyText => {
-                    match &mut tab.request.body {
-                        aura_core::model::BodyType::Json(s)
-                        | aura_core::model::BodyType::Xml(s)
-                        | aura_core::model::BodyType::Text(s) => {
-                            s.push_str(text);
-                        }
-                        aura_core::model::BodyType::Raw { content: s, .. } => {
-                            s.push_str(text);
-                        }
-                        _ => {
-                            tab.request.body = aura_core::model::BodyType::Json(text.to_string());
-                        }
-                    }
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::PreRequestScript => {
-                    tab.request.scripts.pre_request.push_str(text);
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::PostResponseScript => {
-                    tab.request.scripts.post_response.push_str(text);
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::TestScript => {
-                    tab.request.scripts.tests.push_str(text);
-                    tab.mark_dirty(true);
-                }
-                ActiveInputTarget::SpecText => {
-                    tab.ensure_spec_buffer();
-                    let mut curr = tab.spec_buffer.clone().unwrap_or_default();
-                    curr.push_str(text);
-                    tab.update_spec_buffer(curr);
-                }
-                ActiveInputTarget::VariableKey(idx) => {
-                    if let Some((k, _, _)) = tab.variable_rows.get_mut(idx) {
-                        k.push_str(text);
-                        tab.sync_variables_from_rows();
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::VariableValue(idx) => {
-                    if let Some((_, v, _)) = tab.variable_rows.get_mut(idx) {
-                        v.push_str(text);
-                        tab.sync_variables_from_rows();
-                        tab.mark_dirty(true);
-                    }
-                }
-                ActiveInputTarget::SettingTimeout | ActiveInputTarget::SettingMaxRedirects => {}
-            }
+                    _ => None,
+                })
+                .unwrap_or(0);
+            self.active_input_target = Some(ActiveInputTarget::FormParamKey(new_idx));
         }
     }
 
     pub fn tab_next_input(&mut self, shift: bool) {
-        let target = match &self.active_input_target {
-            Some(t) => t.clone(),
-            None => return,
+        let Some(target) = self.active_input_target.clone() else {
+            return;
         };
 
         if shift {
@@ -331,54 +125,15 @@ impl AuraAppState {
                 ActiveInputTarget::ParamKey(idx) => {
                     self.active_input_target = Some(ActiveInputTarget::ParamValue(idx));
                 }
-                ActiveInputTarget::ParamValue(idx) => {
-                    let total = self
-                        .tabs
-                        .get(self.active_tab_index)
-                        .map(|t| t.request.params.len())
-                        .unwrap_or(0);
-                    if idx + 1 < total {
-                        self.active_input_target = Some(ActiveInputTarget::ParamKey(idx + 1));
-                    } else {
-                        self.add_param(String::new(), String::new());
-                        self.active_input_target = Some(ActiveInputTarget::ParamKey(idx + 1));
-                    }
-                }
+                ActiveInputTarget::ParamValue(idx) => self.advance_or_add_param(idx),
                 ActiveInputTarget::HeaderKey(idx) => {
                     self.active_input_target = Some(ActiveInputTarget::HeaderValue(idx));
                 }
-                ActiveInputTarget::HeaderValue(idx) => {
-                    let total = self
-                        .tabs
-                        .get(self.active_tab_index)
-                        .map(|t| t.request.headers.len())
-                        .unwrap_or(0);
-                    if idx + 1 < total {
-                        self.active_input_target = Some(ActiveInputTarget::HeaderKey(idx + 1));
-                    } else {
-                        self.add_header(String::new(), String::new());
-                        self.active_input_target = Some(ActiveInputTarget::HeaderKey(idx + 1));
-                    }
-                }
+                ActiveInputTarget::HeaderValue(idx) => self.advance_or_add_header(idx),
                 ActiveInputTarget::FormParamKey(idx) => {
                     self.active_input_target = Some(ActiveInputTarget::FormParamValue(idx));
                 }
-                ActiveInputTarget::FormParamValue(idx) => {
-                    let total = self
-                        .tabs
-                        .get(self.active_tab_index)
-                        .and_then(|t| match &t.request.body {
-                            aura_core::model::BodyType::FormUrlEncoded(items) => Some(items.len()),
-                            _ => None,
-                        })
-                        .unwrap_or(0);
-                    if idx + 1 < total {
-                        self.active_input_target = Some(ActiveInputTarget::FormParamKey(idx + 1));
-                    } else {
-                        self.add_form_urlencoded_param(String::new(), String::new());
-                        self.active_input_target = Some(ActiveInputTarget::FormParamKey(idx + 1));
-                    }
-                }
+                ActiveInputTarget::FormParamValue(idx) => self.advance_or_add_form_param(idx),
                 ActiveInputTarget::AuthBasicUsername => {
                     self.active_input_target = Some(ActiveInputTarget::AuthBasicPassword);
                 }
@@ -392,7 +147,7 @@ impl AuraAppState {
                     self.active_input_target = Some(ActiveInputTarget::AuthApiKeyName);
                 }
                 ActiveInputTarget::AuthAwsField(idx) => {
-                    self.active_input_target = Some(ActiveInputTarget::AuthAwsField((idx + 1) % 5));
+                    self.active_input_target = Some(ActiveInputTarget::AuthAwsField((idx + 1) % 7));
                 }
                 ActiveInputTarget::AuthOAuth2Field(idx) => {
                     self.active_input_target =
@@ -424,9 +179,8 @@ impl AuraAppState {
     }
 
     pub fn enter_active_input(&mut self) {
-        let target = match &self.active_input_target {
-            Some(t) => t.clone(),
-            None => return,
+        let Some(target) = self.active_input_target.clone() else {
+            return;
         };
 
         match target {
@@ -440,35 +194,11 @@ impl AuraAppState {
             ActiveInputTarget::ParamKey(idx) => {
                 self.active_input_target = Some(ActiveInputTarget::ParamValue(idx));
             }
-            ActiveInputTarget::ParamValue(idx) => {
-                let total = self
-                    .tabs
-                    .get(self.active_tab_index)
-                    .map(|t| t.request.params.len())
-                    .unwrap_or(0);
-                if idx + 1 < total {
-                    self.active_input_target = Some(ActiveInputTarget::ParamKey(idx + 1));
-                } else {
-                    self.add_param(String::new(), String::new());
-                    self.active_input_target = Some(ActiveInputTarget::ParamKey(idx + 1));
-                }
-            }
+            ActiveInputTarget::ParamValue(idx) => self.advance_or_add_param(idx),
             ActiveInputTarget::HeaderKey(idx) => {
                 self.active_input_target = Some(ActiveInputTarget::HeaderValue(idx));
             }
-            ActiveInputTarget::HeaderValue(idx) => {
-                let total = self
-                    .tabs
-                    .get(self.active_tab_index)
-                    .map(|t| t.request.headers.len())
-                    .unwrap_or(0);
-                if idx + 1 < total {
-                    self.active_input_target = Some(ActiveInputTarget::HeaderKey(idx + 1));
-                } else {
-                    self.add_header(String::new(), String::new());
-                    self.active_input_target = Some(ActiveInputTarget::HeaderKey(idx + 1));
-                }
-            }
+            ActiveInputTarget::HeaderValue(idx) => self.advance_or_add_header(idx),
             _ => {
                 self.blur_active_input();
             }
@@ -506,5 +236,117 @@ impl AuraAppState {
             .unwrap_or(0);
         self.add_form_urlencoded_param(String::new(), String::new());
         self.active_input_target = Some(ActiveInputTarget::FormParamKey(new_idx));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app_state::AuraAppState;
+
+    #[test]
+    fn tab_next_input_reaches_all_aws_sigv4_fields() {
+        let mut state = AuraAppState::new();
+        state.new_request();
+        state.active_input_target = Some(ActiveInputTarget::AuthAwsField(4));
+        state.tab_next_input(false);
+        assert_eq!(
+            state.active_input_target,
+            Some(ActiveInputTarget::AuthAwsField(5))
+        );
+
+        state.active_input_target = Some(ActiveInputTarget::AuthAwsField(6));
+        state.tab_next_input(false);
+        assert_eq!(
+            state.active_input_target,
+            Some(ActiveInputTarget::AuthAwsField(0))
+        );
+    }
+
+    #[test]
+    fn tab_next_input_on_out_of_bounds_param_focuses_newly_added_row() {
+        let mut state = AuraAppState::new();
+        state.new_request();
+        state.add_param("a", "1");
+        assert_eq!(state.tabs[0].request.params.len(), 1);
+
+        state.active_input_target = Some(ActiveInputTarget::ParamValue(5));
+        state.tab_next_input(false);
+        assert_eq!(state.tabs[0].request.params.len(), 2);
+        assert_eq!(
+            state.active_input_target,
+            Some(ActiveInputTarget::ParamKey(1))
+        );
+    }
+
+    #[test]
+    fn tab_next_input_on_out_of_bounds_header_focuses_newly_added_row() {
+        let mut state = AuraAppState::new();
+        state.new_request();
+        state.add_header("X-A", "1");
+
+        state.active_input_target = Some(ActiveInputTarget::HeaderValue(4));
+        state.tab_next_input(false);
+        assert_eq!(state.tabs[0].request.headers.len(), 2);
+        assert_eq!(
+            state.active_input_target,
+            Some(ActiveInputTarget::HeaderKey(1))
+        );
+    }
+
+    #[test]
+    fn enter_active_input_on_out_of_bounds_param_focuses_newly_added_row() {
+        let mut state = AuraAppState::new();
+        state.new_request();
+        state.add_param("a", "1");
+
+        state.active_input_target = Some(ActiveInputTarget::ParamValue(3));
+        state.enter_active_input();
+        assert_eq!(state.tabs[0].request.params.len(), 2);
+        assert_eq!(
+            state.active_input_target,
+            Some(ActiveInputTarget::ParamKey(1))
+        );
+    }
+
+    #[test]
+    fn inline_input_edit_roundtrip_and_utf8() {
+        let mut state = AuraAppState::new();
+        state.new_request();
+
+        state.active_input_target = Some(ActiveInputTarget::Url);
+        state.set_active_input_text("https://example.com/café".into());
+        state.type_char_into_active('🚀');
+        assert_eq!(
+            state.get_active_input_text().as_deref(),
+            Some("https://example.com/café🚀")
+        );
+        state.backspace_active();
+        assert_eq!(
+            state.get_active_input_text().as_deref(),
+            Some("https://example.com/café")
+        );
+        state.paste_text_into_active("?q=1");
+        assert_eq!(
+            state.get_active_input_text().as_deref(),
+            Some("https://example.com/café?q=1")
+        );
+        assert_eq!(state.tabs[0].request.params.len(), 1);
+        assert_eq!(state.tabs[0].request.params[0].key, "q");
+        assert_eq!(state.tabs[0].request.params[0].value, "1");
+    }
+
+    #[test]
+    fn inline_input_edit_setting_timeout_supports_char_and_backspace() {
+        let mut state = AuraAppState::new();
+        state.new_request();
+        state.active_input_target = Some(ActiveInputTarget::SettingTimeout);
+        state.set_active_input_text("500".into());
+        state.type_char_into_active('0');
+        assert_eq!(state.get_active_input_text().as_deref(), Some("5000"));
+        assert_eq!(state.tabs[0].request.settings.timeout_ms, Some(5000));
+        state.backspace_active();
+        assert_eq!(state.get_active_input_text().as_deref(), Some("500"));
+        assert_eq!(state.tabs[0].request.settings.timeout_ms, Some(500));
     }
 }
