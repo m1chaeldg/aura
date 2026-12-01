@@ -15,7 +15,7 @@ fn test_roundtrip_spec_file() {
     assert_eq!(req.name, "Create User Account");
     assert_eq!(req.method, "POST");
     assert_eq!(req.url, "{{base_url}}/api/v1/users");
-    assert_eq!(req.settings.inherit_auth, true);
+    assert!(req.settings.inherit_auth);
     assert_eq!(req.headers.get("Content-Type").unwrap(), "application/json");
     assert!(req.scripts.pre_request.is_some());
     assert!(req.scripts.post_response.is_some());
@@ -56,7 +56,7 @@ fn test_roundtrip_flow_with_pacing_and_jitter() {
 
     let req = cst.to_request().expect("To request");
     let flow = req.flow.expect("Flow present");
-    assert_eq!(flow.once_per_run, true);
+    assert!(flow.once_per_run);
     assert_eq!(flow.retry_until.as_deref(), Some("response.status == 200"));
     assert_eq!(flow.retry_interval_ms, 500);
     assert_eq!(flow.max_retries, 3);

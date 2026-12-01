@@ -213,7 +213,7 @@ pub fn list_load_profiles(workspace_root: &Path) -> Result<Vec<WorkspaceLoadProf
             }
         }
     }
-    profiles.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    profiles.sort_by_key(|a| a.name.to_lowercase());
     Ok(profiles)
 }
 
@@ -384,13 +384,15 @@ mod tests {
     #[test]
     fn test_load_profile_save_list_load_delete() {
         let root = temp_dir("aura_lp_crud");
-        let mut prof = WorkspaceLoadProfile::default();
-        prof.name = "Smoke 25 VUs".to_string();
-        prof.concurrency = 25;
-        prof.target_scope = LoadTargetScope::Folder {
-            relative_path: "auth".to_string(),
+        let prof = WorkspaceLoadProfile {
+            name: "Smoke 25 VUs".to_string(),
+            concurrency: 25,
+            target_scope: LoadTargetScope::Folder {
+                relative_path: "auth".to_string(),
+            },
+            environment_name: Some("Staging".to_string()),
+            ..Default::default()
         };
-        prof.environment_name = Some("Staging".to_string());
         prof.request_overrides.push(LoadProfileRequestOverride {
             relative_path: "auth/login.aura".to_string(),
             included: true,

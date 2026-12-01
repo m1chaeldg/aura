@@ -160,9 +160,9 @@ impl RequestSettings {
     }
 
     /// Resolves settings by checking: Request -> `parents` (nearest first) -> `global`.
-    pub fn resolve_with_sources<'a>(
+    pub fn resolve_with_sources(
         &self,
-        parents: &[(SettingSource, &'a InheritableSettings)],
+        parents: &[(SettingSource, &InheritableSettings)],
         global: &GlobalRequestSettings,
     ) -> (ResolvedRequestSettings, ResolvedSettingSources) {
         let (verify_ssl, verify_ssl_src) = resolve_field(

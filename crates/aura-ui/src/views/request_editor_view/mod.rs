@@ -357,6 +357,7 @@ impl RequestEditorView {
             })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn render_inline_input(
         id: impl Into<ElementId>,
         input: Option<&Entity<InputState>>,

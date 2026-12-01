@@ -448,7 +448,12 @@ impl WorkspaceStore {
             let entry = entry?;
             let path = entry.path();
             if path.is_dir() {
-                let col_name = path.file_name().unwrap().to_string_lossy().to_string();
+                let Some(col_name) = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                else {
+                    continue;
+                };
                 if aura_sync::workspace_meta::is_ignored_workspace_dir(&col_name) {
                     continue;
                 }
@@ -758,4 +763,33 @@ fn set_folder_expanded_recursive(
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_workspace_collections_handles_missing_and_ignored_dirs() {
+        let mut store = WorkspaceStore::new();
+        let missing = std::env::temp_dir().join(format!("aura_missing_{}", uuid::Uuid::new_v4()));
+        assert_eq!(store.load_workspace_collections(&missing).unwrap(), 0);
+
+        let root = std::env::temp_dir().join(format!("aura_ws_store_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::create_dir_all(root.join("users")).unwrap();
+        std::fs::write(
+            root.join("users").join("list.aura"),
+            "version = \"1.0\"\nname = \"List\"\nmethod = \"GET\"\nurl = \"https://example.com\"\n",
+        )
+        .unwrap();
+
+        let count = store.load_workspace_collections(&root).unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(store.collections.len(), 1);
+        assert_eq!(store.collections[0].name, "users");
+        assert_eq!(store.collections[0].requests.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

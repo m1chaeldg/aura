@@ -15,7 +15,9 @@ use aura_core::model::{
     ProxyConfig, RequestProtocol, SseEvent,
 };
 use aura_core::templating::TemplateContext;
-use auth_render::{apply_rendered_auth, maybe_handle_auth_challenge, render_auth_config};
+use auth_render::{
+    apply_rendered_auth, maybe_handle_auth_challenge, render_auth_config, AuthChallengeContext,
+};
 use body_builder::attach_request_body;
 use logging::{MAX_LOG_PAYLOAD_LEN, describe_reqwest_error, format_kv_for_log, truncate_for_log};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
@@ -226,18 +228,17 @@ pub async fn execute_request_with_options(
         )
     })?;
 
-    let resp = maybe_handle_auth_challenge(
-        &client,
-        &req_method,
-        &rendered_url,
-        &rendered_auth,
-        &header_map,
-        &url_params,
-        &body_bytes_for_signing,
+    let auth_ctx = AuthChallengeContext {
+        client: &client,
+        req_method: &req_method,
+        rendered_url: &rendered_url,
+        rendered_auth: &rendered_auth,
+        header_map: &header_map,
+        url_params: &url_params,
+        body_bytes: &body_bytes_for_signing,
         is_multipart,
-        resp,
-    )
-    .await?;
+    };
+    let resp = maybe_handle_auth_challenge(&auth_ctx, resp).await?;
 
     let send_elapsed_ms = start_time.elapsed().as_millis() as u64;
     let final_url = resp.url().to_string();

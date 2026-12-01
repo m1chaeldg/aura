@@ -82,7 +82,7 @@ pub fn list_workspaces_in_dir(dir: &Path) -> Vec<(PathBuf, WorkspaceManifest)> {
             out.push((path, manifest));
         }
     }
-    out.sort_by(|a, b| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()));
+    out.sort_by_key(|a| a.1.name.to_lowercase());
     out
 }
 

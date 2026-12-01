@@ -694,34 +694,32 @@ pub async fn run_collection_with_cancel(
                     }
 
                     for idx in exec_queue {
-                        if !run_single_controller_step(
-                            idx,
-                            &reqs[idx],
-                            true,
+                        let env = ControllerStepEnv {
                             current_iter,
                             start_overall,
                             deadline,
-                            delay,
-                            worker_think,
-                            worker_perf,
-                            &worker_sched,
+                            delay_ms: delay,
+                            runner_think: worker_think,
+                            runner_perf: worker_perf,
+                            schedule: &worker_sched,
                             vu_idx,
-                            &peak_ref,
-                            &worker_limiter,
-                            &worker_barrier,
-                            &worker_cancel,
-                            &worker_base_opts,
-                            &mut iter_ctx,
-                            &mut iter_jar,
-                            &mut vu_once_done,
-                            &mut vu_once_vars,
-                            &mut vu_once_jar,
-                            &mut last_response,
-                            &recs,
-                            &tx,
-                        )
-                        .await
-                        {
+                            peak_ref: &peak_ref,
+                            limiter: &worker_limiter,
+                            barrier: &worker_barrier,
+                            cancel: &worker_cancel,
+                            base_opts: &worker_base_opts,
+                            recs: &recs,
+                            tx: &tx,
+                        };
+                        let mut vu_state = VuStepState {
+                            iter_ctx: &mut iter_ctx,
+                            iter_jar: &mut iter_jar,
+                            vu_once_done: &mut vu_once_done,
+                            vu_once_vars: &mut vu_once_vars,
+                            vu_once_jar: &mut vu_once_jar,
+                            last_response: &mut last_response,
+                        };
+                        if !run_single_controller_step(idx, &reqs[idx], &env, &mut vu_state).await {
                             break;
                         }
                     }
@@ -745,33 +743,34 @@ pub async fn run_collection_with_cancel(
                     }
 
                     steps += 1;
-                    let keep_going = run_single_controller_step(
-                        cursor,
-                        &reqs[cursor],
-                        false,
+                    let env = ControllerStepEnv {
                         current_iter,
                         start_overall,
                         deadline,
-                        delay,
-                        worker_think,
-                        worker_perf,
-                        &worker_sched,
+                        delay_ms: delay,
+                        runner_think: worker_think,
+                        runner_perf: worker_perf,
+                        schedule: &worker_sched,
                         vu_idx,
-                        &peak_ref,
-                        &worker_limiter,
-                        &worker_barrier,
-                        &worker_cancel,
-                        &worker_base_opts,
-                        &mut iter_ctx,
-                        &mut iter_jar,
-                        &mut vu_once_done,
-                        &mut vu_once_vars,
-                        &mut vu_once_jar,
-                        &mut last_response,
-                        &recs,
-                        &tx,
-                    )
-                    .await;
+                        peak_ref: &peak_ref,
+                        limiter: &worker_limiter,
+                        barrier: &worker_barrier,
+                        cancel: &worker_cancel,
+                        base_opts: &worker_base_opts,
+                        recs: &recs,
+                        tx: &tx,
+                    };
+                    let mut vu_state = VuStepState {
+                        iter_ctx: &mut iter_ctx,
+                        iter_jar: &mut iter_jar,
+                        vu_once_done: &mut vu_once_done,
+                        vu_once_vars: &mut vu_once_vars,
+                        vu_once_jar: &mut vu_once_jar,
+                        last_response: &mut last_response,
+                    };
+                    let keep_going =
+                        run_single_controller_step(cursor, &reqs[cursor], &env, &mut vu_state)
+                            .await;
 
                     if !keep_going {
                         break;
@@ -859,40 +858,46 @@ async fn load_feeder_async(cfg_opt: Option<&DataFeederConfig>) -> Option<Arc<Dat
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn run_single_controller_step(
-    req_idx: usize,
-    template_req: &AuraRequest,
-    _is_weighted: bool,
+struct ControllerStepEnv<'a> {
     current_iter: usize,
     start_overall: Instant,
     deadline: Option<Instant>,
     delay_ms: u64,
     runner_think: ThinkTimeConfig,
     runner_perf: PerformanceAssertionConfig,
-    schedule: &ResolvedSchedule,
+    schedule: &'a ResolvedSchedule,
     vu_idx: usize,
-    peak_ref: &Arc<AtomicUsize>,
-    limiter: &Option<Arc<ThroughputLimiter>>,
-    barrier: &Option<Arc<RendezvousBarrier>>,
-    cancel: &CancellationToken,
-    base_opts: &ExecutionOptions,
-    iter_ctx: &mut TemplateContext,
-    iter_jar: &mut CookieJar,
-    vu_once_done: &mut HashSet<usize>,
-    vu_once_vars: &mut HashMap<String, String>,
-    vu_once_jar: &mut CookieJar,
-    last_response: &mut Option<AuraResponse>,
-    recs: &Arc<parking_lot::Mutex<Vec<RunnerExecutionRecord>>>,
-    tx: &Option<mpsc::UnboundedSender<RunnerExecutionRecord>>,
+    peak_ref: &'a Arc<AtomicUsize>,
+    limiter: &'a Option<Arc<ThroughputLimiter>>,
+    barrier: &'a Option<Arc<RendezvousBarrier>>,
+    cancel: &'a CancellationToken,
+    base_opts: &'a ExecutionOptions,
+    recs: &'a Arc<parking_lot::Mutex<Vec<RunnerExecutionRecord>>>,
+    tx: &'a Option<mpsc::UnboundedSender<RunnerExecutionRecord>>,
+}
+
+struct VuStepState<'a> {
+    iter_ctx: &'a mut TemplateContext,
+    iter_jar: &'a mut CookieJar,
+    vu_once_done: &'a mut HashSet<usize>,
+    vu_once_vars: &'a mut HashMap<String, String>,
+    vu_once_jar: &'a mut CookieJar,
+    last_response: &'a mut Option<AuraResponse>,
+}
+
+async fn run_single_controller_step(
+    req_idx: usize,
+    template_req: &AuraRequest,
+    env: &ControllerStepEnv<'_>,
+    vu: &mut VuStepState<'_>,
 ) -> bool {
     let flow_opt = template_req.flow.as_ref();
 
     // Conditional `If` controller check before executing
     if let Some(cond_expr) = flow_opt.and_then(|f| f.condition_if.as_deref()) {
         if !cond_expr.trim().is_empty() {
-            let merged_vars = merge_context_vars(iter_ctx);
-            if !evaluate_flow_condition(cond_expr, last_response.as_ref(), &merged_vars) {
+            let merged_vars = merge_context_vars(vu.iter_ctx);
+            if !evaluate_flow_condition(cond_expr, vu.last_response.as_ref(), &merged_vars) {
                 return true;
             }
         }
@@ -906,43 +911,44 @@ async fn run_single_controller_step(
     for _loop_rep in 0..loop_count {
         let mut while_iters = 0u32;
         loop {
-            if cancel.is_cancelled() {
+            if env.cancel.is_cancelled() {
                 return false;
             }
-            let current_active = match schedule.active_vus_at(start_overall.elapsed()) {
+            let current_active = match env.schedule.active_vus_at(env.start_overall.elapsed()) {
                 None => return false,
                 Some(allowed) => {
-                    if vu_idx >= allowed {
+                    if env.vu_idx >= allowed {
                         return false;
                     }
-                    peak_ref.fetch_max(allowed, Ordering::Relaxed);
+                    env.peak_ref.fetch_max(allowed, Ordering::Relaxed);
                     allowed
                 }
             };
 
-            if let Some(ref b) = barrier {
-                if !b.wait(cancel).await {
+            if let Some(ref b) = env.barrier {
+                if !b.wait(env.cancel).await {
                     return false;
                 }
             }
 
-            if let Some(ref lim) = limiter {
-                if !lim.acquire(deadline, cancel).await {
+            if let Some(ref lim) = env.limiter {
+                if !lim.acquire(env.deadline, env.cancel).await {
                     return false;
                 }
             }
 
             let mut req_clone = template_req.clone();
-            let mut opts = base_opts.clone();
-            opts.cookie_jar = iter_jar.clone();
+            let mut opts = env.base_opts.clone();
+            opts.cookie_jar = vu.iter_jar.clone();
 
             let res: Result<AuraResponse, anyhow::Error> =
-                execute_request_with_options(&mut req_clone, iter_ctx, &opts).await;
+                execute_request_with_options(&mut req_clone, vu.iter_ctx, &opts).await;
 
             let (status, latency, size_bytes, passed, err_msg, resp_opt) = match res {
                 Ok(mut resp) => {
-                    if !runner_perf.is_empty() {
-                        let mut sample_perf = evaluate_performance_assertions(&runner_perf, &resp);
+                    if !env.runner_perf.is_empty() {
+                        let mut sample_perf =
+                            evaluate_performance_assertions(&env.runner_perf, &resp);
                         resp.assertions.append(&mut sample_perf);
                     }
                     let failed_msg = resp
@@ -953,16 +959,16 @@ async fn run_single_controller_step(
                     let pass = resp.status < 400 && resp.assertions.iter().all(|a| a.passed);
 
                     for (k, v) in &resp.exported_variables {
-                        iter_ctx.request_vars.insert(k.clone(), v.clone());
+                        vu.iter_ctx.request_vars.insert(k.clone(), v.clone());
                         if is_once {
-                            vu_once_vars.insert(k.clone(), v.clone());
+                            vu.vu_once_vars.insert(k.clone(), v.clone());
                         }
                     }
                     let now = Utc::now();
                     for c in &resp.captured_cookies {
-                        iter_jar.set_cookie(c.clone(), now);
+                        vu.iter_jar.set_cookie(c.clone(), now);
                         if is_once {
-                            vu_once_jar.set_cookie(c.clone(), now);
+                            vu.vu_once_jar.set_cookie(c.clone(), now);
                         }
                     }
 
@@ -979,15 +985,15 @@ async fn run_single_controller_step(
             };
 
             if is_once {
-                vu_once_done.insert(req_idx);
+                vu.vu_once_done.insert(req_idx);
             }
 
             if let Some(r) = resp_opt {
-                *last_response = Some(r);
+                *vu.last_response = Some(r);
             }
 
             let record = RunnerExecutionRecord {
-                iteration: current_iter + 1,
+                iteration: env.current_iter + 1,
                 request_name: req_clone.name.clone(),
                 method: req_clone.method.as_str().to_string(),
                 status,
@@ -995,26 +1001,26 @@ async fn run_single_controller_step(
                 passed,
                 error: err_msg,
                 active_vus: current_active,
-                elapsed_ms: start_overall.elapsed().as_millis() as u64,
+                elapsed_ms: env.start_overall.elapsed().as_millis() as u64,
                 size_bytes,
             };
 
-            recs.lock().push(record.clone());
-            if let Some(ref sender) = tx {
+            env.recs.lock().push(record.clone());
+            if let Some(ref sender) = env.tx {
                 let _ = sender.send(record);
             }
 
             // Think-Time Pacing: combine fixed delay_ms, runner ThinkTimeConfig (Uniform/Gaussian),
             // and per-request `[flow]` pacing delay.
-            let mut total_wait = Duration::from_millis(delay_ms);
-            if let Some(d) = runner_think.sample_duration() {
+            let mut total_wait = Duration::from_millis(env.delay_ms);
+            if let Some(d) = env.runner_think.sample_duration() {
                 total_wait += d;
             }
             if let Some(d) = flow_opt.and_then(|f| f.calculate_pacing_delay()) {
                 total_wait += d;
             }
             if total_wait > Duration::ZERO {
-                if let Some(dl) = deadline {
+                if let Some(dl) = env.deadline {
                     let now = Instant::now();
                     if now >= dl {
                         return false;
@@ -1025,7 +1031,7 @@ async fn run_single_controller_step(
                 if total_wait > Duration::ZERO {
                     tokio::select! {
                         _ = tokio::time::sleep(total_wait) => {}
-                        _ = cancel.cancelled() => return false,
+                        _ = env.cancel.cancelled() => return false,
                     }
                 }
             }
@@ -1033,8 +1039,8 @@ async fn run_single_controller_step(
             while_iters += 1;
             let should_continue_while = if let Some(w_expr) = while_expr {
                 if !w_expr.trim().is_empty() && while_iters < max_while {
-                    let merged_vars = merge_context_vars(iter_ctx);
-                    evaluate_flow_condition(w_expr, last_response.as_ref(), &merged_vars)
+                    let merged_vars = merge_context_vars(vu.iter_ctx);
+                    evaluate_flow_condition(w_expr, vu.last_response.as_ref(), &merged_vars)
                 } else {
                     false
                 }
@@ -1125,4 +1131,65 @@ fn compute_report(
     }
 
     report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolved_schedule_ramps_up_and_stops_at_duration() {
+        let cfg = RunnerConfig {
+            concurrency: 10,
+            ramp_up_secs: 10.0,
+            ramp_down_secs: 5.0,
+            duration_secs: Some(20.0),
+            ..Default::default()
+        };
+        let sched = ResolvedSchedule::from_config(&cfg);
+        assert_eq!(sched.max_vus, 10);
+        assert_eq!(sched.active_vus_at(Duration::from_secs(0)), Some(1));
+        assert_eq!(sched.active_vus_at(Duration::from_secs(5)), Some(5));
+        assert_eq!(sched.active_vus_at(Duration::from_secs(12)), Some(10));
+        assert_eq!(sched.active_vus_at(Duration::from_secs(21)), None);
+    }
+
+    #[test]
+    fn compute_report_and_sla_evaluation_work_deterministically() {
+        let records = vec![
+            RunnerExecutionRecord {
+                iteration: 1,
+                request_name: "A".into(),
+                method: "GET".into(),
+                status: 200,
+                latency_ms: 10,
+                passed: true,
+                error: None,
+                active_vus: 1,
+                elapsed_ms: 10,
+                size_bytes: 100,
+            },
+            RunnerExecutionRecord {
+                iteration: 1,
+                request_name: "B".into(),
+                method: "GET".into(),
+                status: 500,
+                latency_ms: 100,
+                passed: false,
+                error: Some("err".into()),
+                active_vus: 1,
+                elapsed_ms: 110,
+                size_bytes: 50,
+            },
+        ];
+        let sla = SlaThresholds {
+            max_p95_ms: Some(50),
+            max_p99_ms: Some(50),
+            max_error_rate_percent: Some(10.0),
+        };
+        let report = compute_report(records, Duration::from_secs(1), 2, None, Some(sla));
+        assert!(!report.sla_passed);
+        assert_eq!(report.sla_violations.len(), 3);
+        assert_eq!(report.peak_vus, 2);
+    }
 }

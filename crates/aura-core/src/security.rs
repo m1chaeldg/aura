@@ -314,7 +314,7 @@ fn parse_ini_section(contents: &str, section_names: &[&str]) -> BTreeMap<String,
         }
         if line.starts_with('[') && line.ends_with(']') {
             let header = line[1..line.len() - 1].trim();
-            in_target = section_names.iter().any(|target| header == *target);
+            in_target = section_names.contains(&header);
             continue;
         }
         if in_target {

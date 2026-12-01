@@ -161,6 +161,7 @@ fn cache_put(key: String, val: String, ttl_secs: u64) {
 // --- Windows Credential Manager FFI (advapi32.dll) ---
 
 #[cfg(target_os = "windows")]
+#[allow(clippy::upper_case_acronyms)]
 mod win_cred {
     use super::*;
     use std::ffi::c_void;
@@ -299,7 +300,7 @@ pub fn keychain_set(service: &str, key: &str, secret: &str) -> Result<()> {
     let target = keychain_target_name(service, key);
     #[cfg(target_os = "windows")]
     {
-        return win_cred::set(&target, key, secret);
+        win_cred::set(&target, key, secret)
     }
     #[cfg(target_os = "macos")]
     {
@@ -343,7 +344,7 @@ pub fn keychain_get(service: &str, key: &str) -> Result<Option<String>> {
     let target = keychain_target_name(service, key);
     #[cfg(target_os = "windows")]
     {
-        return win_cred::get(&target);
+        win_cred::get(&target)
     }
     #[cfg(target_os = "macos")]
     {
@@ -376,7 +377,7 @@ pub fn keychain_delete(service: &str, key: &str) -> Result<()> {
     let target = keychain_target_name(service, key);
     #[cfg(target_os = "windows")]
     {
-        return win_cred::delete(&target);
+        win_cred::delete(&target)
     }
     #[cfg(target_os = "macos")]
     {
@@ -754,8 +755,8 @@ fn split_profile_prefix(rest: &str) -> (Option<&str>, &str) {
     (None, rest)
 }
 
-fn resolve_hashicorp_profile<'a>(
-    vault_cfg: &'a VaultConfig,
+fn resolve_hashicorp_profile(
+    vault_cfg: &VaultConfig,
     profile_name: Option<&str>,
     fallback_verify_ssl: bool,
 ) -> Result<(String, String, Option<String>, bool)> {
@@ -788,8 +789,8 @@ fn resolve_hashicorp_profile<'a>(
     ))
 }
 
-fn resolve_aws_profile<'a>(
-    vault_cfg: &'a VaultConfig,
+fn resolve_aws_profile(
+    vault_cfg: &VaultConfig,
     profile_name: Option<&str>,
 ) -> Result<(String, Option<String>, Option<String>)> {
     if let Some(name) = profile_name {

@@ -256,8 +256,10 @@ pub struct MockServer {
 
 impl MockServer {
     pub fn new(port: u16) -> Self {
-        let mut config = MockServerConfigFile::default();
-        config.port = port;
+        let config = MockServerConfigFile {
+            port,
+            ..Default::default()
+        };
         Self { config }
     }
 

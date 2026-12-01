@@ -243,18 +243,22 @@ pub(super) fn apply_rendered_auth(
     Ok(())
 }
 
+pub(super) struct AuthChallengeContext<'a> {
+    pub client: &'a reqwest::Client,
+    pub req_method: &'a reqwest::Method,
+    pub rendered_url: &'a str,
+    pub rendered_auth: &'a AuthConfig,
+    pub header_map: &'a HeaderMap,
+    pub url_params: &'a [(String, String)],
+    pub body_bytes: &'a [u8],
+    pub is_multipart: bool,
+}
+
 pub(super) async fn maybe_handle_auth_challenge(
-    client: &reqwest::Client,
-    req_method: &reqwest::Method,
-    rendered_url: &str,
-    rendered_auth: &AuthConfig,
-    header_map: &HeaderMap,
-    url_params: &[(String, String)],
-    body_bytes: &[u8],
-    is_multipart: bool,
+    ctx: &AuthChallengeContext<'_>,
     mut resp: reqwest::Response,
 ) -> Result<reqwest::Response> {
-    if resp.status().as_u16() != 401 || is_multipart {
+    if resp.status().as_u16() != 401 || ctx.is_multipart {
         return Ok(resp);
     }
 
@@ -266,20 +270,26 @@ pub(super) async fn maybe_handle_auth_challenge(
         .map(ToString::to_string)
         .collect();
 
-    let retry_auth_hdr: Option<String> = match rendered_auth {
+    let retry_auth_hdr: Option<String> = match ctx.rendered_auth {
         AuthConfig::Digest {
             username, password, ..
         } => www_auths
             .iter()
             .find_map(|hdr| DigestChallenge::parse(hdr))
             .map(|challenge| {
-                let uri = url::Url::parse(rendered_url)
+                let uri = url::Url::parse(ctx.rendered_url)
                     .map(|u| match u.query() {
                         Some(q) => format!("{}?{q}", u.path()),
                         None => u.path().to_string(),
                     })
                     .unwrap_or_else(|_| "/".to_string());
-                build_digest_authorization(req_method.as_str(), &uri, username, password, &challenge)
+                build_digest_authorization(
+                    ctx.req_method.as_str(),
+                    &uri,
+                    username,
+                    password,
+                    &challenge,
+                )
             }),
         AuthConfig::Ntlm {
             username,
@@ -298,16 +308,17 @@ pub(super) async fn maybe_handle_auth_challenge(
     if let Some(auth_val) = retry_auth_hdr {
         if let Ok(val) = HeaderValue::from_str(&auth_val) {
             let _ = resp.bytes().await;
-            let mut retry_headers = header_map.clone();
+            let mut retry_headers = ctx.header_map.clone();
             retry_headers.insert(reqwest::header::AUTHORIZATION, val);
-            let mut retry_builder = client
-                .request(req_method.clone(), rendered_url)
+            let mut retry_builder = ctx
+                .client
+                .request(ctx.req_method.clone(), ctx.rendered_url)
                 .headers(retry_headers);
-            if !url_params.is_empty() {
-                retry_builder = retry_builder.query(url_params);
+            if !ctx.url_params.is_empty() {
+                retry_builder = retry_builder.query(ctx.url_params);
             }
-            if !body_bytes.is_empty() {
-                retry_builder = retry_builder.body(body_bytes.to_vec());
+            if !ctx.body_bytes.is_empty() {
+                retry_builder = retry_builder.body(ctx.body_bytes.to_vec());
             }
             resp = retry_builder
                 .send()

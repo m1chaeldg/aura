@@ -155,7 +155,7 @@ fn open_system_browser(url: &str) -> Result<()> {
             .args(["/C", "start", "", url])
             .spawn()
             .map_err(|e| anyhow!("Failed to open browser: {e}"))?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(target_os = "macos")]
     {
@@ -163,7 +163,7 @@ fn open_system_browser(url: &str) -> Result<()> {
             .arg(url)
             .spawn()
             .map_err(|e| anyhow!("Failed to open browser: {e}"))?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -171,7 +171,7 @@ fn open_system_browser(url: &str) -> Result<()> {
             .arg(url)
             .spawn()
             .map_err(|e| anyhow!("Failed to open browser: {e}"))?;
-        return Ok(());
+        Ok(())
     }
 }
 

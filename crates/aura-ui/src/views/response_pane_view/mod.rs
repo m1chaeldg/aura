@@ -659,7 +659,7 @@ impl ResponsePaneView {
                 h_flex()
                     .gap_3()
                     .flex_wrap()
-                    .children(phases.into_iter().zip(colors.into_iter()).map(|((name, ms), color)| {
+                    .children(phases.into_iter().zip(colors).map(|((name, ms), color)| {
                         h_flex()
                             .gap_1()
                             .items_center()

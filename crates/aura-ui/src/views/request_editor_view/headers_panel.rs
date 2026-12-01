@@ -149,7 +149,7 @@ impl RequestEditorView {
                             .checked(enabled)
                             .small()
                             .on_click(move |_, window, app| {
-                                let _ = view_entity.update(app, |this, cx| {
+                                view_entity.update(app, |this, cx| {
                                     on_action(
                                         this,
                                         RequestEditorAction::ToggleHeader(idx),

@@ -159,7 +159,7 @@ impl AuraWorkspaceView {
                                                         if running {
                                                             return;
                                                         }
-                                                        let _ = view_inc.update(app, |this, cx| {
+                                                        view_inc.update(app, |this, cx| {
                                                             if let Some(e) = this.state.load_discovered_requests.get_mut(idx) {
                                                                 e.included = !e.included;
                                                                 this.state.sync_override_for_request_idx(idx);

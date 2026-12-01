@@ -46,7 +46,7 @@ impl AuraWorkspaceView {
                 .on_close({
                     let view = cx.entity().clone();
                     move |_, _, app| {
-                        let _ = view.update(app, |this, cx| {
+                        view.update(app, |this, cx| {
                             this.state.is_cookie_modal_open = false;
                             cx.notify();
                         });
@@ -245,7 +245,7 @@ impl AuraWorkspaceView {
                 .on_close({
                     let view = cx.entity().clone();
                     move |_, _, app| {
-                        let _ = view.update(app, |this, cx| {
+                        view.update(app, |this, cx| {
                             this.state.is_proxy_modal_open = false;
                             cx.notify();
                         });
@@ -274,7 +274,7 @@ impl AuraWorkspaceView {
                                         .checked(self.state.global_proxy.enabled)
                                         .small()
                                         .on_change(move |_, _, app| {
-                                            let _ = view_en.update(app, |this, cx| {
+                                            view_en.update(app, |this, cx| {
                                                 this.state.toggle_global_proxy_enabled();
                                                 cx.notify();
                                             });
@@ -327,7 +327,7 @@ impl AuraWorkspaceView {
                                         .checked(self.state.global_proxy.auth_enabled)
                                         .small()
                                         .on_change(move |_, _, app| {
-                                            let _ = view_auth.update(app, |this, cx| {
+                                            view_auth.update(app, |this, cx| {
                                                 this.state.toggle_global_proxy_auth();
                                                 cx.notify();
                                             });
@@ -390,7 +390,7 @@ impl AuraWorkspaceView {
                 .on_close({
                     let view = cx.entity().clone();
                     move |_, _, app| {
-                        let _ = view.update(app, |this, cx| {
+                        view.update(app, |this, cx| {
                             this.state.is_interceptor_modal_open = false;
                             cx.notify();
                         });
@@ -612,7 +612,7 @@ impl AuraWorkspaceView {
                 .on_close({
                     let view = cx.entity().clone();
                     move |_, _, app| {
-                        let _ = view.update(app, |this, cx| {
+                        view.update(app, |this, cx| {
                             this.state.is_codegen_modal_open = false;
                             cx.notify();
                         });
@@ -654,7 +654,7 @@ impl AuraWorkspaceView {
                                                 .checked(self.state.codegen_resolve_vars)
                                                 .small()
                                                 .on_change(move |_, _, app| {
-                                                    let _ = view_vars.update(app, |this, cx| {
+                                                    view_vars.update(app, |this, cx| {
                                                         this.state.codegen_resolve_vars =
                                                             !this.state.codegen_resolve_vars;
                                                         cx.notify();

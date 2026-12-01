@@ -77,8 +77,8 @@ impl CookieEntry {
         if req_path == c_path {
             return true;
         }
-        if req_path.starts_with(c_path) {
-            return c_path.ends_with('/') || req_path[c_path.len()..].starts_with('/');
+        if let Some(rest) = req_path.strip_prefix(c_path) {
+            return c_path.ends_with('/') || rest.starts_with('/');
         }
         false
     }
@@ -250,7 +250,7 @@ impl CookieJar {
             return None;
         }
         // Longest path first per RFC 6265 §5.4
-        matched.sort_by(|a, b| b.path.len().cmp(&a.path.len()));
+        matched.sort_by_key(|b| std::cmp::Reverse(b.path.len()));
         let joined = matched
             .into_iter()
             .map(|c| format!("{}={}", c.name, c.value))

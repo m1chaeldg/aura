@@ -292,7 +292,7 @@ impl SidebarView {
                             )
                             .on_drop(move |payload: &crate::app_state::DragItemPayload, window, app| {
                                 if payload.path != path_drop && !path_drop.starts_with(&payload.path) {
-                                    let _ = view_drop.update(app, |this, cx| {
+                                    view_drop.update(app, |this, cx| {
                                         on_drop_item(
                                             this,
                                             &payload.path,
@@ -306,14 +306,14 @@ impl SidebarView {
                             })
                             .on_click(move |_, window, app| {
                                 if !is_rename {
-                                    let _ = view_click.update(app, |this, cx| {
+                                    view_click.update(app, |this, cx| {
                                         on_toggle_folder(this, &path_click, window, cx);
                                     });
                                 }
                             })
                             .on_mouse_down(MouseButton::Right, move |event, window, app| {
                                 let clamped = clamp_menu_pos(event.position, window);
-                                let _ = view_ctx.update(app, |this, cx| {
+                                view_ctx.update(app, |this, cx| {
                                     on_context_menu(this, &path_ctx, true, clamped, window, cx);
                                 });
                             })
@@ -332,7 +332,7 @@ impl SidebarView {
                                             .xsmall()
                                             .ghost()
                                             .on_click(move |_, window, app| {
-                                                let _ = v_add.update(app, |this, cx| {
+                                                v_add.update(app, |this, cx| {
                                                     on_new_in_folder(this, &p_add, window, cx);
                                                 });
                                             }),
@@ -348,7 +348,7 @@ impl SidebarView {
                                             .on_click(move |event, window, app| {
                                                 app.stop_propagation();
                                                 let clamped = clamp_menu_pos(event.position(), window);
-                                                let _ = v_more.update(app, |this, cx| {
+                                                v_more.update(app, |this, cx| {
                                                     on_context_menu(this, &p_more, true, clamped, window, cx);
                                                 });
                                             }),
@@ -443,7 +443,7 @@ impl SidebarView {
                             .text_xs()
                             .on_click(move |_, window, app| {
                                 if !is_rename {
-                                    let _ = view_click.update(app, |this, cx| {
+                                    view_click.update(app, |this, cx| {
                                         on_select(this, &c_id, &r_id, window, cx);
                                     });
                                 }
@@ -464,7 +464,7 @@ impl SidebarView {
                                 if payload.path != dp {
                                     if let Some(parent_dir) = dp.parent() {
                                         let target_dir = parent_dir.to_path_buf();
-                                        let _ = view_drop.update(app, |this, cx| {
+                                        view_drop.update(app, |this, cx| {
                                             on_drop_item(
                                                 this,
                                                 &payload.path,
@@ -482,7 +482,7 @@ impl SidebarView {
                         if let Some(dp) = disk_for_ctx {
                             item = item.on_mouse_down(MouseButton::Right, move |event, window, app| {
                                 let clamped = clamp_menu_pos(event.position, window);
-                                let _ = view_ctx.update(app, |this, cx| {
+                                view_ctx.update(app, |this, cx| {
                                     on_context_menu(this, &dp, false, clamped, window, cx);
                                 });
                             });
@@ -504,7 +504,7 @@ impl SidebarView {
                                             .xsmall()
                                             .ghost()
                                             .on_click(move |_, window, app| {
-                                                let _ = v1.update(app, |this, cx| {
+                                                v1.update(app, |this, cx| {
                                                     on_duplicate(this, &d1, window, cx);
                                                 });
                                             }),
@@ -520,7 +520,7 @@ impl SidebarView {
                                             .on_click(move |event, window, app| {
                                                 app.stop_propagation();
                                                 let clamped = clamp_menu_pos(event.position(), window);
-                                                let _ = v2.update(app, |this, cx| {
+                                                v2.update(app, |this, cx| {
                                                     on_context_menu(this, &d2, false, clamped, window, cx);
                                                 });
                                             }),

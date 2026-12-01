@@ -131,11 +131,7 @@ impl AuraAppState {
             if let Some(last_brace) = query.rfind('}') {
                 let prefix = query[..last_brace].trim_end();
                 let mut next = String::from(prefix);
-                if !next.ends_with('{') {
-                    next.push('\n');
-                } else {
-                    next.push('\n');
-                }
+                next.push('\n');
                 next.push_str("  ");
                 next.push_str(field_snippet);
                 next.push('\n');

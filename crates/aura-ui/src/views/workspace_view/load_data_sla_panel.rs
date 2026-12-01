@@ -53,7 +53,7 @@ impl AuraWorkspaceView {
                                     .checked(data_on)
                                     .small()
                                     .on_change(move |_, _, app| {
-                                        let _ = view_data.update(app, |this, cx| {
+                                        view_data.update(app, |this, cx| {
                                             this.state.load_data_enabled = !this.state.load_data_enabled;
                                             cx.notify();
                                         });

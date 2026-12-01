@@ -28,7 +28,7 @@ impl AuraWorkspaceView {
             .w(px(width))
             .title(title)
             .on_close(move |_, _window, app| {
-                let _ = view_for_close.update(app, |this, cx| {
+                view_for_close.update(app, |this, cx| {
                     this.state.cancel_editor_dialog();
                     cx.notify();
                 });
@@ -200,7 +200,7 @@ impl AuraWorkspaceView {
                 let second = if *is_file {
                     DialogField { label: "File Path", input_idx: 2, value: file_path, is_focused: af == 2, placeholder: "path/to/file.bin" }
                 } else {
-                    DialogField { label: "Text Value", input_idx: 1, value: value, is_focused: af == 1, placeholder: "value" }
+                    DialogField { label: "Text Value", input_idx: 1, value, is_focused: af == 1, placeholder: "value" }
                 };
                 (
                     "Add Multipart Part",

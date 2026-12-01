@@ -12,13 +12,41 @@ pub fn frame_grpc_message(msg: &[u8]) -> Vec<u8> {
     out
 }
 
+const MAX_PROTOBUF_DEPTH: usize = 64;
+
+fn read_fixed_bytes<const N: usize>(bytes: &[u8], pos: &mut usize, label: &str) -> Result<[u8; N]> {
+    let end = pos
+        .checked_add(N)
+        .filter(|&e| e <= bytes.len())
+        .ok_or_else(|| anyhow!("Truncated {label} protobuf field"))?;
+    let arr: [u8; N] = bytes[*pos..end]
+        .try_into()
+        .map_err(|_| anyhow!("Truncated {label} protobuf field"))?;
+    *pos = end;
+    Ok(arr)
+}
+
+fn read_len_delimited<'a>(bytes: &'a [u8], pos: &mut usize) -> Result<&'a [u8]> {
+    let len_u64 = read_varint(bytes, pos)?;
+    let len = usize::try_from(len_u64)
+        .map_err(|_| anyhow!("Truncated length-delimited protobuf field"))?;
+    let end = pos
+        .checked_add(len)
+        .filter(|&e| e <= bytes.len())
+        .ok_or_else(|| anyhow!("Truncated length-delimited protobuf field"))?;
+    let slice = &bytes[*pos..end];
+    *pos = end;
+    Ok(slice)
+}
+
 pub fn unframe_grpc_messages(framed: &[u8]) -> Result<Vec<Vec<u8>>> {
     let mut messages = Vec::new();
     let mut idx = 0usize;
     while idx < framed.len() {
-        if idx + 5 > framed.len() {
-            return Err(anyhow!("Incomplete gRPC frame header"));
-        }
+        let header_end = idx
+            .checked_add(5)
+            .filter(|&e| e <= framed.len())
+            .ok_or_else(|| anyhow!("Incomplete gRPC frame header"))?;
         if framed[idx] != 0 {
             return Err(anyhow!("Compressed gRPC frames are not supported"));
         }
@@ -28,12 +56,13 @@ pub fn unframe_grpc_messages(framed: &[u8]) -> Result<Vec<Vec<u8>>> {
             framed[idx + 3],
             framed[idx + 4],
         ]) as usize;
-        idx += 5;
-        if idx + len > framed.len() {
-            return Err(anyhow!("Truncated gRPC frame payload"));
-        }
-        messages.push(framed[idx..idx + len].to_vec());
-        idx += len;
+        idx = header_end;
+        let payload_end = idx
+            .checked_add(len)
+            .filter(|&e| e <= framed.len())
+            .ok_or_else(|| anyhow!("Truncated gRPC frame payload"))?;
+        messages.push(framed[idx..payload_end].to_vec());
+        idx = payload_end;
     }
     Ok(messages)
 }
@@ -230,6 +259,18 @@ pub fn decode_protobuf_to_json(
     message_name: &str,
     bytes: &[u8],
 ) -> Result<Value> {
+    decode_protobuf_to_json_with_depth(schema, message_name, bytes, 0)
+}
+
+fn decode_protobuf_to_json_with_depth(
+    schema: &ProtoSchema,
+    message_name: &str,
+    bytes: &[u8],
+    depth: usize,
+) -> Result<Value> {
+    if depth >= MAX_PROTOBUF_DEPTH {
+        return Err(anyhow!("Protobuf message exceeds maximum nesting depth ({MAX_PROTOBUF_DEPTH})"));
+    }
     let msg = schema
         .resolve_message(message_name)
         .ok_or_else(|| anyhow!("Message '{message_name}' not found in proto schema"))?;
@@ -269,26 +310,17 @@ pub fn decode_protobuf_to_json(
                 }
             }
             1 => {
-                if pos + 8 > bytes.len() {
-                    return Err(anyhow!("Truncated 64-bit protobuf field"));
-                }
-                let arr: [u8; 8] = bytes[pos..pos + 8].try_into().unwrap();
-                pos += 8;
+                let arr = read_fixed_bytes::<8>(bytes, &mut pos, "64-bit")?;
                 match field_opt.map(|f| f.field_type.as_str()) {
                     Some("double") => Value::from(f64::from_le_bytes(arr)),
                     _ => Value::from(i64::from_le_bytes(arr)),
                 }
             }
             2 => {
-                let len = read_varint(bytes, &mut pos)? as usize;
-                if pos + len > bytes.len() {
-                    return Err(anyhow!("Truncated length-delimited protobuf field"));
-                }
-                let slice = &bytes[pos..pos + len];
-                pos += len;
+                let slice = read_len_delimited(bytes, &mut pos)?;
                 match field_opt {
                     Some(f) if f.is_map => {
-                        if let Some((mk, mv)) = decode_map_entry(schema, f, slice)? {
+                        if let Some((mk, mv)) = decode_map_entry(schema, f, slice, depth + 1)? {
                             let entry_map = obj
                                 .entry(f.name.clone())
                                 .or_insert_with(|| Value::Object(Map::new()));
@@ -303,17 +335,13 @@ pub fn decode_protobuf_to_json(
                         Value::String(String::from_utf8_lossy(slice).to_string())
                     }
                     Some(f) if schema.resolve_message(&f.field_type).is_some() => {
-                        decode_protobuf_to_json(schema, &f.field_type, slice)?
+                        decode_protobuf_to_json_with_depth(schema, &f.field_type, slice, depth + 1)?
                     }
                     _ => Value::String(String::from_utf8_lossy(slice).to_string()),
                 }
             }
             5 => {
-                if pos + 4 > bytes.len() {
-                    return Err(anyhow!("Truncated 32-bit protobuf field"));
-                }
-                let arr: [u8; 4] = bytes[pos..pos + 4].try_into().unwrap();
-                pos += 4;
+                let arr = read_fixed_bytes::<4>(bytes, &mut pos, "32-bit")?;
                 match field_opt.map(|f| f.field_type.as_str()) {
                     Some("float") => Value::from(f32::from_le_bytes(arr)),
                     _ => Value::from(i32::from_le_bytes(arr)),
@@ -345,6 +373,7 @@ fn decode_map_entry(
     schema: &ProtoSchema,
     field: &ProtoField,
     bytes: &[u8],
+    depth: usize,
 ) -> Result<Option<(String, Value)>> {
     let mut k = None;
     let mut v = None;
@@ -355,18 +384,14 @@ fn decode_map_entry(
         let wire = (tag & 0x7) as u8;
         match (fnum, wire) {
             (1, 2) => {
-                let len = read_varint(bytes, &mut pos)? as usize;
-                let s = String::from_utf8_lossy(&bytes[pos..pos + len]).to_string();
-                pos += len;
-                k = Some(s);
+                let slice = read_len_delimited(bytes, &mut pos)?;
+                k = Some(String::from_utf8_lossy(slice).to_string());
             }
             (2, 2) => {
-                let len = read_varint(bytes, &mut pos)? as usize;
-                let slice = &bytes[pos..pos + len];
-                pos += len;
+                let slice = read_len_delimited(bytes, &mut pos)?;
                 let vt = field.map_val_type.as_deref().unwrap_or("string");
                 if schema.resolve_message(vt).is_some() {
-                    v = Some(decode_protobuf_to_json(schema, vt, slice)?);
+                    v = Some(decode_protobuf_to_json_with_depth(schema, vt, slice, depth + 1)?);
                 } else {
                     v = Some(Value::String(String::from_utf8_lossy(slice).to_string()));
                 }
@@ -379,11 +404,94 @@ fn decode_map_entry(
                 let _ = read_varint(bytes, &mut pos)?;
             }
             (_, 2) => {
-                let len = read_varint(bytes, &mut pos)? as usize;
-                pos += len.min(bytes.len() - pos);
+                let _ = read_len_delimited(bytes, &mut pos)?;
             }
             _ => break,
         }
     }
     Ok(k.map(|key| (key, v.unwrap_or(Value::Null))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grpc::schema::{ProtoMessage, ProtoSchema};
+
+    fn test_schema_with_self_ref() -> ProtoSchema {
+        let mut schema = ProtoSchema::default();
+        schema.messages.insert(
+            "Node".to_string(),
+            ProtoMessage {
+                name: "Node".to_string(),
+                full_name: "Node".to_string(),
+                fields: vec![
+                    ProtoField {
+                        name: "name".to_string(),
+                        number: 1,
+                        field_type: "string".to_string(),
+                        is_repeated: false,
+                        is_map: false,
+                        map_key_type: None,
+                        map_val_type: None,
+                    },
+                    ProtoField {
+                        name: "child".to_string(),
+                        number: 2,
+                        field_type: "Node".to_string(),
+                        is_repeated: false,
+                        is_map: false,
+                        map_key_type: None,
+                        map_val_type: None,
+                    },
+                    ProtoField {
+                        name: "labels".to_string(),
+                        number: 3,
+                        field_type: "map<string, string>".to_string(),
+                        is_repeated: false,
+                        is_map: true,
+                        map_key_type: Some("string".to_string()),
+                        map_val_type: Some("string".to_string()),
+                    },
+                ],
+            },
+        );
+        schema
+    }
+
+    #[test]
+    fn decode_rejects_overflowing_varint_length_without_panic() {
+        let schema = test_schema_with_self_ref();
+        // Field 1, wire type 2 (0x0a), varint length = u64::MAX (0xff * 9, 0x01)
+        let bytes = [
+            0x0a, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01,
+        ];
+        let res = decode_protobuf_to_json(&schema, "Node", &bytes);
+        assert!(res.is_err(), "overflowing length must return Err, not panic");
+    }
+
+    #[test]
+    fn decode_map_entry_rejects_truncated_length_without_panic() {
+        let schema = test_schema_with_self_ref();
+        // Field 3 (labels map), wire type 2 -> tag (3<<3)|2 = 0x1a, outer len = 4,
+        // inner key field 1 wire type 2 (0x0a), inner len = 100 (truncated)
+        let bytes = [0x1a, 0x04, 0x0a, 0x64, b'a', b'b'];
+        let res = decode_protobuf_to_json(&schema, "Node", &bytes);
+        assert!(res.is_err(), "truncated map key must return Err, not panic");
+    }
+
+    #[test]
+    fn decode_rejects_excessive_nesting_depth_without_stack_overflow() {
+        let schema = test_schema_with_self_ref();
+        // Build 80 levels of nested Node.child (field 2, wire type 2 -> 0x12)
+        let mut bytes = Vec::new();
+        for _ in 0..80 {
+            let mut wrapped = Vec::with_capacity(bytes.len() + 3);
+            wrapped.push(0x12);
+            write_varint(&mut wrapped, bytes.len() as u64);
+            wrapped.extend_from_slice(&bytes);
+            bytes = wrapped;
+        }
+        let res = decode_protobuf_to_json(&schema, "Node", &bytes);
+        assert!(res.is_err(), "deeply nested message must return Err");
+    }
 }

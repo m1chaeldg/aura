@@ -421,7 +421,7 @@ impl AiAssistantView {
                         .when_some(prompt_input, |el, input_state| {
                             el.child(
                                 div().flex_1().child(
-                                    Input::new(&input_state)
+                                    Input::new(input_state)
                                         .small()
                                         .cleanable(true),
                                 ),

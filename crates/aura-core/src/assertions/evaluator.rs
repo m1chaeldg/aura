@@ -225,6 +225,12 @@ fn values_equal(actual: &Value, expected_raw: &str) -> bool {
         Value::Null => exp_trim.eq_ignore_ascii_case("null"),
         Value::Bool(b) => exp_trim.eq_ignore_ascii_case(&b.to_string()),
         Value::Number(n) => {
+            if let (Some(a), Ok(exp_i)) = (n.as_i64(), exp_trim.parse::<i64>()) {
+                return a == exp_i;
+            }
+            if let (Some(a), Ok(exp_u)) = (n.as_u64(), exp_trim.parse::<u64>()) {
+                return a == exp_u;
+            }
             if let Ok(exp_num) = exp_trim.parse::<f64>() {
                 n.as_f64().is_some_and(|a| (a - exp_num).abs() < f64::EPSILON)
             } else {
@@ -232,7 +238,7 @@ fn values_equal(actual: &Value, expected_raw: &str) -> bool {
             }
         }
         Value::String(s) => s == expected_raw || s == exp_trim,
-        other => other.to_string() == exp_trim,
+        other => other == exp_trim,
     }
 }
 
@@ -373,5 +379,17 @@ fn eval_binary_rule(val: &Value, op: AssertOperator, expected: &str) -> (bool, O
             (ok, (!ok).then(|| format!("Expected length {target_len}, got {actual_len}")))
         }
         _ => (false, None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_equal_preserves_64bit_integer_precision() {
+        let big = serde_json::json!(9_007_199_254_740_993_i64); // 2^53 + 1
+        assert!(!values_equal(&big, "9007199254740992"));
+        assert!(values_equal(&big, "9007199254740993"));
     }
 }

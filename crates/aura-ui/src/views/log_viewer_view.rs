@@ -150,7 +150,7 @@ impl LogViewerView {
             .title(title_el)
             .footer(footer_el)
             .on_close(move |_, _window, app| {
-                let _ = view_for_close.update(app, |this, cx| {
+                view_for_close.update(app, |this, cx| {
                     this.state.is_log_viewer_open = false;
                     cx.notify();
                 });

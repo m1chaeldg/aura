@@ -157,7 +157,7 @@ impl RequestEditorView {
                                     .checked(*use_pkce)
                                     .small()
                                     .on_change(move |_, window, app| {
-                                        let _ = view_pkce.update(app, |this, cx| {
+                                        view_pkce.update(app, |this, cx| {
                                             on_action(
                                                 this,
                                                 RequestEditorAction::ToggleOAuth2Pkce,
@@ -178,7 +178,7 @@ impl RequestEditorView {
                                     .checked(*auto_refresh)
                                     .small()
                                     .on_change(move |_, window, app| {
-                                        let _ = view_refresh.update(app, |this, cx| {
+                                        view_refresh.update(app, |this, cx| {
                                             on_action(
                                                 this,
                                                 RequestEditorAction::ToggleOAuth2AutoRefresh,
@@ -329,7 +329,7 @@ impl RequestEditorView {
                                             .checked(*add_to_query)
                                             .small()
                                             .on_change(move |_, window, app| {
-                                                let _ = view_q.update(app, |this, cx| {
+                                                view_q.update(app, |this, cx| {
                                                     on_action(
                                                         this,
                                                         RequestEditorAction::ToggleOAuth1Query,
@@ -432,7 +432,7 @@ impl RequestEditorView {
                                     .checked(*digest_password)
                                     .small()
                                     .on_change(move |_, window, app| {
-                                        let _ = view_w.update(app, |this, cx| {
+                                        view_w.update(app, |this, cx| {
                                             on_action(
                                                 this,
                                                 RequestEditorAction::ToggleWsseDigest,

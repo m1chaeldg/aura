@@ -31,7 +31,7 @@ impl AuraWorkspaceView {
                     .w(px(380.0))
                     .title("Delete Item")
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.cancel_delete();
                             cx.notify();
                         });
@@ -77,7 +77,7 @@ impl AuraWorkspaceView {
                     .w(px(420.0))
                     .title(format!("Rename {}", item_type))
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.cancel_rename();
                             cx.notify();
                         });
@@ -155,7 +155,7 @@ impl AuraWorkspaceView {
                     .w(px(460.0))
                     .title(format!("Move '{}' To...", item_name))
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.cancel_move_to();
                             cx.notify();
                         });
@@ -275,7 +275,7 @@ impl AuraWorkspaceView {
                     .w(px(860.0))
                     .title("Environment Manager")
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.request_close_environment_editor();
                             cx.notify();
                         });
@@ -696,7 +696,7 @@ impl AuraWorkspaceView {
                                                         ))
                                                         .checked(enabled)
                                                         .on_click(move |checked, _, app| {
-                                                            let _ = view_cb.update(app, |this, cx| {
+                                                            view_cb.update(app, |this, cx| {
                                                                 if let Some(ref mut ed) =
                                                                     this.state.environment_editor
                                                                 {
@@ -1031,7 +1031,7 @@ impl AuraWorkspaceView {
                     .w(px(620.0))
                     .title("Import SOAP WSDL")
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.close_wsdl_import_dialog();
                             cx.notify();
                         });
@@ -1129,7 +1129,7 @@ impl AuraWorkspaceView {
                     .w(px(660.0))
                     .title("Import Bruno, Postman, or cURL")
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.close_import_dialog();
                             cx.notify();
                         });

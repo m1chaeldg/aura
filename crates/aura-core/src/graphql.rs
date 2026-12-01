@@ -342,15 +342,13 @@ pub fn lint_graphql_query(
                 }
             }
             '(' => paren_stack.push((line, col)),
-            ')' => {
-                if paren_stack.pop().is_none() {
-                    diags.push(GraphQLLintDiagnostic {
-                        line,
-                        column: col,
-                        severity: "error",
-                        message: "Unexpected closing parenthesis ')'.".to_string(),
-                    });
-                }
+            ')' if paren_stack.pop().is_none() => {
+                diags.push(GraphQLLintDiagnostic {
+                    line,
+                    column: col,
+                    severity: "error",
+                    message: "Unexpected closing parenthesis ')'.".to_string(),
+                });
             }
             _ => {}
         }
@@ -455,7 +453,7 @@ pub fn lint_graphql_query(
                                 .unwrap_or(candidate);
                             let token = header
                                 .split(':')
-                                .last()
+                                .next_back()
                                 .unwrap_or(header)
                                 .trim()
                                 .split(|c: char| !c.is_alphanumeric() && c != '_')

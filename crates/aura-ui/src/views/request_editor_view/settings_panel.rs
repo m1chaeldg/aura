@@ -86,7 +86,7 @@ impl RequestEditorView {
                             .outline()
                             .rounded(ButtonRounded::Small)
                             .on_click(move |_, window, app| {
-                                let _ = entity.update(app, |this, cx| {
+                                entity.update(app, |this, cx| {
                                     on_action(this, reset_action.clone(), window, cx);
                                 });
                             }),
@@ -134,7 +134,7 @@ impl RequestEditorView {
                             .checked(enabled)
                             .small()
                             .on_change(move |_, window, app| {
-                                let _ = entity.update(app, |this, cx| {
+                                entity.update(app, |this, cx| {
                                     on_action(this, action.clone(), window, cx);
                                 });
                             }),
@@ -365,7 +365,7 @@ impl RequestEditorView {
                                             .checked(cert_enabled)
                                             .small()
                                             .on_change(move |_, window, app| {
-                                                let _ = ent.update(app, |this, cx| {
+                                                ent.update(app, |this, cx| {
                                                     on_action(
                                                         this,
                                                         RequestEditorAction::ToggleRequestCertEnabled,
@@ -464,7 +464,7 @@ impl RequestEditorView {
                                             .checked(proxy_enabled)
                                             .small()
                                             .on_change(move |_, window, app| {
-                                                let _ = ent.update(app, |this, cx| {
+                                                ent.update(app, |this, cx| {
                                                     on_action(
                                                         this,
                                                         RequestEditorAction::ToggleRequestProxyEnabled,
@@ -526,7 +526,7 @@ impl RequestEditorView {
                                                     .checked(proxy_auth)
                                                     .small()
                                                     .on_change(move |_, window, app| {
-                                                        let _ = ent_auth.update(app, |this, cx| {
+                                                        ent_auth.update(app, |this, cx| {
                                                             on_action(
                                                                 this,
                                                                 RequestEditorAction::ToggleRequestProxyAuth,

@@ -397,6 +397,7 @@ impl InputRegistry {
     }
 
     /// Ensures a single-line `InputState` exists for `key` and matches `value`.
+    #[allow(clippy::too_many_arguments)]
     pub fn ensure_input<V: 'static>(
         &mut self,
         key: InputKey,

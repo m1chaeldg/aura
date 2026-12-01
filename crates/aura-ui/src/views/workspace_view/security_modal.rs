@@ -33,7 +33,7 @@ impl AuraWorkspaceView {
                 .on_close({
                     let view = cx.entity().clone();
                     move |_, _, app| {
-                        let _ = view.update(app, |this, cx| {
+                        view.update(app, |this, cx| {
                             this.state.is_security_vault_modal_open = false;
                             cx.notify();
                         });
@@ -626,7 +626,7 @@ impl AuraWorkspaceView {
                                                     .checked(enabled)
                                                     .small()
                                                     .on_change(move |_, _, app| {
-                                                        let _ = view_tog.update(app, |this, cx| {
+                                                        view_tog.update(app, |this, cx| {
                                                             this.state.toggle_domain_cert(idx);
                                                             cx.notify();
                                                         });

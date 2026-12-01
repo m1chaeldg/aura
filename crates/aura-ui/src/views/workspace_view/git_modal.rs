@@ -43,7 +43,7 @@ impl AuraWorkspaceView {
                 .on_close({
                     let view = cx.entity().clone();
                     move |_, _, app| {
-                        let _ = view.update(app, |this, cx| {
+                        view.update(app, |this, cx| {
                             this.state.is_git_modal_open = false;
                             cx.notify();
                         });

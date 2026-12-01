@@ -269,9 +269,7 @@ fn parse_bru_request_with_seq(
 
     // Auth
     req.auth = parse_bru_auth_with_hint(&blocks, &auth_mode_hint);
-    if matches!(req.auth, AuthConfig::None) {
-        req.settings.inherit_auth = false;
-    } else if !matches!(req.auth, AuthConfig::Inherit) {
+    if !matches!(req.auth, AuthConfig::Inherit) {
         req.settings.inherit_auth = false;
     }
 
@@ -782,7 +780,7 @@ fn parse_bru_blocks(input: &str) -> Vec<BruBlock<'_>> {
         if i >= len {
             break;
         }
-        if input[i..].starts_with("//") || bytes[i] == b'#' {
+        if bytes[i..].starts_with(b"//") || bytes[i] == b'#' {
             while i < len && bytes[i] != b'\n' {
                 i += 1;
             }
@@ -823,7 +821,7 @@ fn parse_bru_blocks(input: &str) -> Vec<BruBlock<'_>> {
                 i += 1;
                 continue;
             }
-            if !in_single && !in_double && input[i..].starts_with("'''") {
+            if !in_single && !in_double && bytes[i..].starts_with(b"'''") {
                 in_triple_single = !in_triple_single;
                 i += 3;
                 continue;
@@ -1195,31 +1193,41 @@ fn parse_bru_body(blocks: &[BruBlock<'_>], hint: &str) -> BodyType {
         return BodyType::None;
     }
 
-    if (hint == "json" || hint.is_empty()) && find_block(blocks, "body:json").is_some() {
-        return BodyType::Json(dedent_block(find_block(blocks, "body:json").unwrap()));
+    let allow = |expected: &str| hint == expected || hint.is_empty();
+
+    if allow("json") {
+        if let Some(block) = find_block(blocks, "body:json") {
+            return BodyType::Json(dedent_block(block));
+        }
     }
-    if (hint == "xml" || hint.is_empty()) && find_block(blocks, "body:xml").is_some() {
-        return BodyType::Xml(dedent_block(find_block(blocks, "body:xml").unwrap()));
+    if allow("xml") {
+        if let Some(block) = find_block(blocks, "body:xml") {
+            return BodyType::Xml(dedent_block(block));
+        }
     }
-    if (hint == "text" || hint.is_empty()) && find_block(blocks, "body:text").is_some() {
-        return BodyType::Text(dedent_block(find_block(blocks, "body:text").unwrap()));
+    if allow("text") {
+        if let Some(block) = find_block(blocks, "body:text") {
+            return BodyType::Text(dedent_block(block));
+        }
     }
-    if (hint == "sparql" || hint.is_empty()) && find_block(blocks, "body:sparql").is_some() {
-        return BodyType::Raw {
-            content: dedent_block(find_block(blocks, "body:sparql").unwrap()),
-            content_type: Some("application/sparql-query".to_string()),
-        };
+    if allow("sparql") {
+        if let Some(block) = find_block(blocks, "body:sparql") {
+            return BodyType::Raw {
+                content: dedent_block(block),
+                content_type: Some("application/sparql-query".to_string()),
+            };
+        }
     }
-    if (hint == "graphql" || hint.is_empty()) && find_block(blocks, "body:graphql").is_some() {
-        let query = dedent_block(find_block(blocks, "body:graphql").unwrap());
-        let variables = find_block(blocks, "body:graphql:vars")
-            .map(dedent_block)
-            .unwrap_or_default();
-        return BodyType::GraphQL { query, variables };
+    if allow("graphql") {
+        if let Some(block) = find_block(blocks, "body:graphql") {
+            let query = dedent_block(block);
+            let variables = find_block(blocks, "body:graphql:vars")
+                .map(dedent_block)
+                .unwrap_or_default();
+            return BodyType::GraphQL { query, variables };
+        }
     }
-    if (hint == "formurlencoded" || hint.is_empty())
-        && find_block(blocks, "body:form-urlencoded").is_some()
-    {
+    if allow("formurlencoded") && find_block(blocks, "body:form-urlencoded").is_some() {
         let items = parse_bru_kv_block_named(blocks, "body:form-urlencoded")
             .into_iter()
             .map(|(k, v, enabled)| ParamItem {
@@ -1259,4 +1267,35 @@ fn parse_bru_body(blocks: &[BruBlock<'_>], hint: &str) -> BodyType {
     }
 
     BodyType::None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_bru_request_handles_utf8_characters_without_panic() {
+        let bru = r#"meta {
+  name: Café 🚀
+  type: http
+  seq: 1
+}
+
+get {
+  url: https://example.com/café
+}
+
+body:json {
+  {
+    "greeting": "héllo 日本語 🎉"
+  }
+}
+"#;
+        let req = parse_bru_request(bru, "fallback").expect("UTF-8 .bru should parse");
+        assert_eq!(req.name, "Café 🚀");
+        match req.body {
+            BodyType::Json(s) => assert!(s.contains("héllo 日本語 🎉")),
+            other => panic!("expected Json body, got {other:?}"),
+        }
+    }
 }

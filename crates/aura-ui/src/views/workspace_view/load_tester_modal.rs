@@ -39,7 +39,7 @@ impl AuraWorkspaceView {
                 .on_close({
                     let view = cx.entity().clone();
                     move |_, _, app| {
-                        let _ = view.update(app, |this, cx| {
+                        view.update(app, |this, cx| {
                             this.state.is_load_tester_modal_open = false;
                             cx.notify();
                         });
@@ -609,7 +609,7 @@ impl AuraWorkspaceView {
                             .checked(enabled)
                             .small()
                             .on_change(move |_, _, app| {
-                                let _ = view.update(app, |this, cx| {
+                                view.update(app, |this, cx| {
                                     this.state.load_target_rps_enabled = !this.state.load_target_rps_enabled;
                                     cx.notify();
                                 });
@@ -706,7 +706,7 @@ impl AuraWorkspaceView {
                                     .checked(barrier_on)
                                     .small()
                                     .on_change(move |_, _, app| {
-                                        let _ = view_barrier.update(app, |this, cx| {
+                                        view_barrier.update(app, |this, cx| {
                                             this.state.load_barrier_enabled = !this.state.load_barrier_enabled;
                                             cx.notify();
                                         });
@@ -737,7 +737,7 @@ impl AuraWorkspaceView {
                                     .checked(weighted_on)
                                     .small()
                                     .on_change(move |_, _, app| {
-                                        let _ = view_weighted.update(app, |this, cx| {
+                                        view_weighted.update(app, |this, cx| {
                                             this.state.load_weighted_routing = !this.state.load_weighted_routing;
                                             cx.notify();
                                         });

@@ -176,7 +176,7 @@ pub fn load_environments_from_dir(workspace_root: &Path) -> Vec<(PathBuf, Enviro
             }
         }
     }
-    out.sort_by(|a, b| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()));
+    out.sort_by_key(|a| a.1.name.to_lowercase());
     out
 }
 

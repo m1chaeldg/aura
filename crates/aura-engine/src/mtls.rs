@@ -181,7 +181,7 @@ fn export_pkcs12_to_pem(path: &str, passphrase: Option<&str>) -> Result<Vec<u8>>
         let mut pem = String::new();
         pem.push_str(&wrap_pem("CERTIFICATE", &STANDARD.encode(&cert_der)));
         pem.push_str(&wrap_pem("RSA PRIVATE KEY", &STANDARD.encode(&pkcs1_der)));
-        return Ok(pem.into_bytes());
+        Ok(pem.into_bytes())
     }
 
     #[cfg(not(target_os = "windows"))]

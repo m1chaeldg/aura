@@ -239,7 +239,8 @@ impl AuraWorkspaceView {
     }
 
     pub(super) fn render_top_menu_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let menus: &[(TopMenuKind, &str, &[(&str, &str)])] = &[
+        type TopMenuDef<'a> = (TopMenuKind, &'a str, &'a [(&'a str, &'a str)]);
+        let menus: &[TopMenuDef<'_>] = &[
             (
                 TopMenuKind::File,
                 "File",
@@ -399,7 +400,7 @@ impl AuraWorkspaceView {
                     .w(px(480.0))
                     .title("Settings & Auto-Update")
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.is_settings_modal_open = false;
                             cx.notify();
                         });
@@ -465,7 +466,7 @@ impl AuraWorkspaceView {
                                             .label("Auto-save modified requests to disk")
                                             .small()
                                             .on_click(move |_, _window, app| {
-                                                let _ = view_auto_save.update(app, |this, cx| {
+                                                view_auto_save.update(app, |this, cx| {
                                                     this.state.auto_save_enabled =
                                                         !this.state.auto_save_enabled;
                                                     this.save_preferences_sync();
@@ -682,7 +683,7 @@ impl AuraWorkspaceView {
                         .xsmall()
                         .rounded(ButtonRounded::Small)
                         .on_click(move |_, _window, app| {
-                            let _ = entity.update(app, |this, cx| {
+                            entity.update(app, |this, cx| {
                                 on_select(this, chosen, cx);
                             });
                         });
@@ -700,7 +701,7 @@ impl AuraWorkspaceView {
                     .w(px(460.0))
                     .title(modal.title.clone())
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.parent_settings_modal = None;
                             cx.notify();
                         });
@@ -816,7 +817,7 @@ impl AuraWorkspaceView {
                     .w(px(500.0))
                     .title("Aura Software Update")
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.is_update_modal_open = false;
                             cx.notify();
                         });
@@ -935,7 +936,7 @@ impl AuraWorkspaceView {
                     .w(px(420.0))
                     .title("About Aura")
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.is_about_modal_open = false;
                             cx.notify();
                         });
@@ -1032,7 +1033,7 @@ impl AuraWorkspaceView {
                     .w(px(560.0))
                     .title("Aura Help & Documentation")
                     .on_close(move |_, _window, app| {
-                        let _ = view_close.update(app, |this, cx| {
+                        view_close.update(app, |this, cx| {
                             this.state.is_help_modal_open = false;
                             cx.notify();
                         });
@@ -1282,9 +1283,9 @@ impl AuraWorkspaceView {
                                 .text_color(fg)
                                 .child("Add Custom Agent CLI"),
                         )
-                        .when_some(cli_name_in, |el, s| el.child(Input::new(&s).small()))
-                        .when_some(cli_cmd_in, |el, s| el.child(Input::new(&s).small()))
-                        .when_some(cli_args_in, |el, s| el.child(Input::new(&s).small()))
+                        .when_some(cli_name_in, |el, s| el.child(Input::new(s).small()))
+                        .when_some(cli_cmd_in, |el, s| el.child(Input::new(s).small()))
+                        .when_some(cli_args_in, |el, s| el.child(Input::new(s).small()))
                         .child(
                             Button::new("ai-add-cli-btn")
                                 .label("Add CLI Profile")
@@ -1311,10 +1312,10 @@ impl AuraWorkspaceView {
                                 .text_color(fg)
                                 .child("Add OpenAI-Compatible / Anthropic Endpoint"),
                         )
-                        .when_some(http_name_in, |el, s| el.child(Input::new(&s).small()))
-                        .when_some(http_url_in, |el, s| el.child(Input::new(&s).small()))
-                        .when_some(http_model_in, |el, s| el.child(Input::new(&s).small()))
-                        .when_some(http_key_in, |el, s| el.child(Input::new(&s).small()))
+                        .when_some(http_name_in, |el, s| el.child(Input::new(s).small()))
+                        .when_some(http_url_in, |el, s| el.child(Input::new(s).small()))
+                        .when_some(http_model_in, |el, s| el.child(Input::new(s).small()))
+                        .when_some(http_key_in, |el, s| el.child(Input::new(s).small()))
                         .child(
                             h_flex()
                                 .gap_1p5()

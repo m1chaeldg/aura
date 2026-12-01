@@ -38,7 +38,7 @@ impl AuraWorkspaceView {
                             .collapsed(is_collapsed)
                             .accessibility_label("Toggle Sidebar")
                             .on_click(move |_, _window, app| {
-                                let _ = view_entity.update(app, |this, cx| {
+                                view_entity.update(app, |this, cx| {
                                     this.state.toggle_sidebar();
                                     cx.notify();
                                 });

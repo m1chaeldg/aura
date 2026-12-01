@@ -44,7 +44,7 @@ impl AuraWorkspaceView {
                 .w(px(760.0))
                 .title("Local & Production Mock Server")
                 .on_close(move |_, _window, app| {
-                    let _ = view_close.update(app, |this, cx| {
+                    view_close.update(app, |this, cx| {
                         this.state.is_mock_modal_open = false;
                         cx.notify();
                     });

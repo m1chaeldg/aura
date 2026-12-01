@@ -298,8 +298,6 @@ fn parse_postman_request(name: &str, req_val: &Value) -> Option<AuraRequest> {
                             let trimmed = raw.trim_start();
                             if trimmed.starts_with('<') {
                                 BodyType::Xml(raw.to_string())
-                            } else if trimmed.starts_with('{') || trimmed.starts_with('[') {
-                                BodyType::Json(raw.to_string())
                             } else {
                                 BodyType::Json(raw.to_string())
                             }

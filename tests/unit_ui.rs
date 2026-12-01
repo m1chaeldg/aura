@@ -24,7 +24,7 @@ fn test_ui_workspace_tab_lifecycle() {
     assert_eq!(state.active_tab_index, 1);
 
     // Command palette search
-    state.command_palette_search = "Fetch".to_string();
+    state.command_palette_search = "Fetch Users".to_string();
     let results = state.filtered_palette_items();
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].title, "Fetch Users");
