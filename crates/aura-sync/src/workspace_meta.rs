@@ -55,12 +55,38 @@ impl WorkspaceMetadata {
         Ok(meta)
     }
 
+    /// Loads collection metadata from `collection.json` (falling back to `workspace.json` for legacy folders).
+    pub fn load_collection_from_disk(root: &Path) -> Result<Self> {
+        let collection_path = root.join("collection.json");
+        let meta_path = if collection_path.exists() {
+            collection_path
+        } else {
+            root.join("workspace.json")
+        };
+        let content = fs::read_to_string(&meta_path)
+            .with_context(|| format!("Failed to read {}", meta_path.display()))?;
+        let meta: Self = serde_json::from_str(&content)
+            .with_context(|| format!("Failed to parse {}", meta_path.display()))?;
+        Ok(meta)
+    }
+
     /// Saves metadata to `workspace.json` in the workspace root.
     pub fn save_to_disk(&self, root: &Path) -> Result<PathBuf> {
         if !root.exists() {
             fs::create_dir_all(root)?;
         }
         let meta_path = root.join("workspace.json");
+        let json = serde_json::to_string_pretty(self)?;
+        fs::write(&meta_path, json)?;
+        Ok(meta_path)
+    }
+
+    /// Saves collection metadata to `collection.json` in the collection root.
+    pub fn save_collection_to_disk(&self, root: &Path) -> Result<PathBuf> {
+        if !root.exists() {
+            fs::create_dir_all(root)?;
+        }
+        let meta_path = root.join("collection.json");
         let json = serde_json::to_string_pretty(self)?;
         fs::write(&meta_path, json)?;
         Ok(meta_path)
@@ -202,7 +228,10 @@ fn reconcile_directory(
             Err(_) => continue,
         };
 
-        if is_ignored_workspace_dir(&file_name) || file_name == "workspace.json" {
+        if is_ignored_workspace_dir(&file_name)
+            || file_name == "workspace.json"
+            || file_name == "collection.json"
+        {
             continue;
         }
 

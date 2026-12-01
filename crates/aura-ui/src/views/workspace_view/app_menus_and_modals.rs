@@ -40,8 +40,34 @@ impl AuraWorkspaceView {
             "cmd:export_code" => {
                 self.state.is_codegen_modal_open = true;
             }
+            "cmd:new_workspace" => {
+                match self.state.create_managed_workspace("New Workspace") {
+                    Ok(p) => {
+                        self.start_workspace_multi_watcher(cx);
+                        self.save_preferences_sync();
+                        self.state.status_message =
+                            Some(format!("Created workspace: {}", p.display()));
+                    }
+                    Err(e) => {
+                        self.state.status_message =
+                            Some(format!("Failed to create workspace: {e}"));
+                    }
+                }
+            }
+            "cmd:open_workspace_file" => {
+                Self::spawn_open_workspace_manifest_picker(cx);
+            }
+            "cmd:save_workspace_as" => {
+                Self::spawn_save_workspace_as_picker(cx);
+            }
             "cmd:open_workspace" => {
                 Self::spawn_open_workspace_picker(cx);
+            }
+            "cmd:add_collection" => {
+                Self::spawn_add_collection_picker(cx);
+            }
+            "cmd:create_collection" => {
+                Self::spawn_create_collection_picker(cx);
             }
             "cmd:new_environment" => {
                 self.state.open_new_environment_editor();
@@ -224,7 +250,12 @@ impl AuraWorkspaceView {
                 TopMenuKind::Workspace,
                 "Workspace",
                 &[
+                    ("cmd:new_workspace", "New Managed Workspace"),
+                    ("cmd:open_workspace_file", "Open Workspace File..."),
+                    ("cmd:save_workspace_as", "Save Workspace As..."),
                     ("cmd:open_workspace", "Open Workspace Folder..."),
+                    ("cmd:add_collection", "Add Existing Collection Folder..."),
+                    ("cmd:create_collection", "Create New Collection Folder..."),
                     ("cmd:new_environment", "New Environment..."),
                     ("cmd:import_wsdl", "Import WSDL..."),
                     ("cmd:git_sync", "Git Status & Sync"),

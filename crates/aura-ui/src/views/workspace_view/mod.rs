@@ -82,7 +82,12 @@ impl AuraWorkspaceView {
         } else {
             view.state.orientation = LayoutOrientation::Horizontal;
         }
-        if let Some(ref path) = prefs.last_workspace_path {
+        if let Some(ref manifest_path) = prefs.last_workspace_manifest_path {
+            if manifest_path.exists() && view.state.open_workspace_manifest_sync(manifest_path).is_ok()
+            {
+                view.start_workspace_multi_watcher(cx);
+            }
+        } else if let Some(ref path) = prefs.last_workspace_path {
             if path.exists() && path.is_dir() && view.state.open_workspace_sync(path).is_ok() {
                 view.start_workspace_watcher(path.clone(), cx);
             }
@@ -114,6 +119,50 @@ impl AuraWorkspaceView {
             view.spawn_check_for_updates(false, cx);
         }
         view
+    }
+
+    /// Spawns background filesystem watcher for all linked collections.
+    pub fn start_workspace_multi_watcher(&mut self, cx: &mut Context<Self>) {
+        let roots: Vec<std::path::PathBuf> = self
+            .state
+            .workspace_store
+            .linked_collections
+            .iter()
+            .map(|c| c.root_path.clone())
+            .collect();
+        if roots.is_empty() {
+            if let Some(root) = self.state.workspace_store.workspace_root.clone() {
+                self.start_workspace_watcher(root, cx);
+            }
+            return;
+        }
+        if let Some(cancel) = self.watcher_cancel.take() {
+            cancel.cancel();
+        }
+        let watcher_res = self.state.workspace_service.start_multi_watcher(&roots);
+        if let Ok((cancel_token, mut rx)) = watcher_res {
+            self.watcher_cancel = Some(cancel_token);
+            cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                let mut cx = cx.clone();
+                async move {
+                    while let Some(_event) = rx.recv().await {
+                        let update_res = this.update(&mut cx, |this, cx| {
+                            if let Err(e) = this.state.reconcile_workspace_sync() {
+                                tracing::error!(target: "aura_ui::workspace", "Failed to reconcile workspace: {e}");
+                            }
+                            if this.state.is_git_modal_open {
+                                this.spawn_git_refresh(cx);
+                            }
+                            cx.notify();
+                        });
+                        if update_res.is_err() {
+                            break;
+                        }
+                    }
+                }
+            })
+            .detach();
+        }
     }
 
     /// Spawns background filesystem watcher and wires debounced sync updates to GPUI context.
@@ -168,6 +217,9 @@ impl AuraWorkspaceView {
         prefs.last_update_check_epoch = self.state.last_update_check_epoch;
         if let Some(ref root) = self.state.workspace_store.workspace_root {
             prefs.last_workspace_path = Some(root.clone());
+        }
+        if let Some(ref manifest_path) = self.state.workspace_store.workspace_manifest_path {
+            prefs.last_workspace_manifest_path = Some(manifest_path.clone());
         }
         let _ = prefs.save();
     }

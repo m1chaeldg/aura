@@ -48,6 +48,26 @@ impl WorkspaceService {
         handle.map(|h| h.path().to_path_buf())
     }
 
+    /// Native workspace manifest file picker dialog.
+    pub async fn pick_workspace_file() -> Option<PathBuf> {
+        let handle = rfd::AsyncFileDialog::new()
+            .add_filter("Aura Workspace", &["json"])
+            .pick_file()
+            .await;
+        handle.map(|h| h.path().to_path_buf())
+    }
+
+    /// Native save-file picker dialog for saving a workspace manifest anywhere on disk.
+    pub async fn pick_save_workspace_file(default_name: &str) -> Option<PathBuf> {
+        let filename = aura_sync::workspace_manifest_filename(default_name);
+        let handle = rfd::AsyncFileDialog::new()
+            .set_file_name(&filename)
+            .add_filter("Aura Workspace", &["json"])
+            .save_file()
+            .await;
+        handle.map(|h| h.path().to_path_buf())
+    }
+
     /// Native CSV / JSON data feeder file picker dialog.
     pub async fn pick_data_file() -> Option<PathBuf> {
         let handle = rfd::AsyncFileDialog::new()
@@ -311,14 +331,15 @@ impl WorkspaceService {
         Ok(dest_path)
     }
 
-    /// Asynchronously moves/reorders an item.
-    pub async fn reorder_item(
+    /// Asynchronously moves/reorders an item within a collection or across collections.
+    pub async fn move_item_across_collections(
         &self,
-        root: &Path,
+        source_root: &Path,
+        target_root: &Path,
         source_path: &Path,
         target_parent: &Path,
         insert_index: usize,
-    ) -> Result<()> {
+    ) -> Result<PathBuf> {
         let file_name = source_path
             .file_name()
             .ok_or_else(|| anyhow!("Invalid source path"))?;
@@ -327,26 +348,73 @@ impl WorkspaceService {
         if source_path != target_path {
             self.suppress_path(source_path);
             self.suppress_path(&target_path);
-            tokio::fs::rename(source_path, &target_path).await?;
+            if tokio::fs::rename(source_path, &target_path).await.is_err() {
+                if source_path.is_dir() {
+                    copy_dir_all(self, source_path, &target_path).await?;
+                    tokio::fs::remove_dir_all(source_path).await?;
+                } else {
+                    tokio::fs::copy(source_path, &target_path).await?;
+                    tokio::fs::remove_file(source_path).await?;
+                }
+            }
         }
 
-        let existing_meta = WorkspaceMetadata::load_from_disk(root).ok();
-        let mut meta = WorkspaceMetadata::reconcile_with_disk(root, existing_meta)?;
-        if let (Ok(source_rel), Ok(target_rel)) = (
-            source_path.strip_prefix(root),
-            target_parent.strip_prefix(root),
-        ) {
-            let _ = meta.move_item(source_rel, target_rel, insert_index);
+        if source_root == target_root {
+            let existing_meta = WorkspaceMetadata::load_collection_from_disk(source_root).ok();
+            let mut meta = WorkspaceMetadata::reconcile_with_disk(source_root, existing_meta)?;
+            if let (Ok(source_rel), Ok(target_rel)) = (
+                source_path.strip_prefix(source_root),
+                target_parent.strip_prefix(source_root),
+            ) {
+                let _ = meta.move_item(source_rel, target_rel, insert_index);
+            }
+            meta.save_collection_to_disk(source_root)?;
+        } else {
+            self.sync_meta_file(source_root).await?;
+            let existing_target = WorkspaceMetadata::load_collection_from_disk(target_root).ok();
+            let mut target_meta =
+                WorkspaceMetadata::reconcile_with_disk(target_root, existing_target)?;
+            if let (Ok(new_rel), Ok(target_rel)) = (
+                target_path.strip_prefix(target_root),
+                target_parent.strip_prefix(target_root),
+            ) {
+                let _ = target_meta.move_item(new_rel, target_rel, insert_index);
+            }
+            target_meta.save_collection_to_disk(target_root)?;
         }
-        meta.save_to_disk(root)?;
 
+        Ok(target_path)
+    }
+
+    /// Asynchronously moves/reorders an item.
+    pub async fn reorder_item(
+        &self,
+        root: &Path,
+        source_path: &Path,
+        target_parent: &Path,
+        insert_index: usize,
+    ) -> Result<()> {
+        let _ = self
+            .move_item_across_collections(root, root, source_path, target_parent, insert_index)
+            .await?;
         Ok(())
     }
 
-    /// Spawns a filesystem watcher notifying changes debounced over a channel.
+    /// Spawns a filesystem watcher for a single root directory.
     pub fn start_watcher(
         &self,
         root: &Path,
+    ) -> Result<(
+        tokio_util::sync::CancellationToken,
+        UnboundedReceiver<WorkspaceDiskEvent>,
+    )> {
+        self.start_multi_watcher(&[root.to_path_buf()])
+    }
+
+    /// Spawns a filesystem watcher for multiple collection root directories.
+    pub fn start_multi_watcher(
+        &self,
+        roots: &[PathBuf],
     ) -> Result<(
         tokio_util::sync::CancellationToken,
         UnboundedReceiver<WorkspaceDiskEvent>,
@@ -360,8 +428,10 @@ impl WorkspaceService {
         let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
             if let Ok(event) = res {
                 for path in event.paths {
-                    // Ignore workspace.json writes, hidden files, and build directories
-                    if path.file_name().and_then(|s| s.to_str()) == Some("workspace.json")
+                    // Ignore manifest/metadata writes, hidden files, and build directories
+                    let fname = path.file_name().and_then(|s| s.to_str());
+                    if fname == Some("workspace.json")
+                        || fname == Some("collection.json")
                         || path.components().any(|c| {
                             let s = c.as_os_str().to_string_lossy();
                             s == "node_modules"
@@ -391,7 +461,11 @@ impl WorkspaceService {
             }
         })?;
 
-        watcher.watch(root, RecursiveMode::Recursive)?;
+        for root in roots {
+            if root.exists() {
+                watcher.watch(root, RecursiveMode::Recursive)?;
+            }
+        }
 
         // Dedicated background worker: debounces filesystem bursts off the UI thread
         std::thread::spawn(move || {
@@ -421,11 +495,15 @@ impl WorkspaceService {
         Ok((cancel_token, debounced_rx))
     }
 
-    /// Reconciles disk state and updates `workspace.json`.
+    /// Reconciles disk state and updates `collection.json` (or legacy `workspace.json` if present).
     async fn sync_meta_file(&self, root: &Path) -> Result<()> {
-        let existing = WorkspaceMetadata::load_from_disk(root).ok();
+        let existing = WorkspaceMetadata::load_collection_from_disk(root).ok();
         let meta = WorkspaceMetadata::reconcile_with_disk(root, existing)?;
-        meta.save_to_disk(root)?;
+        if !root.join("collection.json").exists() && root.join("workspace.json").exists() {
+            meta.save_to_disk(root)?;
+        } else {
+            meta.save_collection_to_disk(root)?;
+        }
         Ok(())
     }
 

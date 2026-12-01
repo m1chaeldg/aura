@@ -44,8 +44,13 @@ async fn test_workspace_service_async_crud_and_metadata_sync() {
     assert!(req_path.is_file());
     assert!(req_path.to_string_lossy().ends_with("Login.aura"));
 
-    // Verify workspace.json was updated
-    let meta_content = fs::read_to_string(root.join("workspace.json")).expect("read meta");
+    // Verify collection.json (or legacy workspace.json) was updated
+    let meta_path = if root.join("collection.json").exists() {
+        root.join("collection.json")
+    } else {
+        root.join("workspace.json")
+    };
+    let meta_content = fs::read_to_string(meta_path).expect("read meta");
     assert!(meta_content.contains("Login.aura"));
 
     // Rename request

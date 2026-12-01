@@ -85,9 +85,24 @@ impl WorkspaceTreeNode {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceCollectionState {
+    pub id: String,
+    pub name: String,
+    pub root_path: PathBuf,
+    pub metadata: WorkspaceMetadata,
+    #[serde(default)]
+    pub active_environment_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorkspaceStore {
     pub collections: Vec<Collection>,
+    pub workspace_id: String,
+    pub workspace_name: String,
+    pub workspace_manifest_path: Option<PathBuf>,
+    pub linked_collections: Vec<WorkspaceCollectionState>,
+    pub active_collection_id: Option<String>,
     pub workspace_root: Option<PathBuf>,
     pub metadata: Option<WorkspaceMetadata>,
     pub tree: Vec<WorkspaceTreeNode>,
@@ -203,7 +218,7 @@ impl WorkspaceStore {
         self.drag_state = state;
     }
 
-    /// Sets the active workspace with root, metadata, and tree.
+    /// Sets the active workspace with root, metadata, and tree (single-collection / legacy).
     pub fn set_workspace(
         &mut self,
         root: PathBuf,
@@ -213,6 +228,131 @@ impl WorkspaceStore {
         self.workspace_root = Some(root);
         self.metadata = Some(metadata);
         self.tree = tree;
+    }
+
+    /// Sets a multi-collection workspace state.
+    pub fn set_multi_collection_workspace(
+        &mut self,
+        id: String,
+        name: String,
+        manifest_path: Option<PathBuf>,
+        collections: Vec<WorkspaceCollectionState>,
+        active_collection_id: Option<String>,
+        tree: Vec<WorkspaceTreeNode>,
+    ) {
+        self.workspace_id = id;
+        self.workspace_name = name;
+        self.workspace_manifest_path = manifest_path;
+        self.linked_collections = collections;
+        self.active_collection_id = active_collection_id
+            .or_else(|| self.linked_collections.first().map(|c| c.id.clone()));
+        if let Some(active) = self.active_collection().cloned() {
+            self.workspace_root = Some(active.root_path);
+            self.metadata = Some(active.metadata);
+        } else {
+            self.workspace_root = None;
+            self.metadata = None;
+        }
+        self.tree = tree;
+    }
+
+    /// Returns true if `path` is the root directory of a linked collection.
+    pub fn is_collection_root(&self, path: &Path) -> bool {
+        self.linked_collections.iter().any(|c| c.root_path == path)
+    }
+
+    /// Finds the linked collection that owns `path` (either equal to or a descendant of `root_path`).
+    pub fn collection_for_path(&self, path: &Path) -> Option<&WorkspaceCollectionState> {
+        self.linked_collections
+            .iter()
+            .filter(|c| path == c.root_path || path.starts_with(&c.root_path))
+            .max_by_key(|c| c.root_path.as_os_str().len())
+    }
+
+    /// Mutable variant of `collection_for_path`.
+    pub fn collection_for_path_mut(&mut self, path: &Path) -> Option<&mut WorkspaceCollectionState> {
+        let idx = self
+            .linked_collections
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| path == c.root_path || path.starts_with(&c.root_path))
+            .max_by_key(|(_, c)| c.root_path.as_os_str().len())
+            .map(|(i, _)| i)?;
+        self.linked_collections.get_mut(idx)
+    }
+
+    /// Returns the collection root path for `path`, falling back to `workspace_root`.
+    pub fn collection_root_for_path(&self, path: &Path) -> Option<PathBuf> {
+        self.collection_for_path(path)
+            .map(|c| c.root_path.clone())
+            .or_else(|| self.workspace_root.clone())
+    }
+
+    /// Returns the currently active linked collection.
+    pub fn active_collection(&self) -> Option<&WorkspaceCollectionState> {
+        if let Some(id) = &self.active_collection_id {
+            if let Some(c) = self.linked_collections.iter().find(|c| &c.id == id) {
+                return Some(c);
+            }
+        }
+        self.linked_collections.first()
+    }
+
+    /// Mutable variant of `active_collection`.
+    pub fn active_collection_mut(&mut self) -> Option<&mut WorkspaceCollectionState> {
+        if let Some(id) = self.active_collection_id.clone() {
+            if let Some(pos) = self.linked_collections.iter().position(|c| c.id == id) {
+                return self.linked_collections.get_mut(pos);
+            }
+        }
+        self.linked_collections.first_mut()
+    }
+
+    /// Switches the active collection by ID and updates `workspace_root` / `metadata`.
+    pub fn set_active_collection(&mut self, id: &str) {
+        if let Some(col) = self.linked_collections.iter().find(|c| c.id == id).cloned() {
+            self.active_collection_id = Some(col.id);
+            self.workspace_root = Some(col.root_path);
+            self.metadata = Some(col.metadata);
+        }
+    }
+
+    /// Builds a `WorkspaceManifest` snapshot from the current store state.
+    pub fn to_manifest(
+        &self,
+        open_tabs: Vec<String>,
+        active_tab: Option<String>,
+    ) -> aura_core::model::WorkspaceManifest {
+        let active_env = self
+            .active_collection()
+            .and_then(|c| c.active_environment_id.clone());
+        aura_core::model::WorkspaceManifest {
+            version: 1,
+            id: if self.workspace_id.is_empty() {
+                uuid::Uuid::new_v4().to_string()
+            } else {
+                self.workspace_id.clone()
+            },
+            name: if self.workspace_name.is_empty() {
+                "Default Workspace".to_string()
+            } else {
+                self.workspace_name.clone()
+            },
+            collections: self
+                .linked_collections
+                .iter()
+                .map(|c| aura_core::model::CollectionMeta {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    path: c.root_path.clone(),
+                    active_environment_id: c.active_environment_id.clone(),
+                })
+                .collect(),
+            active_collection_id: self.active_collection_id.clone(),
+            active_environment_id: active_env,
+            open_tabs,
+            active_tab,
+        }
     }
 
     /// Applies external sync updates while preserving folder expansion state.

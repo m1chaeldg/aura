@@ -41,9 +41,17 @@ pub fn sanitize_env_filename(name: &str) -> String {
     }
 }
 
-/// Returns the `<workspace_root>/environment` directory path.
+/// Returns the environments directory path (`<root>/environments`, or `<root>/environment` if legacy).
 pub fn environments_dir(workspace_root: &Path) -> PathBuf {
-    workspace_root.join("environment")
+    let plural = workspace_root.join("environments");
+    if plural.exists() {
+        return plural;
+    }
+    let singular = workspace_root.join("environment");
+    if singular.exists() {
+        return singular;
+    }
+    plural
 }
 
 /// Serialize an `EnvironmentProfile` into TOML, encoding disabled keys with trailing `~`.
@@ -133,34 +141,38 @@ pub fn toml_to_environment(toml_str: &str, existing_id: Option<&str>) -> Result<
     })
 }
 
-/// Load all `.toml` environment profiles from `<workspace_root>/environment/`.
+/// Load all `.toml` environment profiles from `<root>/environments/` and legacy `<root>/environment/`.
 pub fn load_environments_from_dir(workspace_root: &Path) -> Vec<(PathBuf, EnvironmentProfile)> {
-    let dir = environments_dir(workspace_root);
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return Vec::new();
-    };
-
     let mut out = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
+    let candidate_dirs = [
+        workspace_root.join("environments"),
+        workspace_root.join("environment"),
+    ];
+    for dir in &candidate_dirs {
+        let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
-        }
-        if path.extension().and_then(|s| s.to_str()) != Some("toml") {
-            continue;
-        }
-        if let Ok(content) = std::fs::read_to_string(&path) {
-            let fallback_id = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .map(|s| format!("env:{s}"));
-            if let Ok(mut env) = toml_to_environment(&content, fallback_id.as_deref()) {
-                if env.name.trim().is_empty() {
-                    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                        env.name = stem.to_string();
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            if path.extension().and_then(|s| s.to_str()) != Some("toml") {
+                continue;
+            }
+            if let Ok(content) = std::fs::read_to_string(&path) {
+                let fallback_id = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .map(|s| format!("env:{s}"));
+                if let Ok(mut env) = toml_to_environment(&content, fallback_id.as_deref()) {
+                    if env.name.trim().is_empty() {
+                        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                            env.name = stem.to_string();
+                        }
                     }
+                    out.push((path, env));
                 }
-                out.push((path, env));
             }
         }
     }

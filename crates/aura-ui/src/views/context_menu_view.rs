@@ -1,5 +1,6 @@
 use crate::app_state::AuraAppState;
 use crate::theme::icon;
+use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::list::ListItem;
@@ -10,11 +11,13 @@ use gpui_kit::component::{ActiveTheme as _, Sizable as _, ThemeStyled as _, h_fl
 pub enum SidebarMenuAction {
     NewRequest,
     NewFolder,
+    ManageEnvironments,
     Duplicate,
     Copy,
     Paste,
     Rename,
     MoveTo,
+    RemoveCollection,
     Delete,
 }
 
@@ -35,6 +38,11 @@ impl ContextMenuView {
             .unwrap_or((100.0, 100.0));
 
         let has_clipboard = state.workspace_store.clipboard_item.is_some();
+        let is_collection_root = state
+            .workspace_store
+            .active_context_menu
+            .as_ref()
+            .is_some_and(|m| state.workspace_store.is_collection_root(&m.target_path));
 
         div()
             .id("context-menu-backdrop")
@@ -75,6 +83,18 @@ impl ContextMenuView {
                         cx,
                         on_action,
                     ))
+                    .when(is_collection_root, |el| {
+                        el.child(Self::render_menu_item(
+                            "Environments...",
+                            IconName::Globe,
+                            None,
+                            false,
+                            false,
+                            SidebarMenuAction::ManageEnvironments,
+                            cx,
+                            on_action,
+                        ))
+                    })
                     .child(Separator::horizontal().my_1())
                     .child(Self::render_menu_item(
                         "Duplicate",
@@ -117,26 +137,40 @@ impl ContextMenuView {
                         cx,
                         on_action,
                     ))
-                    .child(Self::render_menu_item(
-                        "Move To...",
-                        IconName::ArrowRight,
-                        Some("Ctrl+M"),
-                        false,
-                        false,
-                        SidebarMenuAction::MoveTo,
-                        cx,
-                        on_action,
-                    ))
-                    .child(Self::render_menu_item(
-                        "Delete",
-                        IconName::Trash,
-                        Some("Del"),
-                        true,
-                        false,
-                        SidebarMenuAction::Delete,
-                        cx,
-                        on_action,
-                    )),
+                    .when(!is_collection_root, |el| {
+                        el.child(Self::render_menu_item(
+                            "Move To...",
+                            IconName::ArrowRight,
+                            Some("Ctrl+M"),
+                            false,
+                            false,
+                            SidebarMenuAction::MoveTo,
+                            cx,
+                            on_action,
+                        ))
+                        .child(Self::render_menu_item(
+                            "Delete",
+                            IconName::Trash,
+                            Some("Del"),
+                            true,
+                            false,
+                            SidebarMenuAction::Delete,
+                            cx,
+                            on_action,
+                        ))
+                    })
+                    .when(is_collection_root, |el| {
+                        el.child(Self::render_menu_item(
+                            "Remove from Workspace",
+                            IconName::Close,
+                            None,
+                            true,
+                            false,
+                            SidebarMenuAction::RemoveCollection,
+                            cx,
+                            on_action,
+                        ))
+                    }),
             )
     }
 

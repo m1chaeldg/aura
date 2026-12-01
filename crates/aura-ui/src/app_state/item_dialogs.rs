@@ -15,7 +15,7 @@ impl AuraAppState {
 
     pub async fn confirm_delete(&mut self) -> anyhow::Result<()> {
         if let Some(target_path) = self.pending_delete_path.take() {
-            if let Some(root) = self.workspace_store.workspace_root.clone() {
+            if let Some(root) = self.workspace_store.collection_root_for_path(&target_path) {
                 self.workspace_service
                     .delete_item(&root, &target_path)
                     .await?;
@@ -117,7 +117,7 @@ impl AuraAppState {
 
     /// Opens the Move To dialog for the given source item.
     pub fn open_move_to_dialog(&mut self, source_path: PathBuf) {
-        if let Some(root) = self.workspace_store.workspace_root.clone() {
+        if let Some(root) = self.workspace_store.collection_root_for_path(&source_path) {
             let folders = self.workspace_store.all_folders();
             self.move_to_dialog = Some(MoveToDialogState::new(source_path, root, folders));
         }
@@ -203,7 +203,7 @@ impl AuraAppState {
                 return Ok(None);
             }
             let old_path = rename_state.path;
-            if let Some(root) = self.workspace_store.workspace_root.clone() {
+            if let Some(root) = self.workspace_store.collection_root_for_path(&old_path) {
                 let new_path = self
                     .workspace_service
                     .rename_item(&root, &old_path, trimmed)

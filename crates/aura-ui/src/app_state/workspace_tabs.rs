@@ -10,22 +10,291 @@ impl AuraAppState {
         self.workspace_store.toggle_folder_expanded(path);
     }
 
-    /// Opens a workspace directory, saving it to preferences and initializing the store tree.
+    /// Opens a workspace directory or manifest file, saving it to preferences and initializing the store tree.
     pub fn open_workspace_sync(&mut self, root: &Path) -> anyhow::Result<()> {
+        if aura_sync::is_workspace_manifest_path(root) {
+            return self.open_workspace_manifest_sync(root);
+        }
+
         let mut prefs = crate::preferences::AuraPreferences::load();
         prefs.last_workspace_path = Some(root.to_path_buf());
+        prefs.last_workspace_manifest_path = None;
         let _ = prefs.save();
 
-        let existing = aura_sync::workspace_meta::WorkspaceMetadata::load_from_disk(root).ok();
+        let existing = aura_sync::workspace_meta::WorkspaceMetadata::load_collection_from_disk(root).ok();
         let metadata =
             aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(root, existing)?;
         let _ = metadata.save_to_disk(root);
         let tree = build_tree_from_metadata(root, &metadata.order)?;
 
+        let col_state = crate::stores::WorkspaceCollectionState {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: metadata.name.clone(),
+            root_path: root.to_path_buf(),
+            metadata: metadata.clone(),
+            active_environment_id: self.active_environment_id.clone(),
+        };
+        self.workspace_store.workspace_id = uuid::Uuid::new_v4().to_string();
+        self.workspace_store.workspace_name = metadata.name.clone();
+        self.workspace_store.workspace_manifest_path = None;
+        self.workspace_store.linked_collections = vec![col_state.clone()];
+        self.workspace_store.active_collection_id = Some(col_state.id);
         self.workspace_store
             .set_workspace(root.to_path_buf(), metadata, tree);
         self.reload_environments_from_workspace();
         Ok(())
+    }
+
+    /// Opens a multi-collection workspace from a `.aura-workspace.json` manifest file.
+    pub fn open_workspace_manifest_sync(&mut self, manifest_path: &Path) -> anyhow::Result<()> {
+        let manifest = aura_sync::load_workspace_manifest(manifest_path)?;
+
+        let mut prefs = crate::preferences::AuraPreferences::load();
+        prefs.last_workspace_manifest_path = Some(manifest_path.to_path_buf());
+        let _ = prefs.save();
+
+        let (collections, tree) = Self::reconcile_manifest_collections(&manifest.collections)?;
+        self.workspace_store.set_multi_collection_workspace(
+            manifest.id,
+            manifest.name,
+            Some(manifest_path.to_path_buf()),
+            collections,
+            manifest.active_collection_id,
+            tree,
+        );
+        self.reload_environments_from_workspace();
+        Ok(())
+    }
+
+    /// Reconciles all linked collections in a manifest and builds a multi-root sidebar tree.
+    fn reconcile_manifest_collections(
+        metas: &[aura_core::model::CollectionMeta],
+    ) -> anyhow::Result<(
+        Vec<crate::stores::WorkspaceCollectionState>,
+        Vec<crate::stores::WorkspaceTreeNode>,
+    )> {
+        use crate::stores::{WorkspaceCollectionState, WorkspaceTreeNode};
+
+        let mut states = Vec::with_capacity(metas.len());
+        let mut root_nodes = Vec::with_capacity(metas.len());
+
+        for col in metas {
+            let existing =
+                aura_sync::workspace_meta::WorkspaceMetadata::load_collection_from_disk(&col.path)
+                    .ok();
+            let mut metadata = aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(
+                &col.path,
+                existing,
+            )?;
+            if metadata.name.trim().is_empty() {
+                metadata.name = col.name.clone();
+            }
+            if col.path.exists() {
+                let _ = metadata.save_collection_to_disk(&col.path);
+            }
+            let children = if col.path.exists() {
+                build_tree_from_metadata(&col.path, &metadata.order)?
+            } else {
+                Vec::new()
+            };
+
+            let display_name = if !col.name.trim().is_empty() {
+                col.name.clone()
+            } else {
+                metadata.name.clone()
+            };
+
+            states.push(WorkspaceCollectionState {
+                id: col.id.clone(),
+                name: display_name.clone(),
+                root_path: col.path.clone(),
+                metadata,
+                active_environment_id: col.active_environment_id.clone(),
+            });
+
+            root_nodes.push(WorkspaceTreeNode::Folder {
+                name: display_name,
+                path: col.path.clone(),
+                is_expanded: true,
+                children,
+            });
+        }
+
+        Ok((states, root_nodes))
+    }
+
+    /// Persists the current workspace manifest if a manifest path is configured.
+    pub fn save_current_workspace_manifest(&self) {
+        if let Some(manifest_path) = &self.workspace_store.workspace_manifest_path {
+            let open_tabs: Vec<String> = self
+                .tabs
+                .iter()
+                .filter_map(|t| t.file_path.as_ref().map(|p| p.to_string_lossy().to_string()))
+                .collect();
+            let active_tab = self
+                .active_tab()
+                .and_then(|t| t.file_path.as_ref())
+                .map(|p| p.to_string_lossy().to_string());
+            let manifest = self.workspace_store.to_manifest(open_tabs, active_tab);
+            let _ = aura_sync::save_workspace_manifest(&manifest, manifest_path);
+        }
+    }
+
+    /// Lists all managed workspaces in the user data folder.
+    pub fn list_managed_workspaces(
+        &self,
+    ) -> Vec<(std::path::PathBuf, aura_core::model::WorkspaceManifest)> {
+        let Some(dir) = crate::preferences::AuraPreferences::default_workspaces_dir() else {
+            return Vec::new();
+        };
+        aura_sync::list_workspaces_in_dir(&dir)
+    }
+
+    /// Creates a new managed workspace in the user data folder and activates it.
+    pub fn create_managed_workspace(&mut self, name: &str) -> anyhow::Result<std::path::PathBuf> {
+        let trimmed = name.trim();
+        let ws_name = if trimmed.is_empty() {
+            "New Workspace"
+        } else {
+            trimmed
+        };
+        let dir = crate::preferences::AuraPreferences::default_workspaces_dir()
+            .ok_or_else(|| anyhow::anyhow!("Could not determine user data workspaces directory"))?;
+        let filename = aura_sync::workspace_manifest_filename(ws_name);
+        let manifest_path = dir.join(filename);
+        let manifest = aura_core::model::WorkspaceManifest::new(ws_name);
+        aura_sync::save_workspace_manifest(&manifest, &manifest_path)?;
+        self.open_workspace_manifest_sync(&manifest_path)?;
+        Ok(manifest_path)
+    }
+
+    /// Ensures the current workspace has a manifest path (promoting a legacy single-folder workspace if needed).
+    fn ensure_workspace_manifest_path(&mut self) -> anyhow::Result<std::path::PathBuf> {
+        if let Some(path) = &self.workspace_store.workspace_manifest_path {
+            return Ok(path.clone());
+        }
+        let dir = crate::preferences::AuraPreferences::default_workspaces_dir()
+            .ok_or_else(|| anyhow::anyhow!("Could not determine user data workspaces directory"))?;
+        if self.workspace_store.workspace_name.trim().is_empty() {
+            self.workspace_store.workspace_name = "Default Workspace".to_string();
+        }
+        if self.workspace_store.workspace_id.trim().is_empty() {
+            self.workspace_store.workspace_id = uuid::Uuid::new_v4().to_string();
+        }
+        let filename = aura_sync::workspace_manifest_filename(&self.workspace_store.workspace_name);
+        let manifest_path = dir.join(filename);
+        self.workspace_store.workspace_manifest_path = Some(manifest_path.clone());
+
+        let mut prefs = crate::preferences::AuraPreferences::load();
+        prefs.last_workspace_manifest_path = Some(manifest_path.clone());
+        let _ = prefs.save();
+
+        self.save_current_workspace_manifest();
+        Ok(manifest_path)
+    }
+
+    /// Links an existing folder on disk as a collection in the current workspace.
+    pub fn add_existing_collection_to_workspace(&mut self, col_path: &Path) -> anyhow::Result<()> {
+        self.ensure_workspace_manifest_path()?;
+        if self
+            .workspace_store
+            .linked_collections
+            .iter()
+            .any(|c| c.root_path == col_path)
+        {
+            return Ok(());
+        }
+
+        let col_meta = aura_sync::link_collection_dir(col_path)?;
+        let existing =
+            aura_sync::workspace_meta::WorkspaceMetadata::load_collection_from_disk(col_path).ok();
+        let metadata =
+            aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(col_path, existing)?;
+        let _ = metadata.save_collection_to_disk(col_path);
+
+        let col_id = col_meta.id.clone();
+        self.workspace_store
+            .linked_collections
+            .push(crate::stores::WorkspaceCollectionState {
+                id: col_id.clone(),
+                name: col_meta.name,
+                root_path: col_meta.path,
+                metadata,
+                active_environment_id: None,
+            });
+        self.workspace_store.set_active_collection(&col_id);
+        self.save_current_workspace_manifest();
+        self.reconcile_workspace_sync()?;
+        Ok(())
+    }
+
+    /// Creates a new collection folder on disk and adds it to the current workspace.
+    pub fn create_new_collection_in_workspace(
+        &mut self,
+        col_path: &Path,
+        name: &str,
+    ) -> anyhow::Result<()> {
+        let col_meta = aura_sync::create_collection_dir(col_path, name)?;
+        self.ensure_workspace_manifest_path()?;
+
+        let col_id = col_meta.id.clone();
+        let metadata = aura_sync::workspace_meta::WorkspaceMetadata::new(&col_meta.name);
+        self.workspace_store
+            .linked_collections
+            .push(crate::stores::WorkspaceCollectionState {
+                id: col_id.clone(),
+                name: col_meta.name,
+                root_path: col_meta.path,
+                metadata,
+                active_environment_id: None,
+            });
+        self.workspace_store.set_active_collection(&col_id);
+        self.save_current_workspace_manifest();
+        self.reconcile_workspace_sync()?;
+        Ok(())
+    }
+
+    /// Unlinks a collection from the current workspace without deleting its files on disk.
+    pub fn remove_collection_from_workspace(&mut self, col_path: &Path) -> anyhow::Result<()> {
+        self.workspace_store
+            .linked_collections
+            .retain(|c| c.root_path != col_path);
+        if self
+            .workspace_store
+            .active_collection()
+            .is_none_or(|c| c.root_path == col_path)
+        {
+            if let Some(first_id) = self
+                .workspace_store
+                .linked_collections
+                .first()
+                .map(|c| c.id.clone())
+            {
+                self.workspace_store.set_active_collection(&first_id);
+            } else {
+                self.workspace_store.active_collection_id = None;
+                self.workspace_store.workspace_root = None;
+                self.workspace_store.metadata = None;
+            }
+        }
+        self.save_current_workspace_manifest();
+        self.reconcile_workspace_sync()?;
+        Ok(())
+    }
+
+    /// Switches the active collection if `path` belongs to a different linked collection.
+    pub fn sync_active_collection_for_path(&mut self, path: &Path) {
+        if let Some(col_id) = self
+            .workspace_store
+            .collection_for_path(path)
+            .map(|c| c.id.clone())
+        {
+            if self.workspace_store.active_collection_id.as_deref() != Some(col_id.as_str()) {
+                self.workspace_store.set_active_collection(&col_id);
+                self.reload_environments_from_workspace();
+                self.save_current_workspace_manifest();
+            }
+        }
     }
 
     /// Asynchronously opens a workspace directory.
@@ -84,32 +353,65 @@ impl AuraAppState {
             self.active_tab_index = self.tabs.len() - 1;
         }
 
+        if let Some(fp) = self.tabs.get(self.active_tab_index).and_then(|t| t.file_path.clone()) {
+            self.sync_active_collection_for_path(&fp);
+        }
         Ok(())
     }
 
     /// Synchronously reconciles workspace store with disk changes and prunes deleted open tabs.
     pub fn reconcile_workspace_sync(&mut self) -> anyhow::Result<()> {
-        if let Some(root) = self.workspace_store.workspace_root.clone() {
-            let existing = aura_sync::workspace_meta::WorkspaceMetadata::load_from_disk(&root).ok();
+        if self.workspace_store.workspace_manifest_path.is_some()
+            || self.workspace_store.linked_collections.len() > 1
+        {
+            let metas: Vec<aura_core::model::CollectionMeta> = self
+                .workspace_store
+                .linked_collections
+                .iter()
+                .map(|c| aura_core::model::CollectionMeta {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    path: c.root_path.clone(),
+                    active_environment_id: c.active_environment_id.clone(),
+                })
+                .collect();
+            let (collections, tree) = Self::reconcile_manifest_collections(&metas)?;
+            self.workspace_store.linked_collections = collections;
+            if let Some(active) = self.workspace_store.active_collection().cloned() {
+                self.workspace_store.workspace_root = Some(active.root_path);
+                self.workspace_store.metadata = Some(active.metadata);
+            }
+            let dummy_meta = self
+                .workspace_store
+                .metadata
+                .clone()
+                .unwrap_or_else(|| aura_sync::workspace_meta::WorkspaceMetadata::new("Workspace"));
+            self.workspace_store.apply_external_sync(dummy_meta, tree);
+        } else if let Some(root) = self.workspace_store.workspace_root.clone() {
+            let existing =
+                aura_sync::workspace_meta::WorkspaceMetadata::load_collection_from_disk(&root).ok();
             let metadata =
                 aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(&root, existing)?;
             let _ = metadata.save_to_disk(&root);
             let tree = build_tree_from_metadata(&root, &metadata.order)?;
+            if let Some(first) = self.workspace_store.linked_collections.first_mut() {
+                first.metadata = metadata.clone();
+            }
             self.workspace_store.apply_external_sync(metadata, tree);
+        }
 
-            let mut ids_to_close = Vec::new();
-            for tab in &self.tabs {
-                if let Some(ref fp) = tab.file_path {
-                    if !fp.exists() {
-                        ids_to_close.push(tab.id.clone());
-                    }
+        let mut ids_to_close = Vec::new();
+        for tab in &self.tabs {
+            if let Some(ref fp) = tab.file_path {
+                if !fp.exists() {
+                    ids_to_close.push(tab.id.clone());
                 }
             }
-            for id in ids_to_close {
-                self.close_tab(&id);
-            }
-            self.reload_environments_from_workspace();
         }
+        for id in ids_to_close {
+            self.close_tab(&id);
+        }
+        self.reload_environments_from_workspace();
         Ok(())
     }
 
@@ -240,6 +542,9 @@ impl AuraAppState {
             self.tabs[index].is_active = true;
             self.active_tab_index = index;
             self.clear_setting_drafts();
+            if let Some(fp) = self.tabs[index].file_path.clone() {
+                self.sync_active_collection_for_path(&fp);
+            }
         }
     }
 

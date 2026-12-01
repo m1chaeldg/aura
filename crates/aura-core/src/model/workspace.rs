@@ -144,24 +144,44 @@ impl VariableValue {
 pub struct CollectionMeta {
     pub id: String,
     pub name: String,
+    pub path: PathBuf,
     #[serde(default)]
-    pub path: Option<String>,
-    #[serde(default)]
-    pub parent_id: Option<String>,
-    #[serde(default)]
-    pub request_files: Vec<String>,
+    pub active_environment_id: Option<String>,
+}
+
+fn default_manifest_version() -> u32 {
+    1
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceManifest {
+    #[serde(default = "default_manifest_version")]
+    pub version: u32,
     pub id: String,
     pub name: String,
     #[serde(default)]
     pub collections: Vec<CollectionMeta>,
+    #[serde(default)]
+    pub active_collection_id: Option<String>,
     #[serde(default)]
     pub active_environment_id: Option<String>,
     #[serde(default)]
     pub open_tabs: Vec<String>,
     #[serde(default)]
     pub active_tab: Option<String>,
+}
+
+impl WorkspaceManifest {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            version: 1,
+            id: uuid::Uuid::new_v4().to_string(),
+            name: name.into(),
+            collections: Vec::new(),
+            active_collection_id: None,
+            active_environment_id: None,
+            open_tabs: Vec::new(),
+            active_tab: None,
+        }
+    }
 }

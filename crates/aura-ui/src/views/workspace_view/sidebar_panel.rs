@@ -35,11 +35,15 @@ impl AuraWorkspaceView {
                 |this, _window, cx| {
                     this.spawn_create_new_request(cx);
                 },
+                |_this, _window, cx| {
+                    Self::spawn_add_collection_picker(cx);
+                },
                 |this, folder_path, _window, cx| {
                     this.state
                         .workspace_store
                         .select_node(folder_path.to_path_buf());
                     this.state.toggle_folder(folder_path);
+                    this.state.sync_active_collection_for_path(folder_path);
                     cx.notify();
                 },
                 |this, target_path, is_folder, pos, _window, cx| {
@@ -115,7 +119,7 @@ impl AuraWorkspaceView {
         folder_path: &std::path::Path,
         cx: &mut Context<Self>,
     ) {
-        let Some(root) = this.state.workspace_store.workspace_root.clone() else {
+        let Some(root) = this.state.workspace_store.collection_root_for_path(folder_path) else {
             return;
         };
         let srv = this.state.workspace_service.clone();
@@ -144,7 +148,7 @@ impl AuraWorkspaceView {
         item_path: &std::path::Path,
         cx: &mut Context<Self>,
     ) {
-        let Some(root) = this.state.workspace_store.workspace_root.clone() else {
+        let Some(root) = this.state.workspace_store.collection_root_for_path(item_path) else {
             return;
         };
         let srv = this.state.workspace_service.clone();

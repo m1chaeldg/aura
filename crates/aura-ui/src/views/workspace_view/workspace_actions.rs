@@ -92,7 +92,10 @@ impl AuraWorkspaceView {
                 } else {
                     target.parent().unwrap_or(&target).to_path_buf()
                 };
-                let root = self.state.workspace_store.workspace_root.clone();
+                let root = self
+                    .state
+                    .workspace_store
+                    .collection_root_for_path(&parent);
                 let srv = self.state.workspace_service.clone();
                 cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                     let mut cx = cx.clone();
@@ -119,7 +122,10 @@ impl AuraWorkspaceView {
                 } else {
                     target.parent().unwrap_or(&target).to_path_buf()
                 };
-                let root = self.state.workspace_store.workspace_root.clone();
+                let root = self
+                    .state
+                    .workspace_store
+                    .collection_root_for_path(&parent);
                 let srv = self.state.workspace_service.clone();
                 cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                     let mut cx = cx.clone();
@@ -136,7 +142,10 @@ impl AuraWorkspaceView {
                 .detach();
             }
             SidebarMenuAction::Duplicate => {
-                let root = self.state.workspace_store.workspace_root.clone();
+                let root = self
+                    .state
+                    .workspace_store
+                    .collection_root_for_path(&target);
                 let srv = self.state.workspace_service.clone();
                 cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                     let mut cx = cx.clone();
@@ -163,13 +172,16 @@ impl AuraWorkspaceView {
             }
             SidebarMenuAction::Paste => {
                 if let Some(payload) = self.state.workspace_store.clipboard_item.clone() {
-                    let root = self.state.workspace_store.workspace_root.clone();
-                    let srv = self.state.workspace_service.clone();
                     let target_parent = if is_folder {
                         target
                     } else {
                         target.parent().unwrap_or(&target).to_path_buf()
                     };
+                    let root = self
+                        .state
+                        .workspace_store
+                        .collection_root_for_path(&target_parent);
+                    let srv = self.state.workspace_service.clone();
                     cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                         let mut cx = cx.clone();
                         async move {
@@ -196,8 +208,28 @@ impl AuraWorkspaceView {
                 cx.notify();
             }
 
+            SidebarMenuAction::ManageEnvironments => {
+                self.state.sync_active_collection_for_path(&target);
+                if let Some((_, first_env)) = self.state.environments.first().cloned() {
+                    self.state.open_environment_editor(&first_env.id);
+                } else {
+                    self.state.open_new_environment_editor();
+                }
+                cx.notify();
+            }
+
             SidebarMenuAction::MoveTo => {
                 self.state.open_move_to_dialog(target);
+                cx.notify();
+            }
+
+            SidebarMenuAction::RemoveCollection => {
+                if let Err(e) = self.state.remove_collection_from_workspace(&target) {
+                    self.state.status_message = Some(format!("Failed to remove collection: {e}"));
+                } else {
+                    self.start_workspace_multi_watcher(cx);
+                    self.save_preferences_sync();
+                }
                 cx.notify();
             }
 
@@ -215,18 +247,37 @@ impl AuraWorkspaceView {
         placement: crate::stores::workspace_store::DragPlacement,
         cx: &mut Context<Self>,
     ) {
-        if let Some(root) = self.state.workspace_store.workspace_root.clone() {
+        if let (Some(source_root), Some(target_root)) = (
+            self.state.workspace_store.collection_root_for_path(&dragging),
+            self.state.workspace_store.collection_root_for_path(&target),
+        ) {
             let srv = self.state.workspace_service.clone();
             let target_parent = match placement {
                 crate::stores::workspace_store::DragPlacement::Inside => target,
-                _ => target.parent().unwrap_or(&root).to_path_buf(),
+                _ => target.parent().unwrap_or(&target_root).to_path_buf(),
             };
             self.state.workspace_store.set_drag_state(None);
             cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                 let mut cx = cx.clone();
                 async move {
-                    if let Ok(()) = srv.reorder_item(&root, &dragging, &target_parent, 0).await {
+                    if let Ok(new_path) = srv
+                        .move_item_across_collections(
+                            &source_root,
+                            &target_root,
+                            &dragging,
+                            &target_parent,
+                            0,
+                        )
+                        .await
+                    {
                         let _ = this.update(&mut cx, |this, cx| {
+                            let new_name = new_path
+                                .file_name()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("")
+                                .to_string();
+                            this.state
+                                .handle_item_renamed(&dragging, &new_path, &new_name);
                             let _ = this.state.reconcile_workspace_sync();
                             cx.notify();
                         });

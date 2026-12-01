@@ -866,6 +866,13 @@ impl AuraAppState {
     pub fn reload_environments_from_workspace(&mut self) {
         if let Some(root) = self.workspace_store.workspace_root.as_deref() {
             self.environments = aura_sync::load_environments_from_dir(root);
+            let col_env_id = self
+                .workspace_store
+                .active_collection()
+                .and_then(|c| c.active_environment_id.clone());
+            if col_env_id.is_some() {
+                self.active_environment_id = col_env_id;
+            }
             if let Some(active_id) = &self.active_environment_id {
                 if !self.environments.iter().any(|(_, e)| &e.id == active_id) {
                     self.active_environment_id = None;
@@ -1233,7 +1240,11 @@ impl AuraAppState {
     }
 
     pub fn set_active_environment(&mut self, id: Option<String>) {
-        self.active_environment_id = id;
+        self.active_environment_id = id.clone();
+        if let Some(col) = self.workspace_store.active_collection_mut() {
+            col.active_environment_id = id;
+        }
+        self.save_current_workspace_manifest();
         self.is_env_dropdown_open = false;
     }
 

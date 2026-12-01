@@ -114,6 +114,7 @@ impl SidebarView {
         cx: &mut Context<V>,
         on_select: impl Fn(&mut V, &str, &str, &mut Window, &mut Context<V>) + 'static + Copy,
         on_new: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static + Copy,
+        on_add_collection: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static + Copy,
         on_toggle_folder: impl Fn(&mut V, &std::path::Path, &mut Window, &mut Context<V>)
             + 'static
             + Copy,
@@ -147,18 +148,22 @@ impl SidebarView {
 
         let is_empty = state.workspace_store.tree.is_empty() && state.collections.is_empty();
 
-        let workspace_title = state
-            .workspace_store
-            .metadata
-            .as_ref()
-            .map(|m| m.name.clone())
-            .unwrap_or_else(|| {
-                if !state.collections.is_empty() {
-                    format!("COLLECTIONS ({})", state.collections.len())
-                } else {
-                    "WORKSPACE".to_string()
-                }
-            });
+        let workspace_title = if !state.workspace_store.workspace_name.trim().is_empty() {
+            state.workspace_store.workspace_name.clone()
+        } else {
+            state
+                .workspace_store
+                .metadata
+                .as_ref()
+                .map(|m| m.name.clone())
+                .unwrap_or_else(|| {
+                    if !state.collections.is_empty() {
+                        format!("COLLECTIONS ({})", state.collections.len())
+                    } else {
+                        "WORKSPACE".to_string()
+                    }
+                })
+        };
 
         let root_for_drop = state.workspace_store.workspace_root.clone();
 
@@ -172,17 +177,32 @@ impl SidebarView {
                     .text_xs()
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(text_muted)
+                    .truncate()
                     .child(workspace_title),
             )
             .child(
-                Button::new("sidebar-new-btn")
-                    .label("+ Req")
-                    .xsmall()
-                    .ghost()
-                    .rounded(ButtonRounded::Small)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        on_new(this, window, cx);
-                    })),
+                h_flex()
+                    .gap_0p5()
+                    .child(
+                        Button::new("sidebar-add-col-btn")
+                            .label("+ Col")
+                            .xsmall()
+                            .ghost()
+                            .rounded(ButtonRounded::Small)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                on_add_collection(this, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("sidebar-new-btn")
+                            .label("+ Req")
+                            .xsmall()
+                            .ghost()
+                            .rounded(ButtonRounded::Small)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                on_new(this, window, cx);
+                            })),
+                    ),
             );
 
         if let Some(root_path) = root_for_drop {
@@ -216,6 +236,12 @@ impl SidebarView {
             let rename_path = state.inline_rename.as_ref().map(|r| r.path.clone());
             let rename_input_cloned = inline_rename_input.cloned();
             let drag_state = state.workspace_store.drag_state.clone();
+            let collection_roots: std::collections::HashSet<std::path::PathBuf> = state
+                .workspace_store
+                .linked_collections
+                .iter()
+                .map(|c| c.root_path.clone())
+                .collect();
 
             tree(tree_state, move |ix, entry: &TreeEntry, is_selected, _window, _app| {
                 let id_str = entry.item().id.as_ref();
@@ -240,6 +266,7 @@ impl SidebarView {
                             })
                             .unwrap_or(false);
 
+                        let is_col_root = collection_roots.contains(&path);
                         let path_click = path.clone();
                         let path_ctx = path.clone();
                         let path_add = path.clone();
@@ -351,11 +378,13 @@ impl SidebarView {
                                 .gap_2()
                                 .overflow_hidden()
                                 .child(icon(chevron_icon).xsmall().text_color(text_muted))
-                                .child(icon(folder_icon).xsmall().text_color(if is_expanded {
-                                    primary_color
-                                } else {
-                                    text_muted
-                                }))
+                                .child(icon(folder_icon).xsmall().text_color(
+                                    if is_col_root || is_expanded {
+                                        primary_color
+                                    } else {
+                                        text_muted
+                                    },
+                                ))
                                 .child(if is_rename {
                                     if let Some(ref input) = rename_input_cloned {
                                         Input::new(input)
@@ -366,6 +395,11 @@ impl SidebarView {
                                     } else {
                                         div().child(name).into_any_element()
                                     }
+                                } else if is_col_root {
+                                    div()
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .child(name)
+                                        .into_any_element()
                                 } else {
                                     div().child(name).into_any_element()
                                 }),

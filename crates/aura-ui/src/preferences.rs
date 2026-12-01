@@ -31,6 +31,8 @@ impl UpdateCheckFrequency {
 pub struct AuraPreferences {
     #[serde(default)]
     pub last_workspace_path: Option<PathBuf>,
+    #[serde(default)]
+    pub last_workspace_manifest_path: Option<PathBuf>,
     #[serde(default = "default_auto_save_enabled")]
     pub auto_save_enabled: bool,
     #[serde(default = "default_auto_save_delay_ms")]
@@ -194,6 +196,7 @@ impl Default for AuraPreferences {
     fn default() -> Self {
         Self {
             last_workspace_path: None,
+            last_workspace_manifest_path: None,
             auto_save_enabled: true,
             auto_save_delay_ms: 1000,
             split_ratio: 0.5,
@@ -254,5 +257,10 @@ impl AuraPreferences {
 
     fn default_config_path() -> Option<PathBuf> {
         dirs::config_dir().map(|p| p.join("aura").join("preferences.json"))
+    }
+
+    /// Returns the default managed workspaces directory (`<config_dir>/aura/workspaces`).
+    pub fn default_workspaces_dir() -> Option<PathBuf> {
+        dirs::config_dir().map(|p| p.join("aura").join("workspaces"))
     }
 }

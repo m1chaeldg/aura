@@ -7,6 +7,6 @@ pub mod workspace_store;
 pub use layout_store::{EditorTab, LayoutOrientation, LayoutStore, ResponseBodyMode, ResponseTab};
 pub use session_store::{SessionStore, WorkspaceTab};
 pub use workspace_store::{
-    ClipboardPayload, ContextMenuState, DragPlacement, SidebarDragState, WorkspaceStore,
-    WorkspaceTreeNode,
+    ClipboardPayload, ContextMenuState, DragPlacement, SidebarDragState, WorkspaceCollectionState,
+    WorkspaceStore, WorkspaceTreeNode,
 };
