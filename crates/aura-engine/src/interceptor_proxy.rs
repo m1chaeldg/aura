@@ -165,23 +165,23 @@ pub async fn start_capture_proxy(
     })
 }
 
+const MAX_PROXY_BODY_BYTES: usize = 64 * 1024 * 1024; // 64 MiB cap to prevent unbounded allocations
+
 struct ParsedHttpMsg {
     start_line: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
 }
 
-async fn read_http_message<R: AsyncRead + Unpin>(reader: &mut BufReader<R>) -> Result<Option<ParsedHttpMsg>> {
-    let mut start_line = String::new();
-    let n = reader.read_line(&mut start_line).await?;
-    if n == 0 {
-        return Ok(None);
-    }
-    let start_line = start_line.trim_end_matches(['\r', '\n']).to_string();
-    if start_line.is_empty() {
-        return Ok(None);
-    }
+#[derive(Clone, Copy)]
+enum BodyEofPolicy {
+    EmptyOnNoLength,
+    ReadToEndOnNoLength,
+}
 
+async fn parse_http_headers<R: AsyncRead + Unpin>(
+    reader: &mut BufReader<R>,
+) -> Result<(Vec<(String, String)>, Option<usize>, bool)> {
     let mut headers = Vec::new();
     let mut content_len: Option<usize> = None;
     let mut is_chunked = false;
@@ -205,36 +205,90 @@ async fn read_http_message<R: AsyncRead + Unpin>(reader: &mut BufReader<R>) -> R
             headers.push((key, val));
         }
     }
+    Ok((headers, content_len, is_chunked))
+}
+
+async fn read_chunked_body<R: AsyncRead + Unpin>(
+    reader: &mut BufReader<R>,
+    max_bytes: usize,
+) -> Result<Vec<u8>> {
+    let mut body = Vec::new();
+    loop {
+        let mut size_line = String::new();
+        if reader.read_line(&mut size_line).await? == 0 {
+            break;
+        }
+        let hex_part = size_line.trim().split(';').next().unwrap_or("").trim();
+        let chunk_size = usize::from_str_radix(hex_part, 16)
+            .map_err(|_| anyhow!("Invalid HTTP chunk size: '{hex_part}'"))?;
+        if chunk_size == 0 {
+            // Drain optional trailer headers until the terminating empty line.
+            loop {
+                let mut trailer = String::new();
+                let n = reader.read_line(&mut trailer).await?;
+                if n == 0 || trailer == "\r\n" || trailer == "\n" {
+                    break;
+                }
+            }
+            break;
+        }
+        let next_len = body
+            .len()
+            .checked_add(chunk_size)
+            .ok_or_else(|| anyhow!("HTTP chunked body size overflow"))?;
+        if next_len > max_bytes {
+            return Err(anyhow!(
+                "HTTP chunked body exceeds max size ({max_bytes} bytes)"
+            ));
+        }
+        let mut chunk = vec![0u8; chunk_size];
+        reader.read_exact(&mut chunk).await?;
+        body.extend_from_slice(&chunk);
+        let mut crlf = [0u8; 2];
+        reader.read_exact(&mut crlf).await?;
+    }
+    Ok(body)
+}
+
+async fn read_http_frame<R: AsyncRead + Unpin>(
+    reader: &mut BufReader<R>,
+    eof_policy: BodyEofPolicy,
+) -> Result<Option<ParsedHttpMsg>> {
+    let mut start_line = String::new();
+    let n = reader.read_line(&mut start_line).await?;
+    if n == 0 {
+        return Ok(None);
+    }
+    let start_line = start_line.trim_end_matches(['\r', '\n']).to_string();
+    if start_line.is_empty() {
+        return Ok(None);
+    }
+
+    let (headers, content_len, is_chunked) = parse_http_headers(reader).await?;
 
     let mut body = Vec::new();
     if let Some(len) = content_len {
+        if len > MAX_PROXY_BODY_BYTES {
+            return Err(anyhow!(
+                "HTTP Content-Length ({len} bytes) exceeds max size ({MAX_PROXY_BODY_BYTES} bytes)"
+            ));
+        }
         if len > 0 {
             body.resize(len, 0);
             reader.read_exact(&mut body).await?;
         }
     } else if is_chunked {
-        loop {
-            let mut size_line = String::new();
-            if reader.read_line(&mut size_line).await? == 0 {
-                break;
-            }
-            let hex_part = size_line
-                .trim()
-                .split(';')
-                .next()
-                .unwrap_or("0")
-                .trim();
-            let chunk_size = usize::from_str_radix(hex_part, 16).unwrap_or(0);
-            if chunk_size == 0 {
-                let mut trailer = String::new();
-                let _ = reader.read_line(&mut trailer).await;
-                break;
-            }
-            let mut chunk = vec![0u8; chunk_size];
-            reader.read_exact(&mut chunk).await?;
-            body.extend_from_slice(&chunk);
-            let mut crlf = [0u8; 2];
-            let _ = reader.read_exact(&mut crlf).await;
+        body = read_chunked_body(reader, MAX_PROXY_BODY_BYTES).await?;
+    } else if matches!(eof_policy, BodyEofPolicy::ReadToEndOnNoLength) {
+        use tokio::io::AsyncReadExt;
+        reader
+            .take((MAX_PROXY_BODY_BYTES + 1) as u64)
+            .read_to_end(&mut body)
+            .await?;
+        if body.len() > MAX_PROXY_BODY_BYTES {
+            return Err(anyhow!(
+                "HTTP response body exceeds max size ({MAX_PROXY_BODY_BYTES} bytes)"
+            ));
         }
     }
 
@@ -243,6 +297,10 @@ async fn read_http_message<R: AsyncRead + Unpin>(reader: &mut BufReader<R>) -> R
         headers,
         body,
     }))
+}
+
+async fn read_http_message<R: AsyncRead + Unpin>(reader: &mut BufReader<R>) -> Result<Option<ParsedHttpMsg>> {
+    read_http_frame(reader, BodyEofPolicy::EmptyOnNoLength).await
 }
 
 async fn handle_proxy_client(
@@ -286,10 +344,17 @@ async fn handle_proxy_client(
         let inner_path = ip_parts[1];
         let full_url = if inner_path.starts_with("http://") || inner_path.starts_with("https://") {
             inner_path.to_string()
-        } else if (port == 443) || host.contains(':') {
-            format!("https://{host}{inner_path}")
         } else {
-            format!("https://{host}:{port}{inner_path}")
+            let url_host = if host.contains(':') {
+                format!("[{host}]")
+            } else {
+                host.clone()
+            };
+            if port == 443 {
+                format!("https://{url_host}{inner_path}")
+            } else {
+                format!("https://{url_host}:{port}{inner_path}")
+            }
         };
 
         forward_and_capture(
@@ -459,77 +524,25 @@ async fn forward_and_capture<C: AsyncRead + AsyncWrite + Unpin>(
 async fn read_http_response_until_close<R: AsyncRead + Unpin>(
     reader: &mut BufReader<R>,
 ) -> Result<ParsedHttpMsg> {
-    let mut start_line = String::new();
-    if reader.read_line(&mut start_line).await? == 0 {
-        return Err(anyhow!("Upstream closed connection before response status"));
-    }
-    let start_line = start_line.trim_end_matches(['\r', '\n']).to_string();
-
-    let mut headers = Vec::new();
-    let mut content_len: Option<usize> = None;
-    let mut is_chunked = false;
-    loop {
-        let mut line = String::new();
-        let n = reader.read_line(&mut line).await?;
-        if n == 0 || line == "\r\n" || line == "\n" {
-            break;
-        }
-        let trimmed = line.trim_end_matches(['\r', '\n']);
-        if let Some((k, v)) = trimmed.split_once(':') {
-            let key = k.trim().to_string();
-            let val = v.trim().to_string();
-            if key.eq_ignore_ascii_case("content-length") {
-                content_len = val.parse::<usize>().ok();
-            } else if key.eq_ignore_ascii_case("transfer-encoding")
-                && val.to_ascii_lowercase().contains("chunked")
-            {
-                is_chunked = true;
-            }
-            headers.push((key, val));
-        }
-    }
-
-    let mut body = Vec::new();
-    if let Some(len) = content_len {
-        if len > 0 {
-            body.resize(len, 0);
-            reader.read_exact(&mut body).await?;
-        }
-    } else if is_chunked {
-        loop {
-            let mut size_line = String::new();
-            if reader.read_line(&mut size_line).await? == 0 {
-                break;
-            }
-            let hex_part = size_line.trim().split(';').next().unwrap_or("0").trim();
-            let chunk_size = usize::from_str_radix(hex_part, 16).unwrap_or(0);
-            if chunk_size == 0 {
-                break;
-            }
-            let mut chunk = vec![0u8; chunk_size];
-            reader.read_exact(&mut chunk).await?;
-            body.extend_from_slice(&chunk);
-            let mut crlf = [0u8; 2];
-            let _ = reader.read_exact(&mut crlf).await;
-        }
-    } else {
-        reader.read_to_end(&mut body).await?;
-    }
-
-    Ok(ParsedHttpMsg {
-        start_line,
-        headers,
-        body,
-    })
+    read_http_frame(reader, BodyEofPolicy::ReadToEndOnNoLength)
+        .await?
+        .ok_or_else(|| anyhow!("Upstream closed connection before response status"))
 }
 
 fn split_host_port(authority: &str, default_port: u16) -> (String, u16) {
+    if let Some(rest) = authority.strip_prefix('[') {
+        if let Some((host, after_bracket)) = rest.split_once(']') {
+            if let Some(port_str) = after_bracket.strip_prefix(':') {
+                if let Ok(port) = port_str.parse::<u16>() {
+                    return (host.to_string(), port);
+                }
+            }
+            return (host.to_string(), default_port);
+        }
+    }
     if let Some((h, p)) = authority.rsplit_once(':') {
         if let Ok(port) = p.parse::<u16>() {
-            return (
-                h.trim_start_matches('[').trim_end_matches(']').to_string(),
-                port,
-            );
+            return (h.to_string(), port);
         }
     }
     (authority.to_string(), default_port)
@@ -707,4 +720,77 @@ fn build_signed_x509_cert(
     let sig_bits = der_bit_string(sig.as_ref());
 
     Ok(der_seq(&[&tbs, &ecdsa_sha256_alg, &sig_bits]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::BufReader;
+
+    #[tokio::test]
+    async fn test_read_http_message_content_length() {
+        let raw = b"POST /items HTTP/1.1\r\nHost: example.com\r\nContent-Length: 11\r\n\r\nhello=world";
+        let mut reader = BufReader::new(&raw[..]);
+        let msg = read_http_message(&mut reader).await.unwrap().unwrap();
+        assert_eq!(msg.start_line, "POST /items HTTP/1.1");
+        assert_eq!(msg.body, b"hello=world");
+        assert_eq!(msg.headers.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn test_read_http_message_chunked_with_trailers_preserves_next_message() {
+        let raw = concat!(
+            "POST /chunked HTTP/1.1\r\n",
+            "Host: example.com\r\n",
+            "Transfer-Encoding: chunked\r\n",
+            "\r\n",
+            "5\r\nhello\r\n",
+            "0\r\n",
+            "X-Checksum: abc123\r\n",
+            "\r\n",
+            "GET /next HTTP/1.1\r\n",
+            "Host: example.com\r\n",
+            "\r\n",
+        );
+        let mut reader = BufReader::new(raw.as_bytes());
+        let first = read_http_message(&mut reader).await.unwrap().unwrap();
+        assert_eq!(first.start_line, "POST /chunked HTTP/1.1");
+        assert_eq!(first.body, b"hello");
+
+        let second = read_http_message(&mut reader).await.unwrap().unwrap();
+        assert_eq!(second.start_line, "GET /next HTTP/1.1");
+    }
+
+    #[tokio::test]
+    async fn test_read_http_message_rejects_malformed_chunk_size() {
+        let raw = b"POST /bad HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nNOTHEX\r\nhello\r\n0\r\n\r\n";
+        let mut reader = BufReader::new(&raw[..]);
+        let res = read_http_message(&mut reader).await;
+        assert!(res.is_err(), "Malformed chunk size must return Err");
+    }
+
+    #[tokio::test]
+    async fn test_read_http_message_rejects_oversized_content_length() {
+        let raw = b"POST /huge HTTP/1.1\r\nContent-Length: 999999999999\r\n\r\n";
+        let mut reader = BufReader::new(&raw[..]);
+        let res = read_http_message(&mut reader).await;
+        assert!(res.is_err(), "Oversized Content-Length must return Err");
+    }
+
+    #[tokio::test]
+    async fn test_read_http_response_until_close_reads_eof_body() {
+        let raw = b"HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nstreamed-until-eof";
+        let mut reader = BufReader::new(&raw[..]);
+        let resp = read_http_response_until_close(&mut reader).await.unwrap();
+        assert_eq!(resp.start_line, "HTTP/1.0 200 OK");
+        assert_eq!(resp.body, b"streamed-until-eof");
+    }
+
+    #[test]
+    fn test_split_host_port() {
+        assert_eq!(split_host_port("example.com:8443", 443), ("example.com".to_string(), 8443));
+        assert_eq!(split_host_port("example.com", 443), ("example.com".to_string(), 443));
+        assert_eq!(split_host_port("[::1]:9000", 443), ("::1".to_string(), 9000));
+        assert_eq!(split_host_port("[::1]", 443), ("::1".to_string(), 443));
+    }
 }

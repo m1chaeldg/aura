@@ -851,15 +851,16 @@ pub async fn resolve_secret_reference(
     vault_cfg: &VaultConfig,
     verify_ssl: bool,
 ) -> Result<String> {
-    if !is_secret_uri(raw) {
+    let trimmed = raw.trim();
+    if !is_secret_uri(trimmed) {
         return Ok(raw.to_string());
     }
 
-    if let Some(cached) = cache_get(raw, vault_cfg.cache_ttl_secs) {
+    if let Some(cached) = cache_get(trimmed, vault_cfg.cache_ttl_secs) {
         return Ok(cached);
     }
 
-    let resolved = if let Some(rest) = raw.strip_prefix("keyring://") {
+    let resolved = if let Some(rest) = trimmed.strip_prefix("keyring://") {
         let (service, key) = rest.split_once('/').unwrap_or(("aura", rest));
         let svc = service.to_string();
         let k = key.to_string();
@@ -867,7 +868,7 @@ pub async fn resolve_secret_reference(
             .await
             .map_err(|e| anyhow!("Keychain worker failed: {e}"))??
             .ok_or_else(|| anyhow!("Keychain entry not found for '{service}/{key}'"))?
-    } else if let Some(rest) = raw.strip_prefix("vault://") {
+    } else if let Some(rest) = trimmed.strip_prefix("vault://") {
         let (prof, target) = split_profile_prefix(rest);
         let (path, field) = match target.split_once('#') {
             Some((p, f)) => (p, Some(f)),
@@ -877,7 +878,7 @@ pub async fn resolve_secret_reference(
             resolve_hashicorp_profile(vault_cfg, prof, verify_ssl)?;
         fetch_hashicorp_vault_secret(&addr, &token, ns.as_deref(), path, field, prof_verify_ssl)
             .await?
-    } else if let Some(rest) = raw.strip_prefix("aws-sm://") {
+    } else if let Some(rest) = trimmed.strip_prefix("aws-sm://") {
         let (prof, target) = split_profile_prefix(rest);
         let (secret_id, key) = match target.split_once('#') {
             Some((id, k)) => (id, Some(k)),
@@ -893,7 +894,7 @@ pub async fn resolve_secret_reference(
             verify_ssl,
         )
         .await?
-    } else if let Some(rest) = raw.strip_prefix("keepass://") {
+    } else if let Some(rest) = trimmed.strip_prefix("keepass://") {
         let (prof, target) = split_profile_prefix(rest);
         let (entry_path, field) = match target.split_once('#') {
             Some((p, f)) => (p, Some(f)),
@@ -903,10 +904,10 @@ pub async fn resolve_secret_reference(
         fetch_keepass_secret(&db_path, pw.as_deref(), keyfile.as_deref(), entry_path, field)
             .await?
     } else {
-        raw.to_string()
+        trimmed.to_string()
     };
 
-    cache_put(raw.to_string(), resolved.clone(), vault_cfg.cache_ttl_secs);
+    cache_put(trimmed.to_string(), resolved.clone(), vault_cfg.cache_ttl_secs);
     Ok(resolved)
 }
 
@@ -1090,4 +1091,29 @@ pub async fn resolve_inline_secrets_in_request(
         ctx.request_vars.insert(uri, val);
     }
     Ok(resolved_secrets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_whitespace_padded_secret_uri_is_not_silently_returned_unresolved() {
+        clear_secret_cache();
+        let padded = "  vault://secret/data/app#api_key  ";
+        assert!(is_secret_uri(padded));
+
+        let cfg = VaultConfig::default();
+        let res = resolve_secret_reference(padded, &cfg, true).await;
+        assert!(
+            res.is_err(),
+            "Whitespace-padded secret URI must not fall through as literal string; got: {res:?}"
+        );
+    }
+
+    #[test]
+    fn test_split_profile_prefix() {
+        assert_eq!(split_profile_prefix("prod@secret/app#k"), (Some("prod"), "secret/app#k"));
+        assert_eq!(split_profile_prefix("secret/app#k"), (None, "secret/app#k"));
+    }
 }
