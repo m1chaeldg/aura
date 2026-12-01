@@ -177,6 +177,7 @@ impl AuraAppState {
             ("cmd:export_code", "File: Export Request Code", "Generate cURL, fetch, Python, Rust, or Go"),
             ("cmd:open_workspace", "Workspace: Open Folder...", "Open a workspace directory"),
             ("cmd:new_environment", "Workspace: New Environment...", "Create a new environment profile"),
+            ("cmd:import", "Workspace: Import Bruno / Postman / cURL...", "Import Bruno, Postman, or cURL into workspace"),
             ("cmd:import_wsdl", "Workspace: Import WSDL...", "Import SOAP WSDL into collection"),
             ("cmd:git_sync", "Workspace: Git Status & Sync", "Open built-in Git diff, commit & push/pull"),
             ("cmd:toggle_sidebar", "View: Toggle Sidebar", "Show or hide workspace tree"),

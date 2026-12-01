@@ -73,6 +73,9 @@ impl AuraWorkspaceView {
             "cmd:new_environment" => {
                 self.state.open_new_environment_editor();
             }
+            "cmd:import" => {
+                self.state.open_import_dialog(crate::app_state::ImportFormatTab::Auto);
+            }
             "cmd:import_wsdl" => {
                 self.state.open_wsdl_import_dialog();
             }
@@ -258,6 +261,7 @@ impl AuraWorkspaceView {
                     ("cmd:add_collection", "Add Existing Collection Folder..."),
                     ("cmd:create_collection", "Create New Collection Folder..."),
                     ("cmd:new_environment", "New Environment..."),
+                    ("cmd:import", "Import Bruno / Postman / cURL..."),
                     ("cmd:import_wsdl", "Import WSDL..."),
                     ("cmd:git_sync", "Git Status & Sync"),
                 ],

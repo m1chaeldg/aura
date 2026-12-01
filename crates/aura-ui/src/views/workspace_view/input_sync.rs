@@ -1126,6 +1126,32 @@ impl AuraWorkspaceView {
             );
         }
 
+        if let Some(ref dlg) = self.state.import_dialog {
+            let placeholder = match dlg.active_tab {
+                crate::app_state::ImportFormatTab::Curl => {
+                    "Paste a cURL command (e.g. curl -X POST https://api.example.com ...)"
+                }
+                crate::app_state::ImportFormatTab::Postman => {
+                    "Paste Postman Collection/Environment JSON or choose a .json file"
+                }
+                crate::app_state::ImportFormatTab::Bruno => {
+                    "Paste Bruno JSON or .bru request, or choose a Bruno folder / file"
+                }
+                crate::app_state::ImportFormatTab::Auto => {
+                    "Paste cURL, Postman JSON, Bruno JSON/.bru, or choose a folder/file"
+                }
+            };
+            inputs.ensure_editor(
+                InputKey::ImportText,
+                &dlg.text_input,
+                placeholder,
+                "json",
+                window,
+                cx,
+                Self::handle_editor_event,
+            );
+        }
+
         inputs.sync_all_template_highlights(cx);
         if self.state.is_security_vault_modal_open {
             inputs.ensure_input(

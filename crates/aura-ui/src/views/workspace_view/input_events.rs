@@ -15,6 +15,18 @@ impl AuraWorkspaceView {
         match event {
             InputEvent::Change => {
                 let val = state.read(cx).value().to_string();
+                if matches!(key, InputKey::Url)
+                    && val.trim_start().to_ascii_lowercase().starts_with("curl ")
+                {
+                    if self.state.import_curl_into_active_tab(&val).is_ok() {
+                        self.schedule_auto_save(cx);
+                        self.inputs
+                            .set_template_context(self.state.active_template_context());
+                        self.inputs.sync_all_template_highlights(cx);
+                        cx.notify();
+                        return;
+                    }
+                }
                 if let Some(target) = key.to_active_target() {
                     self.state.set_input_text_for(target, val);
                     self.schedule_auto_save(cx);
@@ -573,6 +585,12 @@ impl AuraWorkspaceView {
                         InputKey::WsdlImportText => {
                             if let Some(ref mut dlg) = self.state.wsdl_import_dialog {
                                 dlg.wsdl_text = val;
+                                dlg.error = None;
+                            }
+                        }
+                        InputKey::ImportText => {
+                            if let Some(ref mut dlg) = self.state.import_dialog {
+                                dlg.text_input = val;
                                 dlg.error = None;
                             }
                         }

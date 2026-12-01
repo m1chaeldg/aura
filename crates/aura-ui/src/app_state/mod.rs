@@ -12,6 +12,7 @@ use std::path::PathBuf;
 
 mod ai_actions;
 mod editor_dialog;
+mod import_actions;
 mod inline_input_edit;
 mod inline_input_nav;
 mod item_dialogs;
@@ -24,6 +25,10 @@ mod security_actions;
 mod types;
 mod workspace_tabs;
 
+pub use import_actions::{
+    persist_imported_bundle_to_disk, ImportDialogState, ImportDiskSummary, ImportFormatTab,
+    ImportPreparedBundle,
+};
 pub use protocols::WsdlImportDialogState;
 pub use types::*;
 
@@ -107,6 +112,8 @@ pub struct AuraAppState {
     pub soap_action: String,
     #[serde(skip)]
     pub wsdl_import_dialog: Option<WsdlImportDialogState>,
+    #[serde(skip)]
+    pub import_dialog: Option<ImportDialogState>,
     pub is_log_viewer_open: bool,
     #[serde(default)]
     pub is_log_viewer_text_mode: bool,
@@ -499,6 +506,7 @@ impl Default for AuraAppState {
             soap_namespace: "http://tempuri.org/".to_string(),
             soap_action: String::new(),
             wsdl_import_dialog: None,
+            import_dialog: None,
             is_log_viewer_open: false,
             is_log_viewer_text_mode: false,
             is_sidebar_collapsed: false,

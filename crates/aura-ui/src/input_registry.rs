@@ -80,6 +80,7 @@ pub enum InputKey {
     SoapNamespace,
     SoapAction,
     WsdlImportText,
+    ImportText,
     VaultAddr,
     VaultToken,
     VaultNamespace,
@@ -238,6 +239,7 @@ impl InputKey {
             | InputKey::SoapNamespace
             | InputKey::SoapAction
             | InputKey::WsdlImportText
+            | InputKey::ImportText
             | InputKey::VaultAddr
             | InputKey::VaultToken
             | InputKey::VaultNamespace
