@@ -1,5 +1,7 @@
 //! Aura application executable entrypoint.
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use anyhow::Result;
 use aura::logging::init_system_logging;
 use aura::ui::AuraWorkspaceView;
