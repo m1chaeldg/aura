@@ -1,4 +1,4 @@
-﻿use super::{ResponsePaneAction, ResponsePaneView};
+use super::{ResponsePaneAction, ResponsePaneView};
 use crate::services::{FormatService, ResponseLanguage};
 use crate::stores::ResponseBodyMode;
 use crate::theme::icon;
@@ -298,5 +298,4 @@ impl ResponsePaneView {
                     .into_any_element()
             })
     }
-
 }

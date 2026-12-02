@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Multi-Platform Release Workflow (`.github/workflows/release.yml`)**:
-  - Automated GitHub Actions workflow building release binaries for **macOS** (Apple Silicon `aarch64-apple-darwin` and Intel `x86_64-apple-darwin`), **Linux** (`x86_64-unknown-linux-gnu`), and **Windows** (`x86_64-pc-windows-msvc`).
+  - Automated GitHub Actions workflow building release binaries for **Linux** (`x86_64-unknown-linux-gnu`) and **Windows** (`x86_64-pc-windows-msvc`).
   - Bundles `README.md`, `CHANGELOG.md`, `LICENSE`, `docs/`, and SHA256 checksums into each release archive and auto-populates GitHub Release notes from `CHANGELOG.md`.
 - **Multi-Protocol Support (GraphQL, WebSockets, SSE, gRPC, SOAP)**:
   - **GraphQL**: Dedicated query & variables editor and execution support.

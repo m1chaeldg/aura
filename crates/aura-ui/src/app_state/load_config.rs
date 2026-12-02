@@ -400,7 +400,9 @@ impl AuraAppState {
         match &self.load_target_scope {
             aura_sync::LoadTargetScope::ActiveRequest => self
                 .active_tab()
-                .map(|t| vec![self.resolved_request_for_execution(&t.request, t.file_path.as_deref())])
+                .map(|t| {
+                    vec![self.resolved_request_for_execution(&t.request, t.file_path.as_deref())]
+                })
                 .unwrap_or_default(),
             aura_sync::LoadTargetScope::Workspace | aura_sync::LoadTargetScope::Folder { .. } => {
                 if !self.load_discovered_requests.is_empty() {
@@ -641,5 +643,4 @@ impl AuraAppState {
             .collect();
         self.apply_overrides_to_discovered_requests();
     }
-
 }

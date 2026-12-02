@@ -229,7 +229,10 @@ async fn test_app_state_rename_dialog_workflow() {
         .await
         .unwrap();
     state.open_workspace_sync(root).unwrap();
-    state.open_file_in_tab(&created).unwrap();
+    let created_req = aura_ui::services::WorkspaceService::read_request_file(&created)
+        .await
+        .unwrap();
+    state.open_parsed_request_in_tab(created.clone(), created_req);
 
     assert_eq!(state.tabs.len(), 1);
     assert_eq!(state.tabs[0].title, "Login.aura");

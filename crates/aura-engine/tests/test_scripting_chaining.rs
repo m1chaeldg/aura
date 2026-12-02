@@ -254,18 +254,22 @@ async fn test_collection_runner_chaining_branch_and_stop() {
 
 #[tokio::test]
 async fn test_execute_request_respects_disabled_script_slots() {
-    let (base_url, _srv) = spawn_mock_server(|_raw| {
-        (200, vec![], r#"{"ok":true}"#.to_string())
-    })
-    .await;
+    let (base_url, _srv) =
+        spawn_mock_server(|_raw| (200, vec![], r#"{"ok":true}"#.to_string())).await;
 
-    let mut req = AuraRequest::new("Disabled Scripts", HttpMethod::GET, format!("{base_url}/ok"));
+    let mut req = AuraRequest::new(
+        "Disabled Scripts",
+        HttpMethod::GET,
+        format!("{base_url}/ok"),
+    );
     req.scripts = ScriptConfig {
-        pre_request: "aura.variables.set('should_not_exist', 'yes'); console.log('PRE_RAN');".to_string(),
+        pre_request: "aura.variables.set('should_not_exist', 'yes'); console.log('PRE_RAN');"
+            .to_string(),
         pre_request_enabled: false,
         post_response: "console.log('POST_RAN');".to_string(),
         post_response_enabled: false,
-        tests: "describe('disabled', () => { it('should not run', () => expect(1).toBe(2)); });".to_string(),
+        tests: "describe('disabled', () => { it('should not run', () => expect(1).toBe(2)); });"
+            .to_string(),
         tests_enabled: false,
         assertions: vec![],
     };
@@ -288,9 +292,15 @@ async fn test_execute_resolved_request_with_parent_scopes_and_runner() {
     use tokio_util::sync::CancellationToken;
 
     let (base_url, _srv) = spawn_mock_server(|raw| {
-        let has_col_hdr = raw.to_ascii_lowercase().contains("x-parent-hdr: from-folder");
-        let has_auth = raw.to_ascii_lowercase().contains("authorization: bearer folder-tok");
-        let has_pre_var = raw.to_ascii_lowercase().contains("x-pre-var: hello-from-col-pre");
+        let has_col_hdr = raw
+            .to_ascii_lowercase()
+            .contains("x-parent-hdr: from-folder");
+        let has_auth = raw
+            .to_ascii_lowercase()
+            .contains("authorization: bearer folder-tok");
+        let has_pre_var = raw
+            .to_ascii_lowercase()
+            .contains("x-pre-var: hello-from-col-pre");
         let body = serde_json::json!({
             "has_col_hdr": has_col_hdr,
             "has_auth": has_auth,
@@ -347,7 +357,8 @@ async fn test_execute_resolved_request_with_parent_scopes_and_runner() {
     aura_sync::workspace_meta::save_scope_config(&folder, Some(&folder_scope)).unwrap();
 
     let mut req = AuraRequest::new("Get Me", HttpMethod::GET, "{{host}}/me");
-    req.headers.push(HeaderItem::new("X-Pre-Var", "{{dyn_hdr}}"));
+    req.headers
+        .push(HeaderItem::new("X-Pre-Var", "{{dyn_hdr}}"));
 
     // 1. Direct execute_request after resolve_with_ancestors
     let (resolved, _) = AuraRequest::resolve_with_ancestors(
@@ -363,7 +374,11 @@ async fn test_execute_resolved_request_with_parent_scopes_and_runner() {
         .expect("resolved request executes");
     assert_eq!(resp.status, 200);
     assert_eq!(resp.assertions.len(), 3);
-    assert!(resp.assertions.iter().all(|a| a.passed), "{:#?}", resp.assertions);
+    assert!(
+        resp.assertions.iter().all(|a| a.passed),
+        "{:#?}",
+        resp.assertions
+    );
 
     // 2. Disk-backed run_collection_from_paths
     let report = run_collection_from_paths(

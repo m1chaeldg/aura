@@ -36,7 +36,10 @@ fn aura_main() -> Result<()> {
     // Initialize asynchronous structured system logging & rolling file diagnostics
     let _logging_guard = init_system_logging(None)?;
 
-    tracing::info!("Aura REST API Client v0.1.0 starting up...");
+    tracing::info!(
+        "Aura REST API Client v{} starting up...",
+        env!("CARGO_PKG_VERSION")
+    );
     tracing::info!("Launching Desktop GUI Window...");
 
     // Initialize global multi-thread Tokio runtime for background async services

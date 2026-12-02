@@ -1,0 +1,132 @@
+use crate::app_state::ActiveInputTarget;
+use crate::app_state::ScriptSubTab;
+use crate::input_registry::InputKey;
+use crate::stores::EditorTab;
+use aura_core::soap::SoapVersion;
+
+#[derive(Debug, Clone)]
+pub enum RequestEditorAction {
+    SelectTab(EditorTab),
+    // Headers
+    ToggleHeader(usize),
+    RemoveHeader(usize),
+    OpenAddHeader,
+    OpenEditHeader(usize),
+    AddHeaderDirect,
+    FocusHeaderKey(usize),
+    FocusHeaderVal(usize),
+    AddPresetHeader(&'static str, &'static str),
+    // Params
+    ToggleParam(usize),
+    RemoveParam(usize),
+    OpenAddParam,
+    OpenEditParam(usize),
+    AddParamDirect,
+    FocusParamKey(usize),
+    FocusParamVal(usize),
+    // Body
+    SetBodyType(&'static str),
+    ToggleBodyFormatDropdown,
+    DismissBodyFormatDropdown,
+    OpenEditBody,
+    FocusBody,
+    FormatJsonBody,
+    ClearBody,
+    OpenAddFormParam,
+    AddFormParamDirect,
+    FocusFormParamKey(usize),
+    FocusFormParamVal(usize),
+    ToggleFormParam(usize),
+    RemoveFormParam(usize),
+    OpenAddMultipart,
+    AddMultipartDirect,
+    RemoveMultipart(usize),
+    // Auth
+    SetAuthType(&'static str),
+    OpenEditAuth,
+    FocusAuthField(ActiveInputTarget),
+    ToggleApiKeyPlacement(bool),
+    ToggleAwsUseProfile(bool),
+    SetOAuth2GrantType(&'static str),
+    ToggleOAuth2Pkce,
+    ToggleOAuth2AutoRefresh,
+    StartOAuth2Flow,
+    SetOAuth1SigMethod(&'static str),
+    ToggleOAuth1Query,
+    SetHawkAlgorithm(&'static str),
+    ToggleWsseDigest,
+    // Security Vaults & mTLS
+    ToggleRequestCertEnabled,
+    OpenSecurityVaultModal,
+    // Proxy
+    ToggleRequestProxyEnabled,
+    SetRequestProxyProtocol(aura_core::model::ProxyProtocol),
+    ToggleRequestProxyAuth,
+    OpenGlobalProxyModal,
+    // Scripts
+    SelectScriptSubTab(ScriptSubTab),
+    FocusScript(ScriptSubTab),
+    InsertScriptSnippet(bool, &'static str),
+    TogglePreRequestEnabled,
+    TogglePostResponseEnabled,
+    // Tests
+    FocusTests,
+    InsertTestSnippet(&'static str),
+    RunTests,
+    ToggleTestsEnabled,
+    // Declarative Assertions
+    AddAssertion,
+    ToggleAssertion(usize),
+    RemoveAssertion(usize),
+    CycleAssertionOperator(usize),
+    AddPresetAssertion(
+        &'static str,
+        aura_core::assertions::AssertOperator,
+        &'static str,
+    ),
+    // Native Extractors
+    AddExtractor,
+    ToggleExtractor(usize),
+    RemoveExtractor(usize),
+    CycleExtractorType(usize),
+    // Variables
+    AddVariableDirect,
+    ToggleVariable(usize),
+    RemoveVariable(usize),
+    // Settings
+    ToggleSettingFollowRedirects,
+    ToggleSettingVerifySsl,
+    ToggleSettingInheritAuth,
+    ResetSettingTimeout,
+    ResetSettingMaxRedirects,
+    ResetSettingFollowRedirects,
+    ResetSettingVerifySsl,
+    // Spec
+    FocusSpec,
+    FormatSpec,
+    CopySpec,
+    PasteSpec,
+    RevertSpec,
+    // Code Editor Intelligence (Search, Autocomplete, Reference)
+    SearchInEditor(InputKey),
+    TriggerAutocomplete(InputKey),
+    ToggleScriptReference,
+    SetReferenceCategory(Option<String>),
+    InsertDynamicSnippet(InputKey, String),
+    // Protocols: GraphQL, WebSocket, gRPC, SOAP/WSDL
+    IntrospectGraphQLSchema,
+    ToggleGraphQLSchema,
+    InsertGraphQLField(String),
+    ToggleWsConnection,
+    SendWsMessage,
+    SaveWsTemplate,
+    LoadWsTemplate(String),
+    DeleteWsTemplate(String),
+    LoadProtoFile,
+    ReflectGrpcServices,
+    SelectGrpcService(String),
+    SelectGrpcMethod(String),
+    GenerateGrpcSample,
+    WrapSoapEnvelope(SoapVersion),
+    OpenWsdlImport,
+}

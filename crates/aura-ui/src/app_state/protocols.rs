@@ -338,13 +338,7 @@ impl AuraAppState {
             .iter()
             .find(|t| t.id == tab_id)
             .and_then(|t| t.request.grpc.as_ref())
-            .and_then(|g| {
-                g.proto_content.clone().or_else(|| {
-                    g.proto_path
-                        .as_deref()
-                        .and_then(|p| std::fs::read_to_string(p).ok())
-                })
-            });
+            .and_then(|g| g.proto_content.clone());
         if let Some(src) = source {
             if let Ok(schema) = parse_proto_file(&src) {
                 self.grpc_schemas.insert(tab_id.to_string(), schema);
@@ -506,27 +500,29 @@ impl AuraAppState {
         self.wsdl_import_dialog = None;
     }
 
-    pub fn import_wsdl_to_workspace(&mut self, wsdl_xml: &str) -> anyhow::Result<usize> {
+    /// Parses WSDL XML and computes the target directory (if a workspace is open) without performing disk I/O.
+    pub fn prepare_wsdl_import(
+        &self,
+        wsdl_xml: &str,
+    ) -> anyhow::Result<(aura_core::model::Collection, Option<std::path::PathBuf>)> {
         let collection = aura_sync::importers::import_wsdl(wsdl_xml)?;
-        let count = collection.requests.len();
-        if let Some(root) = self.workspace_store.workspace_root.clone() {
+        let target_dir = self.workspace_store.workspace_root.as_ref().map(|root| {
             let folder_name = collection
                 .name
                 .replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
-            let target_dir = root.join(if folder_name.is_empty() {
+            root.join(if folder_name.is_empty() {
                 "SOAP Service"
             } else {
                 &folder_name
-            });
-            std::fs::create_dir_all(&target_dir)?;
-            for req in &collection.requests {
-                let sanitized = req
-                    .name
-                    .replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
-                let file_path = target_dir.join(format!("{sanitized}.aura"));
-                let content = aura_parser::request_to_spec(req);
-                std::fs::write(&file_path, content)?;
-            }
+            })
+        });
+        Ok((collection, target_dir))
+    }
+
+    /// Applies an imported WSDL collection to UI state after optional disk persistence completes.
+    pub fn apply_wsdl_collection(&mut self, collection: aura_core::model::Collection) -> usize {
+        let count = collection.requests.len();
+        if self.workspace_store.workspace_root.is_some() {
             let _ = self.reconcile_workspace_sync();
         }
         if let Some(first_req) = collection.requests.first().cloned() {
@@ -537,6 +533,23 @@ impl AuraAppState {
         }
         self.wsdl_import_dialog = None;
         self.status_message = Some(format!("Imported {count} SOAP operations from WSDL"));
-        Ok(count)
+        count
+    }
+
+    #[cfg(test)]
+    pub fn import_wsdl_to_workspace(&mut self, wsdl_xml: &str) -> anyhow::Result<usize> {
+        let (collection, target_dir) = self.prepare_wsdl_import(wsdl_xml)?;
+        if let Some(dir) = target_dir {
+            std::fs::create_dir_all(&dir)?;
+            for req in &collection.requests {
+                let sanitized = req
+                    .name
+                    .replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
+                let file_path = dir.join(format!("{sanitized}.aura"));
+                let content = aura_parser::request_to_spec(req);
+                std::fs::write(&file_path, content)?;
+            }
+        }
+        Ok(self.apply_wsdl_collection(collection))
     }
 }

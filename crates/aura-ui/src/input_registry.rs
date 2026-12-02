@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use aura_core::templating::TemplateContext;
-use gpui::{App, AppContext, Context, Entity, Subscription, Window};
+use gpui::{App, AppContext, Context, Entity, Focusable, Subscription, Window};
 use gpui_kit::component::input::{
     EditorState, InputEvent, InputState, TextDecorationCollection, TextareaState,
 };

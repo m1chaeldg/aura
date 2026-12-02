@@ -332,7 +332,10 @@ impl AuraAppState {
                 }
             }
             ActiveInputTarget::AuthBearerToken => {
-                if !matches!(tab.request.auth, aura_core::model::AuthConfig::Bearer { .. }) {
+                if !matches!(
+                    tab.request.auth,
+                    aura_core::model::AuthConfig::Bearer { .. }
+                ) {
                     if matches!(op, FieldOp::PopChar) {
                         return;
                     }
@@ -355,7 +358,8 @@ impl AuraAppState {
                         password: String::new(),
                     };
                 }
-                if let aura_core::model::AuthConfig::Basic { username, .. } = &mut tab.request.auth {
+                if let aura_core::model::AuthConfig::Basic { username, .. } = &mut tab.request.auth
+                {
                     apply_str_op(username, op);
                     tab.mark_dirty(true);
                 }
@@ -370,13 +374,17 @@ impl AuraAppState {
                         password: String::new(),
                     };
                 }
-                if let aura_core::model::AuthConfig::Basic { password, .. } = &mut tab.request.auth {
+                if let aura_core::model::AuthConfig::Basic { password, .. } = &mut tab.request.auth
+                {
                     apply_str_op(password, op);
                     tab.mark_dirty(true);
                 }
             }
             ActiveInputTarget::AuthApiKeyName => {
-                if !matches!(tab.request.auth, aura_core::model::AuthConfig::ApiKey { .. }) {
+                if !matches!(
+                    tab.request.auth,
+                    aura_core::model::AuthConfig::ApiKey { .. }
+                ) {
                     if matches!(op, FieldOp::PopChar) {
                         return;
                     }
@@ -392,7 +400,10 @@ impl AuraAppState {
                 }
             }
             ActiveInputTarget::AuthApiKeyValue => {
-                if !matches!(tab.request.auth, aura_core::model::AuthConfig::ApiKey { .. }) {
+                if !matches!(
+                    tab.request.auth,
+                    aura_core::model::AuthConfig::ApiKey { .. }
+                ) {
                     if matches!(op, FieldOp::PopChar) {
                         return;
                     }
@@ -433,7 +444,8 @@ impl AuraAppState {
                 }
             }
             ActiveInputTarget::AuthOAuth2Field(field_idx) => {
-                if super::security_actions::edit_oauth2_field(&mut tab.request.auth, field_idx, op) {
+                if super::security_actions::edit_oauth2_field(&mut tab.request.auth, field_idx, op)
+                {
                     tab.mark_dirty(true);
                 }
             }

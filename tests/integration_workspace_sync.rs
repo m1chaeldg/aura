@@ -46,7 +46,10 @@ async fn test_e2e_workspace_loading_and_external_sync_cycle() {
 
     // Open the request into a tab
     let req_path = root.join("Auth").join("Login.aura");
-    state.open_file_in_tab(&req_path).expect("open tab");
+    let req = aura::ui::services::WorkspaceService::read_request_file(&req_path)
+        .await
+        .expect("read request");
+    state.open_parsed_request_in_tab(req_path.clone(), req);
     assert_eq!(state.tabs.len(), 1);
     assert_eq!(state.tabs[0].file_path, Some(req_path.clone()));
 

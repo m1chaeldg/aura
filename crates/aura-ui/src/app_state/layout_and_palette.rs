@@ -470,15 +470,7 @@ impl AuraAppState {
                 self.workspace_store.collapse_selected();
                 true
             }
-            Action::TreeOpen => {
-                if let Some(selected) = self.workspace_store.selected_path.clone() {
-                    if selected.is_file() {
-                        let _ = self.open_file_in_tab(&selected);
-                        return true;
-                    }
-                }
-                false
-            }
+            Action::TreeOpen => false,
             Action::DuplicateItem => {
                 if let Some(selected) = self.workspace_store.selected_path.clone() {
                     if let Some(root) = self.workspace_store.workspace_root.clone() {

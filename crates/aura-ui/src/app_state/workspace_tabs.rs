@@ -5,6 +5,12 @@ use aura_core::model::{AuraRequest, Collection, Folder, HttpMethod, ParentScopeC
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+type ReconciledManifestCollections = (
+    Vec<crate::stores::WorkspaceCollectionState>,
+    Vec<crate::stores::WorkspaceTreeNode>,
+    HashMap<PathBuf, ParentScopeConfig>,
+);
+
 impl AuraAppState {
     /// Toggles folder expanded/collapsed state in the workspace store.
     pub fn toggle_folder(&mut self, path: &Path) {
@@ -79,11 +85,7 @@ impl AuraAppState {
     /// Reconciles all linked collections in a manifest and builds a multi-root sidebar tree.
     fn reconcile_manifest_collections(
         metas: &[aura_core::model::CollectionMeta],
-    ) -> anyhow::Result<(
-        Vec<crate::stores::WorkspaceCollectionState>,
-        Vec<crate::stores::WorkspaceTreeNode>,
-        HashMap<PathBuf, ParentScopeConfig>,
-    )> {
+    ) -> anyhow::Result<ReconciledManifestCollections> {
         use crate::stores::{WorkspaceCollectionState, WorkspaceTreeNode};
 
         let mut states = Vec::with_capacity(metas.len());
@@ -327,6 +329,50 @@ impl AuraAppState {
     }
 
     /// Opens a file in a tab, parsing request or replacing an unmodified untitled tab.
+    /// Opens a pre-parsed request file in a tab (pure state update, no disk I/O).
+    pub fn open_parsed_request_in_tab(&mut self, path: PathBuf, req: AuraRequest) {
+        if let Some(pos) = self
+            .tabs
+            .iter()
+            .position(|t| t.file_path.as_deref() == Some(path.as_path()))
+        {
+            self.select_tab(pos);
+            return;
+        }
+
+        for tab in &mut self.tabs {
+            tab.is_active = false;
+        }
+
+        let mut new_tab = WorkspaceTab::new(req);
+        if let Some(fname) = path.file_name().and_then(|s| s.to_str()) {
+            new_tab.title = fname.to_string();
+        }
+        new_tab.file_path = Some(path);
+
+        if self.tabs.len() == 1
+            && self.tabs[0].kind == TabKind::Request
+            && self.tabs[0].file_path.is_none()
+            && !self.tabs[0].is_dirty
+            && self.tabs[0].title == "Untitled Request"
+        {
+            self.tabs[0] = new_tab;
+            self.active_tab_index = 0;
+        } else {
+            self.tabs.push(new_tab);
+            self.active_tab_index = self.tabs.len() - 1;
+        }
+
+        if let Some(fp) = self
+            .tabs
+            .get(self.active_tab_index)
+            .and_then(|t| t.file_path.clone())
+        {
+            self.sync_active_collection_for_path(&fp);
+        }
+    }
+
+    #[cfg(test)]
     pub fn open_file_in_tab(&mut self, path: &Path) -> anyhow::Result<()> {
         if let Some(pos) = self
             .tabs
@@ -355,36 +401,7 @@ impl AuraAppState {
             }
         };
 
-        for tab in &mut self.tabs {
-            tab.is_active = false;
-        }
-
-        let mut new_tab = WorkspaceTab::new(req);
-        if let Some(fname) = path.file_name().and_then(|s| s.to_str()) {
-            new_tab.title = fname.to_string();
-        }
-        new_tab.file_path = Some(path.to_path_buf());
-
-        if self.tabs.len() == 1
-            && self.tabs[0].kind == TabKind::Request
-            && self.tabs[0].file_path.is_none()
-            && !self.tabs[0].is_dirty
-            && self.tabs[0].title == "Untitled Request"
-        {
-            self.tabs[0] = new_tab;
-            self.active_tab_index = 0;
-        } else {
-            self.tabs.push(new_tab);
-            self.active_tab_index = self.tabs.len() - 1;
-        }
-
-        if let Some(fp) = self
-            .tabs
-            .get(self.active_tab_index)
-            .and_then(|t| t.file_path.clone())
-        {
-            self.sync_active_collection_for_path(&fp);
-        }
+        self.open_parsed_request_in_tab(path.to_path_buf(), req);
         Ok(())
     }
 
@@ -587,43 +604,46 @@ impl AuraAppState {
             None,
         }
 
-        let (result, ids_to_close, envs) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-            let result = if is_multi {
-                let (collections, tree, scope_configs) = Self::reconcile_manifest_collections(&metas)?;
-                ReconcileResult::Multi(collections, tree, scope_configs)
-            } else if let Some(ref root) = root_opt {
-                let existing =
+        let (result, ids_to_close, envs) =
+            tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+                let result =
+                    if is_multi {
+                        let (collections, tree, scope_configs) =
+                            Self::reconcile_manifest_collections(&metas)?;
+                        ReconcileResult::Multi(collections, tree, scope_configs)
+                    } else if let Some(ref root) = root_opt {
+                        let existing =
                     aura_sync::workspace_meta::WorkspaceMetadata::load_collection_from_disk(root)
                         .ok();
-                let metadata =
-                    aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(
-                        root, existing,
-                    )?;
-                let _ = metadata.save_to_disk(root);
-                let tree = build_tree_from_metadata(root, &metadata.order)?;
-                let scope_configs = aura_sync::workspace_meta::load_all_scope_configs(root);
-                ReconcileResult::Single(metadata, tree, scope_configs)
-            } else {
-                ReconcileResult::None
-            };
+                        let metadata =
+                            aura_sync::workspace_meta::WorkspaceMetadata::reconcile_with_disk(
+                                root, existing,
+                            )?;
+                        let _ = metadata.save_to_disk(root);
+                        let tree = build_tree_from_metadata(root, &metadata.order)?;
+                        let scope_configs = aura_sync::workspace_meta::load_all_scope_configs(root);
+                        ReconcileResult::Single(metadata, tree, scope_configs)
+                    } else {
+                        ReconcileResult::None
+                    };
 
-            let ids_to_close: Vec<String> = tab_paths
-                .into_iter()
-                .filter_map(|(id, fp, sd)| {
-                    let missing_file = fp.is_some_and(|p| !p.exists());
-                    let missing_scope = sd.is_some_and(|p| !p.exists());
-                    (missing_file || missing_scope).then_some(id)
-                })
-                .collect();
+                let ids_to_close: Vec<String> = tab_paths
+                    .into_iter()
+                    .filter_map(|(id, fp, sd)| {
+                        let missing_file = fp.is_some_and(|p| !p.exists());
+                        let missing_scope = sd.is_some_and(|p| !p.exists());
+                        (missing_file || missing_scope).then_some(id)
+                    })
+                    .collect();
 
-            let envs = root_opt
-                .as_deref()
-                .map(aura_sync::load_environments_from_dir)
-                .unwrap_or_default();
+                let envs = root_opt
+                    .as_deref()
+                    .map(aura_sync::load_environments_from_dir)
+                    .unwrap_or_default();
 
-            Ok((result, ids_to_close, envs))
-        })
-        .await??;
+                Ok((result, ids_to_close, envs))
+            })
+            .await??;
 
         match result {
             ReconcileResult::Multi(collections, tree, scope_configs) => {
@@ -661,7 +681,20 @@ impl AuraAppState {
         Ok(())
     }
 
-    /// Discover and load collections from workspace directory
+    /// Applies collections discovered asynchronously off the UI thread.
+    pub fn apply_loaded_collections(&mut self, collections: Vec<Collection>) -> usize {
+        let mut loaded = 0;
+        for col in collections {
+            if !self.collections.iter().any(|c| c.id == col.id) {
+                self.collections.push(col);
+                loaded += 1;
+            }
+        }
+        loaded
+    }
+
+    /// Discover and load collections from workspace directory (test helper).
+    #[cfg(test)]
     pub fn load_workspace_collections(&mut self, dir: &Path) -> anyhow::Result<usize> {
         let mut loaded = 0;
         if !dir.exists() {

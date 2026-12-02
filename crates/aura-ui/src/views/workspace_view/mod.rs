@@ -117,15 +117,30 @@ impl AuraWorkspaceView {
 
         if view.state.workspace_store.workspace_root.is_none() {
             let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-            let _ = view.state.load_workspace_collections(&cwd);
-            let aura_dir = cwd.join(".aura");
-            if aura_dir.exists() {
-                let _ = view.state.load_workspace_collections(&aura_dir);
-            }
-            let collections_dir = cwd.join("collections");
-            if collections_dir.exists() {
-                let _ = view.state.load_workspace_collections(&collections_dir);
-            }
+            let dirs_to_scan = vec![cwd.clone(), cwd.join(".aura"), cwd.join("collections")];
+            cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                let mut cx = cx.clone();
+                async move {
+                    let mut all_cols = Vec::new();
+                    for dir in dirs_to_scan {
+                        if let Ok(cols) =
+                            crate::services::WorkspaceService::load_workspace_collections(&dir)
+                                .await
+                        {
+                            all_cols.extend(cols);
+                        }
+                    }
+                    if !all_cols.is_empty() {
+                        let _ = this.update(&mut cx, |this, cx| {
+                            if this.state.workspace_store.workspace_root.is_none() {
+                                this.state.apply_loaded_collections(all_cols);
+                                cx.notify();
+                            }
+                        });
+                    }
+                }
+            })
+            .detach();
         }
 
         if view.state.tabs.is_empty() {

@@ -103,7 +103,7 @@ impl AuraWorkspaceView {
                                 .await
                             {
                                 let _ = this.update(&mut cx, |this, cx| {
-                                    let _ = this.state.open_file_in_tab(&p);
+                                    this.spawn_open_file_in_tab(p, cx);
                                     let _ = this.state.reconcile_workspace_sync();
                                     cx.notify();
                                 });
@@ -145,7 +145,7 @@ impl AuraWorkspaceView {
                             if let Ok(p) = srv.duplicate_item(&r, &target).await {
                                 let _ = this.update(&mut cx, |this, cx| {
                                     if p.is_file() {
-                                        let _ = this.state.open_file_in_tab(&p);
+                                        this.spawn_open_file_in_tab(p, cx);
                                     }
                                     let _ = this.state.reconcile_workspace_sync();
                                     cx.notify();
@@ -308,6 +308,36 @@ impl AuraWorkspaceView {
             })
             .detach();
         }
+    }
+
+    /// Opens a request file in a tab, offloading disk read/parse to the background when not already open.
+    pub(super) fn spawn_open_file_in_tab(
+        &mut self,
+        path: std::path::PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(pos) = self
+            .state
+            .tabs
+            .iter()
+            .position(|t| t.file_path.as_deref() == Some(path.as_path()))
+        {
+            self.state.select_tab(pos);
+            cx.notify();
+            return;
+        }
+        cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let mut cx = cx.clone();
+            async move {
+                if let Ok(req) = crate::services::WorkspaceService::read_request_file(&path).await {
+                    let _ = this.update(&mut cx, |this, cx| {
+                        this.state.open_parsed_request_in_tab(path, req);
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
     }
 }
 

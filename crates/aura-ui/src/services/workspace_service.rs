@@ -549,6 +549,115 @@ impl WorkspaceService {
         tracing::info!(target: "aura_ui::workspace", path = %settings_path.display(), "Saved scope settings.toml");
         Ok(())
     }
+
+    /// Asynchronously reads and parses a `.aura` request file off the UI thread.
+    pub async fn read_request_file(path: &Path) -> Result<AuraRequest> {
+        let content = tokio::fs::read_to_string(path).await.unwrap_or_default();
+        let file_stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Untitled");
+        let req = if content.trim().is_empty() {
+            AuraRequest::new(file_stem, HttpMethod::GET, "https://postman-echo.com/get")
+        } else if let Ok(r) = aura_parser::parse_request(&content) {
+            r
+        } else {
+            aura_sync::toml_to_request(&content, None).unwrap_or_else(|_| {
+                AuraRequest::new(file_stem, HttpMethod::GET, "https://postman-echo.com/get")
+            })
+        };
+        Ok(req)
+    }
+
+    /// Asynchronously discovers and parses collection files in `dir` off the UI thread.
+    pub async fn load_workspace_collections(
+        dir: &Path,
+    ) -> Result<Vec<aura_core::model::Collection>> {
+        if !tokio::fs::try_exists(dir).await.unwrap_or(false) {
+            return Ok(Vec::new());
+        }
+        let mut paths_to_check = Vec::new();
+        if let Ok(mut entries) = tokio::fs::read_dir(dir).await {
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                let p = entry.path();
+                if let Ok(ft) = entry.file_type().await {
+                    if ft.is_file() {
+                        paths_to_check.push(p);
+                    } else if ft.is_dir() {
+                        let dir_name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                        if aura_sync::workspace_meta::is_ignored_workspace_dir(dir_name) {
+                            continue;
+                        }
+                        if let Ok(mut sub_entries) = tokio::fs::read_dir(&p).await {
+                            while let Ok(Some(sub)) = sub_entries.next_entry().await {
+                                if let Ok(sub_ft) = sub.file_type().await {
+                                    if sub_ft.is_file() {
+                                        paths_to_check.push(sub.path());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut collections = Vec::new();
+        let mut seen_ids = HashSet::new();
+        for p in paths_to_check {
+            let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !(fname.ends_with(".collection.json")
+                || fname.ends_with(".collection.toml")
+                || fname.ends_with(".aura.json")
+                || fname.ends_with(".aura.toml"))
+            {
+                continue;
+            }
+            if let Ok(content) = tokio::fs::read_to_string(&p).await {
+                let parsed = if fname.ends_with(".json") {
+                    serde_json::from_str::<aura_core::model::Collection>(&content).ok()
+                } else {
+                    toml::from_str::<aura_core::model::Collection>(&content).ok()
+                };
+                if let Some(col) = parsed {
+                    if seen_ids.insert(col.id.clone()) {
+                        collections.push(col);
+                    }
+                }
+            }
+        }
+        Ok(collections)
+    }
+
+    /// Asynchronously deletes a file if it exists.
+    pub async fn delete_file(path: &Path) -> Result<()> {
+        if tokio::fs::try_exists(path).await.unwrap_or(false) {
+            tokio::fs::remove_file(path).await?;
+        }
+        Ok(())
+    }
+
+    /// Asynchronously reads a UTF-8 text file off the UI thread.
+    pub async fn read_text_file(path: &Path) -> Result<String> {
+        Ok(tokio::fs::read_to_string(path).await?)
+    }
+
+    /// Asynchronously writes all requests in an imported WSDL collection to `target_dir`.
+    pub async fn write_wsdl_collection(
+        target_dir: &Path,
+        collection: &aura_core::model::Collection,
+    ) -> Result<()> {
+        tokio::fs::create_dir_all(target_dir).await?;
+        for req in &collection.requests {
+            let sanitized = req
+                .name
+                .replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
+            let file_path = target_dir.join(format!("{sanitized}.aura"));
+            let content = request_to_spec(req);
+            tokio::fs::write(&file_path, content).await?;
+        }
+        Ok(())
+    }
 }
 
 async fn copy_dir_all(service: &WorkspaceService, src: &Path, dst: &Path) -> Result<()> {
@@ -575,4 +684,92 @@ async fn copy_dir_all(service: &WorkspaceService, src: &Path, dst: &Path) -> Res
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn read_request_file_parses_aura_spec_async() {
+        let dir = std::env::temp_dir().join(format!("aura_ws_req_{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        let file = dir.join("users.aura");
+        let req = AuraRequest::new("Get Users", HttpMethod::POST, "https://example.com/users");
+        let spec = request_to_spec(&req);
+        tokio::fs::write(&file, spec).await.unwrap();
+
+        let parsed = WorkspaceService::read_request_file(&file).await.unwrap();
+        assert_eq!(parsed.name, "Get Users");
+        assert_eq!(parsed.method, HttpMethod::POST);
+        assert_eq!(parsed.url, "https://example.com/users");
+
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn load_workspace_collections_scans_dir_async() {
+        let dir = std::env::temp_dir().join(format!("aura_ws_cols_{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        let col = aura_core::model::Collection {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Demo API".to_string(),
+            auth: aura_core::model::AuthConfig::None,
+            variables: std::collections::HashMap::new(),
+            requests: Vec::new(),
+            folders: Vec::new(),
+        };
+        let json = serde_json::to_string(&col).unwrap();
+        tokio::fs::write(dir.join("demo.collection.json"), json)
+            .await
+            .unwrap();
+
+        let cols = WorkspaceService::load_workspace_collections(&dir)
+            .await
+            .unwrap();
+        assert_eq!(cols.len(), 1);
+        assert_eq!(cols[0].name, "Demo API");
+
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn delete_file_removes_existing_file_async() {
+        let dir = std::env::temp_dir().join(format!("aura_ws_del_{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        let file = dir.join("dev.toml");
+        tokio::fs::write(&file, "base_url = \"http://localhost\"")
+            .await
+            .unwrap();
+
+        WorkspaceService::delete_file(&file).await.unwrap();
+        assert!(!file.exists());
+
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn write_wsdl_collection_persists_requests_async() {
+        let dir = std::env::temp_dir().join(format!("aura_ws_wsdl_{}", uuid::Uuid::new_v4()));
+        let mut col = aura_core::model::Collection {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "WeatherSoap".to_string(),
+            auth: aura_core::model::AuthConfig::None,
+            variables: std::collections::HashMap::new(),
+            requests: Vec::new(),
+            folders: Vec::new(),
+        };
+        col.requests.push(AuraRequest::new(
+            "GetWeather",
+            HttpMethod::POST,
+            "https://example.com/soap",
+        ));
+
+        WorkspaceService::write_wsdl_collection(&dir, &col)
+            .await
+            .unwrap();
+        assert!(dir.join("GetWeather.aura").exists());
+
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
 }

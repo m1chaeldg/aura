@@ -97,8 +97,14 @@ async fn test_app_state_delete_confirmation_and_tab_cleanup() {
         .unwrap();
 
     // Open both requests in tabs
-    let _ = state.open_file_in_tab(&r1);
-    let _ = state.open_file_in_tab(&r2);
+    let req1 = aura_ui::services::WorkspaceService::read_request_file(&r1)
+        .await
+        .unwrap();
+    let req2 = aura_ui::services::WorkspaceService::read_request_file(&r2)
+        .await
+        .unwrap();
+    state.open_parsed_request_in_tab(r1.clone(), req1);
+    state.open_parsed_request_in_tab(r2.clone(), req2);
     assert_eq!(state.tabs.len(), 2);
 
     // Request deletion of folder

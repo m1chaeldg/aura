@@ -77,10 +77,8 @@ impl AuraAppState {
                 return Err("No declarative assertions or test script defined".to_string());
             }
             if let Some(ref mut resp) = tab.response {
-                let mut combined_assertions = aura_core::assertions::evaluate_assertions(
-                    &resolved.scripts.assertions,
-                    resp,
-                );
+                let mut combined_assertions =
+                    aura_core::assertions::evaluate_assertions(&resolved.scripts.assertions, resp);
                 if run_script {
                     let working_vars = resolved.variables.clone();
                     let mut script_rt = aura_scripting::AuraScriptRuntime::new(working_vars)
@@ -309,11 +307,8 @@ impl AuraAppState {
         file_path: Option<&Path>,
     ) -> AuraRequest {
         let ancestors = self.ancestor_scopes_for_tab_or_path(file_path);
-        let (resolved, _) = AuraRequest::resolve_with_ancestors(
-            request,
-            &ancestors,
-            &self.global_request_settings,
-        );
+        let (resolved, _) =
+            AuraRequest::resolve_with_ancestors(request, &ancestors, &self.global_request_settings);
         resolved
     }
 

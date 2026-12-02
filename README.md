@@ -37,8 +37,6 @@ Download the latest archive for your platform from the [GitHub Releases](../../r
 
 | Platform | Archive | Notes |
 |---|---|---|
-| **macOS (Apple Silicon)** | `aura-macos-aarch64.tar.gz` | Extract and run `./aura` |
-| **macOS (Intel)** | `aura-macos-x86_64.tar.gz` | Extract and run `./aura` |
 | **Linux (x86_64)** | `aura-linux-x86_64.tar.gz` | Requires X11/Wayland & Vulkan/Mesa drivers |
 | **Windows (x86_64)** | `aura-windows-x86_64.zip` | Extract and run `aura.exe` |
 

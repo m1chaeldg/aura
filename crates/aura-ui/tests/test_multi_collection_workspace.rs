@@ -80,7 +80,8 @@ fn test_multi_collection_workspace_and_per_collection_environments() {
     assert_eq!(state.workspace_store.tree.len(), 2);
 
     // Open request from collection 1 -> switches active collection & environments to collection 1
-    state.open_file_in_tab(&req1_path).unwrap();
+    let req1 = aura_parser::parse_request(&std::fs::read_to_string(&req1_path).unwrap()).unwrap();
+    state.open_parsed_request_in_tab(req1_path.clone(), req1);
     assert_eq!(
         state.workspace_store.workspace_root.as_deref(),
         Some(col1_dir.as_path())
@@ -93,7 +94,8 @@ fn test_multi_collection_workspace_and_per_collection_environments() {
     );
 
     // Open request from collection 2 -> switches active collection & environments to collection 2
-    state.open_file_in_tab(&req2_path).unwrap();
+    let req2 = aura_parser::parse_request(&std::fs::read_to_string(&req2_path).unwrap()).unwrap();
+    state.open_parsed_request_in_tab(req2_path.clone(), req2);
     assert_eq!(
         state.workspace_store.workspace_root.as_deref(),
         Some(col2_dir.as_path())

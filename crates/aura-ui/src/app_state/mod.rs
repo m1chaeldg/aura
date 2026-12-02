@@ -728,7 +728,11 @@ impl AuraAppState {
         self.response_bi_agg_op = self.response_bi_agg_op.next();
     }
 
-    fn cycle_bi_column(current: &Option<String>, columns: &[String], default_idx: usize) -> Option<String> {
+    fn cycle_bi_column(
+        current: &Option<String>,
+        columns: &[String],
+        default_idx: usize,
+    ) -> Option<String> {
         if columns.is_empty() {
             return None;
         }
@@ -827,7 +831,6 @@ impl AuraAppState {
         self.is_env_dropdown_open = false;
     }
 
-
     pub fn active_template_context(&self) -> aura_core::templating::TemplateContext {
         let mut context = aura_core::templating::TemplateContext::default();
         if let Some(tab) = self.active_tab() {
@@ -867,7 +870,6 @@ impl AuraAppState {
         context
     }
 
-
     // =========================================================================
     // Active Inline Input & Navigation Operations
     // =========================================================================
@@ -888,4 +890,3 @@ impl AuraAppState {
         self.active_input_target = None;
     }
 }
-

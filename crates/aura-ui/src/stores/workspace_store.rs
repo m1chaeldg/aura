@@ -311,15 +311,16 @@ impl WorkspaceStore {
             .iter_mut()
             .find(|c| c.root_path == dir)
         {
-            col.settings = effective
-                .map(|c| c.settings)
-                .filter(|s| !s.is_empty());
+            col.settings = effective.map(|c| c.settings).filter(|s| !s.is_empty());
         }
     }
 
     /// Returns ancestor scopes for `path` in top-down order (`[Collection, OuterFolder, ..., ImmediateParentFolder]`).
     /// For a collection root itself, returns empty. For a nested folder, returns scopes strictly above it.
-    pub fn ancestor_scopes_for_path(&self, path: &Path) -> Vec<(SettingSource, &ParentScopeConfig)> {
+    pub fn ancestor_scopes_for_path(
+        &self,
+        path: &Path,
+    ) -> Vec<(SettingSource, &ParentScopeConfig)> {
         let Some(collection_root) = self.collection_root_for_path(path) else {
             return Vec::new();
         };

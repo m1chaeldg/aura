@@ -141,7 +141,12 @@ impl AuraWorkspaceView {
         if let Some(ref rd) = self.state.rename_dialog {
             ensure_inputs(
                 inputs,
-                [(InputKey::RenameDialog, &rd.current_name, "Enter name...", false)],
+                [(
+                    InputKey::RenameDialog,
+                    &rd.current_name,
+                    "Enter name...",
+                    false,
+                )],
                 window,
                 cx,
             );
@@ -328,8 +333,11 @@ mod tests {
             requests: Vec::new(),
             folders: Vec::new(),
         };
-        col.requests
-            .push(AuraRequest::new("Get Users", HttpMethod::GET, "https://example.com"));
+        col.requests.push(AuraRequest::new(
+            "Get Users",
+            HttpMethod::GET,
+            "https://example.com",
+        ));
         state.collections.push(col);
 
         let sig1 = compute_sidebar_tree_sig(&state);

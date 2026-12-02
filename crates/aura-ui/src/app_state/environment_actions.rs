@@ -1,4 +1,4 @@
-﻿use super::{AuraAppState, EnvironmentDraft, EnvironmentEditorMode, EnvironmentEditorState};
+use super::{AuraAppState, EnvironmentDraft, EnvironmentEditorMode, EnvironmentEditorState};
 use std::path::PathBuf;
 
 impl AuraAppState {
@@ -55,7 +55,6 @@ impl AuraAppState {
         }
         map
     }
-
 
     pub fn set_active_environment(&mut self, id: Option<String>) {
         self.active_environment_id = id.clone();
@@ -461,15 +460,8 @@ impl AuraAppState {
         Ok(())
     }
 
-    pub fn delete_environment_in_editor(&mut self, id: &str) -> anyhow::Result<()> {
-        let has_path = self
-            .environment_editor
-            .as_ref()
-            .and_then(|ed| ed.drafts.iter().find(|d| d.profile.id == id))
-            .is_some_and(|d| d.original_path.is_some());
-        if has_path {
-            self.delete_environment(id)?;
-        }
+    /// Removes an environment draft from the editor after disk deletion (or if unsaved).
+    pub fn remove_environment_editor_draft(&mut self, id: &str) {
         if let Some(ref mut ed) = self.environment_editor {
             ed.drafts.retain(|d| d.profile.id != id);
             if ed.drafts.is_empty() {
@@ -483,6 +475,19 @@ impl AuraAppState {
             ed.last_saved_message = None;
         }
         self.revealed_env_secret_rows.clear();
+    }
+
+    #[cfg(test)]
+    pub fn delete_environment_in_editor(&mut self, id: &str) -> anyhow::Result<()> {
+        let has_path = self
+            .environment_editor
+            .as_ref()
+            .and_then(|ed| ed.drafts.iter().find(|d| d.profile.id == id))
+            .is_some_and(|d| d.original_path.is_some());
+        if has_path {
+            self.delete_environment(id)?;
+        }
+        self.remove_environment_editor_draft(id);
         Ok(())
     }
 
@@ -531,18 +536,31 @@ impl AuraAppState {
         Ok(())
     }
 
+    /// Returns `(path, name)` for an environment profile if it exists on disk.
+    pub fn prepare_delete_environment(&self, id: &str) -> Option<(std::path::PathBuf, String)> {
+        self.environments
+            .iter()
+            .find(|(_, e)| e.id == id)
+            .map(|(p, e)| (p.clone(), e.name.clone()))
+    }
+
+    /// Applies post-deletion state updates after `WorkspaceService::delete_file` completes.
+    pub fn apply_deleted_environment(&mut self, id: &str, name: &str) {
+        if self.active_environment_id.as_deref() == Some(id) {
+            self.active_environment_id = None;
+        }
+        self.reload_environments_from_workspace();
+        self.status_message = Some(format!("Deleted environment '{name}'"));
+    }
+
+    #[cfg(test)]
     pub fn delete_environment(&mut self, id: &str) -> anyhow::Result<()> {
         if let Some((path, env)) = self.environments.iter().find(|(_, e)| e.id == id).cloned() {
             if path.exists() {
                 std::fs::remove_file(&path)?;
             }
-            if self.active_environment_id.as_deref() == Some(id) {
-                self.active_environment_id = None;
-            }
-            self.reload_environments_from_workspace();
-            self.status_message = Some(format!("Deleted environment '{}'", env.name));
+            self.apply_deleted_environment(id, &env.name);
         }
         Ok(())
     }
-
 }

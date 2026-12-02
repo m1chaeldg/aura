@@ -24,7 +24,7 @@ impl AuraWorkspaceView {
                 if col_id.is_empty() {
                     let path = std::path::PathBuf::from(req_id_or_path);
                     this.state.workspace_store.select_node(path.clone());
-                    let _ = this.state.open_file_in_tab(&path);
+                    this.spawn_open_file_in_tab(path, cx);
                 } else {
                     this.state.open_collection_request(col_id, req_id_or_path);
                 }
@@ -88,7 +88,23 @@ impl AuraWorkspaceView {
                     }
                     SidebarEnvAction::Copy(id) => this.state.copy_environment(&id),
                     SidebarEnvAction::Delete(id) => {
-                        let _ = this.state.delete_environment(&id);
+                        if let Some((path, name)) = this.state.prepare_delete_environment(&id) {
+                            cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                                let mut cx = cx.clone();
+                                async move {
+                                    if crate::services::WorkspaceService::delete_file(&path)
+                                        .await
+                                        .is_ok()
+                                    {
+                                        let _ = this.update(&mut cx, |this, cx| {
+                                            this.state.apply_deleted_environment(&id, &name);
+                                            cx.notify();
+                                        });
+                                    }
+                                }
+                            })
+                            .detach();
+                        }
                     }
                 }
                 cx.notify();
@@ -134,7 +150,7 @@ impl AuraWorkspaceView {
                     .await
                 {
                     let _ = this.update(&mut cx, |this, cx| {
-                        let _ = this.state.open_file_in_tab(&p);
+                        this.spawn_open_file_in_tab(p.clone(), cx);
                         let _ = this.state.reconcile_workspace_sync();
                         this.state.workspace_store.select_node(p);
                         cx.notify();
@@ -161,7 +177,7 @@ impl AuraWorkspaceView {
                 if let Ok(p) = srv.duplicate_item(&root, &item).await {
                     let _ = this.update(&mut cx, |this, cx| {
                         if p.is_file() {
-                            let _ = this.state.open_file_in_tab(&p);
+                            this.spawn_open_file_in_tab(p, cx);
                         }
                         let _ = this.state.reconcile_workspace_sync();
                         cx.notify();

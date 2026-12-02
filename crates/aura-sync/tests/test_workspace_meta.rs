@@ -219,7 +219,10 @@ fn test_scope_config_toml_roundtrip_legacy_compat_and_removal() {
 
     // 2. Full ParentScopeConfig roundtrip
     let mut vars = HashMap::new();
-    vars.insert("api_host".to_string(), "https://api.example.com".to_string());
+    vars.insert(
+        "api_host".to_string(),
+        "https://api.example.com".to_string(),
+    );
     let mut disabled_vars = HashMap::new();
     disabled_vars.insert("old_key".to_string(), "old_val".to_string());
 

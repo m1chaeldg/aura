@@ -451,8 +451,9 @@ impl AuraRequest {
             .rev()
             .map(|(src, cfg)| (src.clone(), &cfg.settings))
             .collect();
-        let (resolved_settings, setting_sources) =
-            req.settings.resolve_with_sources(&bottom_up_settings, global);
+        let (resolved_settings, setting_sources) = req
+            .settings
+            .resolve_with_sources(&bottom_up_settings, global);
         out.settings.verify_ssl = Some(resolved_settings.verify_ssl);
         out.settings.follow_redirects = Some(resolved_settings.follow_redirects);
         out.settings.max_redirects = Some(resolved_settings.max_redirects);
@@ -498,7 +499,13 @@ impl AuraRequest {
         let pre_request = merge_script_slot(
             ancestors
                 .iter()
-                .map(|(src, cfg)| (src, cfg.scripts.pre_request_enabled, cfg.scripts.pre_request.as_str()))
+                .map(|(src, cfg)| {
+                    (
+                        src,
+                        cfg.scripts.pre_request_enabled,
+                        cfg.scripts.pre_request.as_str(),
+                    )
+                })
                 .chain(std::iter::once((
                     &SettingSource::Request,
                     req.scripts.pre_request_enabled,
@@ -508,7 +515,13 @@ impl AuraRequest {
         let post_response = merge_script_slot(
             ancestors
                 .iter()
-                .map(|(src, cfg)| (src, cfg.scripts.post_response_enabled, cfg.scripts.post_response.as_str()))
+                .map(|(src, cfg)| {
+                    (
+                        src,
+                        cfg.scripts.post_response_enabled,
+                        cfg.scripts.post_response.as_str(),
+                    )
+                })
                 .chain(std::iter::once((
                     &SettingSource::Request,
                     req.scripts.post_response_enabled,
@@ -529,7 +542,14 @@ impl AuraRequest {
         // 6. Enabled declarative assertions append top-down.
         let mut merged_assertions = Vec::new();
         for (_, scope) in ancestors {
-            merged_assertions.extend(scope.scripts.assertions.iter().filter(|a| a.enabled).cloned());
+            merged_assertions.extend(
+                scope
+                    .scripts
+                    .assertions
+                    .iter()
+                    .filter(|a| a.enabled)
+                    .cloned(),
+            );
         }
         merged_assertions.extend(req.scripts.assertions.iter().filter(|a| a.enabled).cloned());
 
@@ -665,7 +685,10 @@ mod tests {
         };
 
         let mut col_vars = HashMap::new();
-        col_vars.insert("base_url".to_string(), "https://col.example.com".to_string());
+        col_vars.insert(
+            "base_url".to_string(),
+            "https://col.example.com".to_string(),
+        );
         col_vars.insert("shared".to_string(), "from_col".to_string());
         col_vars.insert("muted_var".to_string(), "should_not_appear".to_string());
         let mut col_disabled_vars = HashMap::new();
@@ -725,7 +748,8 @@ mod tests {
             variables: outer_vars,
             disabled_variables: HashMap::new(),
             scripts: ScriptConfig {
-                pre_request: "aura.variables.set('order', aura.variables.get('order') + '>outer');".to_string(),
+                pre_request: "aura.variables.set('order', aura.variables.get('order') + '>outer');"
+                    .to_string(),
                 pre_request_enabled: true,
                 post_response: "console.log('outer-post');".to_string(),
                 post_response_enabled: true,
@@ -756,10 +780,15 @@ mod tests {
         let mut req = AuraRequest::new("Get", HttpMethod::GET, "{{base_url}}/items");
         req.settings.timeout_ms = Some(2_500);
         req.headers.push(HeaderItem::new("X-TRACE", "request"));
-        req.headers.push(HeaderItem::disabled("X-Col-Only", "disabled-override-ignored"));
-        req.variables.insert("shared".to_string(), "from_req".to_string());
+        req.headers.push(HeaderItem::disabled(
+            "X-Col-Only",
+            "disabled-override-ignored",
+        ));
+        req.variables
+            .insert("shared".to_string(), "from_req".to_string());
         req.scripts = ScriptConfig {
-            pre_request: "aura.variables.set('order', aura.variables.get('order') + '>req');".to_string(),
+            pre_request: "aura.variables.set('order', aura.variables.get('order') + '>req');"
+                .to_string(),
             pre_request_enabled: true,
             post_response: "console.log('req-post');".to_string(),
             post_response_enabled: true,
@@ -782,11 +811,20 @@ mod tests {
 
         // Settings bottom-up: Request -> Inner -> Outer -> Collection -> Global
         assert_eq!(resolved.settings.verify_ssl, Some(true));
-        assert_eq!(sources.verify_ssl, SettingSource::Folder("Inner".to_string()));
+        assert_eq!(
+            sources.verify_ssl,
+            SettingSource::Folder("Inner".to_string())
+        );
         assert_eq!(resolved.settings.follow_redirects, Some(false));
-        assert_eq!(sources.follow_redirects, SettingSource::Folder("Outer".to_string()));
+        assert_eq!(
+            sources.follow_redirects,
+            SettingSource::Folder("Outer".to_string())
+        );
         assert_eq!(resolved.settings.max_redirects, Some(5));
-        assert_eq!(sources.max_redirects, SettingSource::Collection("API".to_string()));
+        assert_eq!(
+            sources.max_redirects,
+            SettingSource::Collection("API".to_string())
+        );
         assert_eq!(resolved.settings.timeout_ms, Some(2_500));
         assert_eq!(sources.timeout_ms, SettingSource::Request);
 
@@ -808,15 +846,29 @@ mod tests {
         assert_eq!(resolved.headers[3].key, "X-Inner");
 
         // Variables: disabled col var ignored; child overrides parent
-        assert_eq!(resolved.variables.get("base_url").map(String::as_str), Some("https://col.example.com"));
-        assert_eq!(resolved.variables.get("shared").map(String::as_str), Some("from_req"));
+        assert_eq!(
+            resolved.variables.get("base_url").map(String::as_str),
+            Some("https://col.example.com")
+        );
+        assert_eq!(
+            resolved.variables.get("shared").map(String::as_str),
+            Some("from_req")
+        );
         assert!(!resolved.variables.contains_key("muted_var"));
 
         // Scripts: concatenated top-down, disabled slots skipped
         assert!(resolved.scripts.pre_request_enabled);
-        let col_pos = resolved.scripts.pre_request.find("Collection: API").unwrap();
+        let col_pos = resolved
+            .scripts
+            .pre_request
+            .find("Collection: API")
+            .unwrap();
         let outer_pos = resolved.scripts.pre_request.find("Folder: Outer").unwrap();
-        let req_pos = resolved.scripts.pre_request.find("--- Request ---").unwrap();
+        let req_pos = resolved
+            .scripts
+            .pre_request
+            .find("--- Request ---")
+            .unwrap();
         assert!(col_pos < outer_pos && outer_pos < req_pos);
 
         assert!(!resolved.scripts.post_response.contains("col-post"));
@@ -836,7 +888,8 @@ mod tests {
         // Auth override & inherit_auth = false
         let mut req_no_inherit = req.clone();
         req_no_inherit.settings.inherit_auth = false;
-        let (res_no_inherit, _) = AuraRequest::resolve_with_ancestors(&req_no_inherit, &ancestors, &global);
+        let (res_no_inherit, _) =
+            AuraRequest::resolve_with_ancestors(&req_no_inherit, &ancestors, &global);
         assert_eq!(res_no_inherit.auth, AuthConfig::Inherit);
 
         let mut req_none = req.clone();
@@ -848,7 +901,8 @@ mod tests {
     #[test]
     fn test_script_config_legacy_deserialize_defaults_enabled_true() {
         let json = r#"{"pre_request":"console.log(1);","post_response":"","tests":""}"#;
-        let parsed: ScriptConfig = serde_json::from_str(json).expect("deserialize legacy ScriptConfig");
+        let parsed: ScriptConfig =
+            serde_json::from_str(json).expect("deserialize legacy ScriptConfig");
         assert!(parsed.pre_request_enabled);
         assert!(parsed.post_response_enabled);
         assert!(parsed.tests_enabled);

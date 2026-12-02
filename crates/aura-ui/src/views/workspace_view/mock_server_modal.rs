@@ -22,13 +22,15 @@ impl AuraWorkspaceView {
         let running = self.state.mock.server_handle.is_some();
         let listen_addr = self
             .state
-            .mock.server_handle
+            .mock
+            .server_handle
             .as_ref()
             .map(|h| format!("http://{}", h.listen_addr))
             .unwrap_or_else(|| format!("http://{}", self.state.mock.host_port));
         let hit_logs = self
             .state
-            .mock.server_handle
+            .mock
+            .server_handle
             .as_ref()
             .map(|h| h.hit_logs())
             .unwrap_or_default();

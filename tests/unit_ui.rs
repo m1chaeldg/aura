@@ -303,7 +303,11 @@ fn test_workspace_collections_loading_and_activation() {
     };
     std::fs::write(&col_path, serde_json::to_string_pretty(&col).unwrap()).unwrap();
 
-    let loaded = state.load_workspace_collections(&tmp).unwrap();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let cols = rt
+        .block_on(aura::ui::services::WorkspaceService::load_workspace_collections(&tmp))
+        .unwrap();
+    let loaded = state.apply_loaded_collections(cols);
     assert_eq!(loaded, 1);
     assert_eq!(state.collections.len(), 1);
     assert_eq!(state.collections[0].name, "Echo Test Suite");
