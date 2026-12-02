@@ -319,7 +319,7 @@ pub fn keychain_set(service: &str, key: &str, secret: &str) -> Result<()> {
         if !status.success() {
             return Err(anyhow!("macOS security add-generic-password failed"));
         }
-        return Ok(());
+        Ok(())
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -337,7 +337,7 @@ pub fn keychain_set(service: &str, key: &str, secret: &str) -> Result<()> {
         if !status.success() {
             return Err(anyhow!("Linux secret-tool store failed"));
         }
-        return Ok(());
+        Ok(())
     }
 }
 
@@ -356,11 +356,11 @@ pub fn keychain_get(service: &str, key: &str) -> Result<Option<String>> {
         if !output.status.success() {
             return Ok(None);
         }
-        return Ok(Some(
+        Ok(Some(
             String::from_utf8_lossy(&output.stdout)
                 .trim_end()
                 .to_string(),
-        ));
+        ))
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -370,11 +370,11 @@ pub fn keychain_get(service: &str, key: &str) -> Result<Option<String>> {
         if !output.status.success() {
             return Ok(None);
         }
-        return Ok(Some(
+        Ok(Some(
             String::from_utf8_lossy(&output.stdout)
                 .trim_end()
                 .to_string(),
-        ));
+        ))
     }
 }
 
@@ -390,14 +390,14 @@ pub fn keychain_delete(service: &str, key: &str) -> Result<()> {
         let _ = std::process::Command::new("security")
             .args(["delete-generic-password", "-s", &target, "-a", key])
             .status()?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let _ = std::process::Command::new("secret-tool")
             .args(["clear", "service", &target, "account", key])
             .status()?;
-        return Ok(());
+        Ok(())
     }
 }
 
