@@ -1,12 +1,11 @@
-use aura_core::model::{AuraRequest, AuthConfig, ClientCertificateConfig, HttpMethod};
+use aura_core::model::{AuraRequest, AuthConfig, HttpMethod};
 use aura_core::templating::TemplateContext;
 use aura_engine::oauth2::{
     complete_interactive_oauth2_session, prepare_interactive_oauth2_session,
 };
 use aura_engine::{
-    build_reqwest_identity, execute_request_with_options, fetch_aws_secrets_manager,
-    fetch_hashicorp_vault_secret, maybe_refresh_oauth2_auth, resolve_secret_reference,
-    ExecutionOptions, VaultConfig,
+    execute_request_with_options, fetch_aws_secrets_manager, fetch_hashicorp_vault_secret,
+    maybe_refresh_oauth2_auth, resolve_secret_reference, ExecutionOptions, VaultConfig,
 };
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -391,7 +390,8 @@ async fn test_hashicorp_vault_and_aws_secrets_manager_loopback() {
 #[cfg(target_os = "windows")]
 #[test]
 fn test_windows_credential_manager_roundtrip_and_mtls_cert_loading() {
-    use aura_engine::{keychain_delete, keychain_get, keychain_set};
+    use aura_core::model::ClientCertificateConfig;
+    use aura_engine::{build_reqwest_identity, keychain_delete, keychain_get, keychain_set};
 
     let svc = "aura-unit-test";
     let key = "test-secret-entry";

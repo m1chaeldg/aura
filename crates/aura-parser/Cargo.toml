@@ -6,7 +6,6 @@ edition.workspace = true
 [dependencies]
 aura-core = { path = "../aura-core" }
 nom = "7"
-thiserror = "1"
 indexmap = { version = "2", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 
