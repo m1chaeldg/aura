@@ -53,12 +53,15 @@ impl AuraWorkspaceView {
                 .entry(k.clone())
                 .or_insert_with(|| v.clone());
         }
-        let options = aura_engine::ExecutionOptions {
+        let (mut runnable_entries, disk_paths, workspace_root, global_settings) =
+            self.state.collect_runnable_seed_data();
+        let mut options = aura_engine::ExecutionOptions {
             domain_certs: self.state.domain_client_certs.clone(),
             vault_config: self.state.vault_config.clone(),
             global_proxy: Some(self.state.global_proxy.clone()),
             cookie_jar: self.state.cookie_jar.clone(),
             interceptor: Some(self.state.interceptor_manager.clone()),
+            ..Default::default()
         };
 
         if request.protocol == aura_core::model::RequestProtocol::Websocket {
@@ -98,6 +101,45 @@ impl AuraWorkspaceView {
         cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
+                if !disk_paths.is_empty() {
+                    let loaded_disk = cx
+                        .background_executor()
+                        .spawn(async move {
+                            let mut loaded = Vec::new();
+                            for (path, rel_path) in disk_paths {
+                                if let Ok(content) = std::fs::read_to_string(&path) {
+                                    if let Ok(raw_req) = aura_sync::toml_to_request(&content, None) {
+                                        let resolved = if let Some(ref root) = workspace_root {
+                                            aura_engine::runner::resolve_request_with_disk_scopes(
+                                                root,
+                                                &path,
+                                                &raw_req,
+                                                &global_settings,
+                                            )
+                                        } else {
+                                            aura_core::model::AuraRequest::resolve_with_ancestors(
+                                                &raw_req,
+                                                &[],
+                                                &global_settings,
+                                            )
+                                            .0
+                                        };
+                                        loaded.push(aura_engine::RunnableRequestEntry {
+                                            id: resolved.id.clone(),
+                                            name: resolved.name.clone(),
+                                            path: rel_path,
+                                            request: resolved,
+                                        });
+                                    }
+                                }
+                            }
+                            loaded
+                        })
+                        .await;
+                    runnable_entries.extend(loaded_disk);
+                }
+                options.runnable_requests = runnable_entries;
+
                 let result = execution_service
                     .dispatch_with_options(request, context, options, cancel_token)
                     .await;

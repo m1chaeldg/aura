@@ -312,6 +312,133 @@ impl AuraAppState {
         resolved
     }
 
+    /// Collects in-memory runnable requests (open tabs + loaded collections) and disk tree paths
+    /// without performing filesystem I/O on the UI thread, for `aura.runRequest()`.
+    pub fn collect_runnable_seed_data(
+        &self,
+    ) -> (
+        Vec<aura_engine::RunnableRequestEntry>,
+        Vec<(std::path::PathBuf, String)>,
+        Option<std::path::PathBuf>,
+        aura_core::model::GlobalRequestSettings,
+    ) {
+        let mut entries = Vec::new();
+        let mut seen_ids = std::collections::HashSet::new();
+        let mut seen_paths = std::collections::HashSet::new();
+        let root = self.workspace_store.workspace_root.clone();
+
+        for tab in &self.tabs {
+            let resolved =
+                self.resolved_request_for_execution(&tab.request, tab.file_path.as_deref());
+            let rel_path = tab
+                .file_path
+                .as_deref()
+                .and_then(|p| {
+                    root.as_deref()
+                        .and_then(|r| p.strip_prefix(r).ok())
+                        .map(|rel| {
+                            rel.with_extension("")
+                                .to_string_lossy()
+                                .replace('\\', "/")
+                        })
+                })
+                .unwrap_or_else(|| resolved.name.clone());
+            if let Some(ref fp) = tab.file_path {
+                seen_paths.insert(fp.clone());
+            }
+            seen_ids.insert(resolved.id.clone());
+            entries.push(aura_engine::RunnableRequestEntry {
+                id: resolved.id.clone(),
+                name: resolved.name.clone(),
+                path: rel_path,
+                request: resolved,
+            });
+        }
+
+        for col in &self.workspace_store.collections {
+            for r in &col.requests {
+                if seen_ids.insert(r.id.clone()) {
+                    entries.push(aura_engine::RunnableRequestEntry {
+                        id: r.id.clone(),
+                        name: r.name.clone(),
+                        path: r.name.clone(),
+                        request: r.clone(),
+                    });
+                }
+            }
+            fn push_folder_reqs(
+                folder: &aura_core::model::Folder,
+                prefix: &str,
+                seen_ids: &mut std::collections::HashSet<String>,
+                entries: &mut Vec<aura_engine::RunnableRequestEntry>,
+            ) {
+                let dir = if prefix.is_empty() {
+                    folder.name.clone()
+                } else {
+                    format!("{prefix}/{}", folder.name)
+                };
+                for r in &folder.requests {
+                    if seen_ids.insert(r.id.clone()) {
+                        entries.push(aura_engine::RunnableRequestEntry {
+                            id: r.id.clone(),
+                            name: r.name.clone(),
+                            path: format!("{dir}/{}", r.name),
+                            request: r.clone(),
+                        });
+                    }
+                }
+                for sub in &folder.subfolders {
+                    push_folder_reqs(sub, &dir, seen_ids, entries);
+                }
+            }
+            for folder in &col.folders {
+                push_folder_reqs(folder, "", &mut seen_ids, &mut entries);
+            }
+        }
+
+        let mut disk_paths = Vec::new();
+        fn walk_tree(
+            nodes: &[crate::stores::workspace_store::WorkspaceTreeNode],
+            prefix: &str,
+            seen_paths: &std::collections::HashSet<std::path::PathBuf>,
+            out: &mut Vec<(std::path::PathBuf, String)>,
+        ) {
+            for node in nodes {
+                match node {
+                    crate::stores::workspace_store::WorkspaceTreeNode::Folder {
+                        name,
+                        children,
+                        ..
+                    } => {
+                        let next_prefix = if prefix.is_empty() {
+                            name.clone()
+                        } else {
+                            format!("{prefix}/{name}")
+                        };
+                        walk_tree(children, &next_prefix, seen_paths, out);
+                    }
+                    crate::stores::workspace_store::WorkspaceTreeNode::Request {
+                        name,
+                        path,
+                        ..
+                    } => {
+                        if !seen_paths.contains(path) {
+                            let rel = if prefix.is_empty() {
+                                name.clone()
+                            } else {
+                                format!("{prefix}/{name}")
+                            };
+                            out.push((path.clone(), rel));
+                        }
+                    }
+                }
+            }
+        }
+        walk_tree(&self.workspace_store.tree, "", &seen_paths, &mut disk_paths);
+
+        (entries, disk_paths, root, self.global_request_settings.clone())
+    }
+
     pub fn update_setting_timeout(&mut self, text: &str) -> bool {
         self.setting_timeout_draft = Some(text.to_string());
         let trimmed = text.trim();

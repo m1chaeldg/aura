@@ -66,6 +66,7 @@ pub enum InputKey {
     ResponseTableSearch,
     LogViewerText,
     EnvName,
+    EnvAwsProfile,
     EnvVarKey(usize),
     EnvVarValue(usize),
     EnvCode,
@@ -223,6 +224,7 @@ impl InputKey {
             | InputKey::ResponseTableSearch
             | InputKey::LogViewerText
             | InputKey::EnvName
+            | InputKey::EnvAwsProfile
             | InputKey::EnvVarKey(_)
             | InputKey::EnvVarValue(_)
             | InputKey::EnvCode

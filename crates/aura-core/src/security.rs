@@ -443,6 +443,71 @@ pub fn resolve_aws_profile_credentials(
     })
 }
 
+/// Resolve a single AWS credential field (`access_key_id`, `secret_access_key`,
+/// `session_token`, or `region`) for `aws-creds://[profile@]field` URIs.
+///
+/// Precedence:
+/// - If `profile` is `Some(p)` (non-empty), resolves directly from `~/.aws/credentials` and `~/.aws/config`.
+/// - If `profile` is `None`, checks OS env vars (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+///   `AWS_SESSION_TOKEN`, `AWS_REGION`/`AWS_DEFAULT_REGION`) first, then falls back to `AWS_PROFILE`
+///   or `"default"` in `~/.aws/credentials`.
+pub fn resolve_aws_credential_field(profile: Option<&str>, field: &str) -> Result<String> {
+    let normalized_field = field.trim().to_ascii_lowercase();
+    let explicit_profile = profile.map(str::trim).filter(|p| !p.is_empty());
+
+    let creds = if let Some(prof) = explicit_profile {
+        resolve_aws_profile_credentials(prof, None, "", "")?
+    } else {
+        let env_ak = std::env::var("AWS_ACCESS_KEY_ID")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
+        let env_sk = std::env::var("AWS_SECRET_ACCESS_KEY")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
+        let env_region = std::env::var("AWS_REGION")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| {
+                std::env::var("AWS_DEFAULT_REGION")
+                    .ok()
+                    .filter(|v| !v.trim().is_empty())
+            });
+
+        if let (Some(ak), Some(sk)) = (env_ak, env_sk) {
+            AwsSigV4Credentials {
+                access_key: ak,
+                secret_key: sk,
+                session_token: std::env::var("AWS_SESSION_TOKEN")
+                    .ok()
+                    .filter(|v| !v.trim().is_empty()),
+                region: env_region.unwrap_or_else(|| "us-east-1".to_string()),
+                service: String::new(),
+            }
+        } else {
+            let fallback_profile = std::env::var("AWS_PROFILE")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| "default".to_string());
+            let mut resolved = resolve_aws_profile_credentials(&fallback_profile, None, "", "")?;
+            if let Some(r) = env_region {
+                resolved.region = r;
+            }
+            resolved
+        }
+    };
+
+    match normalized_field.as_str() {
+        "access_key_id" | "access_key" | "aws_access_key_id" => Ok(creds.access_key),
+        "secret_access_key" | "secret_key" | "aws_secret_access_key" => Ok(creds.secret_key),
+        "session_token" | "aws_session_token" => Ok(creds.session_token.unwrap_or_default()),
+        "region" | "aws_region" => Ok(creds.region),
+        _ => Err(anyhow!(
+            "Unsupported AWS credential field '{}'. Expected one of: access_key_id, secret_access_key, session_token, region",
+            field.trim()
+        )),
+    }
+}
+
 fn hmac_sha256(key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
     type HmacSha256 = Hmac<Sha256>;
     let mut mac = HmacSha256::new_from_slice(key)
@@ -646,5 +711,53 @@ mod tests {
         assert_eq!(creds.region, "us-west-2");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_resolve_aws_credential_field_from_env_and_errors() {
+        let prev_ak = std::env::var("AWS_ACCESS_KEY_ID").ok();
+        let prev_sk = std::env::var("AWS_SECRET_ACCESS_KEY").ok();
+        let prev_st = std::env::var("AWS_SESSION_TOKEN").ok();
+        let prev_reg = std::env::var("AWS_REGION").ok();
+
+        std::env::set_var("AWS_ACCESS_KEY_ID", "AKIATESTENV123");
+        std::env::set_var("AWS_SECRET_ACCESS_KEY", "SECRETTESTENV456");
+        std::env::set_var("AWS_SESSION_TOKEN", "TOKENTESTENV789");
+        std::env::set_var("AWS_REGION", "eu-central-1");
+
+        assert_eq!(
+            resolve_aws_credential_field(None, "access_key_id").unwrap(),
+            "AKIATESTENV123"
+        );
+        assert_eq!(
+            resolve_aws_credential_field(None, "secret_access_key").unwrap(),
+            "SECRETTESTENV456"
+        );
+        assert_eq!(
+            resolve_aws_credential_field(None, "session_token").unwrap(),
+            "TOKENTESTENV789"
+        );
+        assert_eq!(
+            resolve_aws_credential_field(None, "region").unwrap(),
+            "eu-central-1"
+        );
+        assert!(resolve_aws_credential_field(None, "unknown_field").is_err());
+
+        match prev_ak {
+            Some(v) => std::env::set_var("AWS_ACCESS_KEY_ID", v),
+            None => std::env::remove_var("AWS_ACCESS_KEY_ID"),
+        }
+        match prev_sk {
+            Some(v) => std::env::set_var("AWS_SECRET_ACCESS_KEY", v),
+            None => std::env::remove_var("AWS_SECRET_ACCESS_KEY"),
+        }
+        match prev_st {
+            Some(v) => std::env::set_var("AWS_SESSION_TOKEN", v),
+            None => std::env::remove_var("AWS_SESSION_TOKEN"),
+        }
+        match prev_reg {
+            Some(v) => std::env::set_var("AWS_REGION", v),
+            None => std::env::remove_var("AWS_REGION"),
+        }
     }
 }

@@ -21,10 +21,23 @@ use auth_render::{
 use body_builder::attach_request_body;
 use logging::{describe_reqwest_error, format_kv_for_log, truncate_for_log, MAX_LOG_PAYLOAD_LEN};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
-use script_runner::{build_script_http_handler, run_post_and_test_scripts, run_pre_request_script};
+use script_runner::{
+    build_script_http_handler, build_script_run_request_handler, run_post_and_test_scripts,
+    run_pre_request_script,
+};
 use std::collections::HashMap;
 use std::str::FromStr;
 use std::time::Instant;
+
+/// A saved request entry available to `aura.runRequest(nameOrPath)` in scripts.
+#[derive(Debug, Clone)]
+pub struct RunnableRequestEntry {
+    pub id: String,
+    pub name: String,
+    /// Relative path inside the collection/workspace, e.g. `"Auth/Get Token"`.
+    pub path: String,
+    pub request: AuraRequest,
+}
 
 /// Workspace-level execution options (mTLS certs, secret vaults, global proxy, cookie jar, interceptor).
 #[derive(Debug, Clone, Default)]
@@ -34,6 +47,8 @@ pub struct ExecutionOptions {
     pub global_proxy: Option<ProxyConfig>,
     pub cookie_jar: CookieJar,
     pub interceptor: Option<InterceptorManager>,
+    pub runnable_requests: Vec<RunnableRequestEntry>,
+    pub run_request_depth: u8,
 }
 
 /// Execute an `AuraRequest` with default options.
@@ -75,6 +90,8 @@ pub async fn execute_request_with_options(
 
     let mut working_vars = collect_working_vars(req, &resolved_ctx);
     let script_http_handler = build_script_http_handler(req.settings.effective_verify_ssl());
+    let script_run_request_handler =
+        build_script_run_request_handler(resolved_ctx.clone(), options.clone());
     let mut next_request_override: Option<String> = None;
     let mut stop_chain_override = false;
 
@@ -83,6 +100,7 @@ pub async fn execute_request_with_options(
             req.scripts.pre_request.clone(),
             working_vars.clone(),
             script_http_handler.clone(),
+            script_run_request_handler.clone(),
         )
         .await?
         {
@@ -309,6 +327,7 @@ pub async fn execute_request_with_options(
             test_src,
             working_vars,
             script_http_handler,
+            script_run_request_handler,
             status,
             body_str.clone(),
             resp_headers.clone(),

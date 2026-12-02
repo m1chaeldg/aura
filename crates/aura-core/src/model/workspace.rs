@@ -22,6 +22,7 @@ impl VariableItem {
         v.starts_with("keyring://")
             || v.starts_with("vault://")
             || v.starts_with("aws-sm://")
+            || v.starts_with("aws-creds://")
             || v.starts_with("keepass://")
     }
 

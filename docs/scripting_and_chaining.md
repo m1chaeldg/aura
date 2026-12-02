@@ -62,6 +62,21 @@ const audit = await aura.sendRequest({
 console.log("Audit webhook status:", audit.status);
 ```
 
+### Example: Run Another Saved Request (`aura.runRequest`)
+
+Unlike `aura.sendRequest` (which sends an ad-hoc HTTP request), `await aura.runRequest(nameOrPath)` executes another saved request from your active workspace or collection — including its inherited auth, template variables, `aws-creds://` / vault secrets, and pre/post scripts — and merges any updated variables back into your calling script:
+
+```javascript
+// Match by relative path ("Auth/Get Token"), request name ("Get Token"), or request ID
+const authRes = await aura.runRequest("Auth/Get Token");
+console.log("Auth status:", authRes.status, "Body:", authRes.data);
+
+// Variables set by the target request are immediately available here
+const token = aura.variables.get("access_token");
+```
+
+`aura.runRequest` guards against accidental infinite loops with a maximum recursion depth of 5.
+
 ---
 
 ## 3. Creating Your Own Tests

@@ -442,5 +442,46 @@
 
             return trackPending(p);
         };
+
+        globalThis.aura.runRequest = function (target) {
+            const p = (async () => {
+                const vars = globalThis.__aura_internal?.vars || {};
+                const raw = await Deno.core.ops.op_aura_run_request({
+                    target: String(target ?? ""),
+                    variables: { ...vars },
+                });
+                if (raw.error) {
+                    throw new Error(raw.error);
+                }
+                if (raw.variables && typeof raw.variables === "object" && globalThis.__aura_internal?.vars) {
+                    for (const [k, v] of Object.entries(raw.variables)) {
+                        globalThis.__aura_internal.vars[k] = String(v ?? "");
+                    }
+                }
+                const rawBody = String(raw.body ?? "");
+                let parsedData = rawBody;
+                try {
+                    if (rawBody.trim().length > 0) {
+                        parsedData = JSON.parse(rawBody);
+                    }
+                } catch (_) {
+                    parsedData = rawBody;
+                }
+                return {
+                    ok: Boolean(raw.ok),
+                    status: Number(raw.status ?? 0),
+                    code: Number(raw.status ?? 0),
+                    statusText: String(raw.status_text ?? ""),
+                    headers: raw.headers || {},
+                    body: rawBody,
+                    data: parsedData,
+                    duration_ms: Number(raw.duration_ms ?? 0),
+                    text: () => rawBody,
+                    json: () => JSON.parse(rawBody),
+                };
+            })();
+
+            return trackPending(p);
+        };
     }
 })();

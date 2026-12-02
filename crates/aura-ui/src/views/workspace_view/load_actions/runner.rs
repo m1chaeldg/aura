@@ -39,6 +39,7 @@ impl AuraWorkspaceView {
             global_proxy: Some(self.state.global_proxy.clone()),
             cookie_jar: self.state.cookie_jar.clone(),
             interceptor: Some(self.state.interceptor_manager.clone()),
+            ..Default::default()
         };
 
         let cancel = CancellationToken::new();

@@ -65,7 +65,8 @@ Variables use `{{variable_name}}` syntax in URLs, headers, query params, auth fi
 
 - Use the **Environment** dropdown on the right side of the top toolbar to switch profiles (e.g. `dev`, `staging`, `prod`) or click **New Environment...** (`Workspace → New Environment...`).
 - Toggle any variable row between **Plain** and **Secret** in the Environment Editor.
-- Secret values are stored in your **OS Keychain / Credential Manager** (or resolved via `vault://`, `aws-sm://`, `keepass://`, `keyring://` URIs configured in **Tools → Security Vaults & mTLS**), so plaintext secrets are never committed to Git.
+- Secret values are stored in your **OS Keychain / Credential Manager** (or resolved via `vault://`, `aws-sm://`, `aws-creds://`, `keepass://`, `keyring://` URIs configured in **Tools → Security Vaults & mTLS**), so plaintext secrets are never committed to Git.
+- For AWS credentials in **None** Auth (headers, query params, or JSON body), click **+ AWS Creds** in the Environment Editor (optionally entering an AWS profile name) to populate `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, and `AWS_REGION` backed by `aws-creds://`, or use `{{aws-creds://[profile@]access_key_id}}` inline.
 
 ---
 
@@ -81,7 +82,10 @@ const email = faker.internet.email();
 aura.variables.set("user_email", email);
 aura.variables.set("request_nonce", faker.datatype.uuid());
 
-// 2. Fetch an OAuth token asynchronously before the main request runs
+// 2. Or execute another saved request in your workspace/collection:
+// const loginRes = await aura.runRequest("Auth/Get Token");
+
+// 3. Fetch an OAuth token asynchronously before the main request runs
 const tokenRes = await fetch("https://postman-echo.com/get?token=demo-123");
 if (tokenRes.ok) {
     const data = await tokenRes.json();

@@ -70,29 +70,48 @@ impl AuraWorkspaceView {
                         )),
                 )
                 .child(
-                    Button::new("env-add-var-btn")
-                        .label("+ Add Variable")
-                        .xsmall()
-                        .primary()
-                        .rounded(ButtonRounded::Small)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(ref mut ed) = this.state.environment_editor {
-                                if let Some(draft) = ed.current_mut() {
-                                    draft
-                                        .profile
-                                        .variables
-                                        .push(aura_core::model::VariableItem {
-                                            key: String::new(),
-                                            value: String::new(),
-                                            enabled: true,
-                                            is_secret: false,
-                                        });
-                                    draft.is_dirty = true;
-                                    ed.last_saved_message = None;
-                                }
-                                cx.notify();
-                            }
-                        })),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .when_some(self.inputs.get_input(&InputKey::EnvAwsProfile), |el, inp| {
+                            el.child(div().w(px(170.0)).child(Input::new(inp).xsmall().w_full()))
+                        })
+                        .child(
+                            Button::new("env-import-aws-btn")
+                                .label("+ AWS Creds")
+                                .xsmall()
+                                .outline()
+                                .rounded(ButtonRounded::Small)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.state.populate_aws_profile_variables(None);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            Button::new("env-add-var-btn")
+                                .label("+ Add Variable")
+                                .xsmall()
+                                .primary()
+                                .rounded(ButtonRounded::Small)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if let Some(ref mut ed) = this.state.environment_editor {
+                                        if let Some(draft) = ed.current_mut() {
+                                            draft.profile.variables.push(
+                                                aura_core::model::VariableItem {
+                                                    key: String::new(),
+                                                    value: String::new(),
+                                                    enabled: true,
+                                                    is_secret: false,
+                                                },
+                                            );
+                                            draft.is_dirty = true;
+                                            ed.last_saved_message = None;
+                                        }
+                                        cx.notify();
+                                    }
+                                })),
+                        ),
                 ),
         )
         .child(

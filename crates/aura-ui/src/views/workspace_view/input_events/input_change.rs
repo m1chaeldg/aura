@@ -42,6 +42,11 @@ impl AuraWorkspaceView {
                     }
                 }
             }
+            InputKey::EnvAwsProfile => {
+                if let Some(ref mut env_ed) = self.state.environment_editor {
+                    env_ed.aws_profile_input = val;
+                }
+            }
             InputKey::EnvVarKey(idx) => {
                 if let Some(ref mut env_ed) = self.state.environment_editor {
                     if let Some(draft) = env_ed.current_mut() {

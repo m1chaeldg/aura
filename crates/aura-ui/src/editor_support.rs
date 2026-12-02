@@ -86,6 +86,20 @@ pub const JS_REFERENCE_ENTRIES: &[ReferenceEntry] = &[
     },
     ReferenceEntry {
         category: "Aura Sandbox",
+        label: "aura.runRequest",
+        detail: "(nameOrPath: string) => Promise<Response>",
+        insert_text: "const res = await aura.runRequest(\"Auth/Get Token\");\nconsole.log(res.status, res.data);\n",
+        description: "Executes another saved request in the active workspace/collection (full auth, templating, and scripts) and merges its updated variables.",
+    },
+    ReferenceEntry {
+        category: "Aura Sandbox",
+        label: "aws-creds://[profile@]field",
+        detail: "AWS Profile / Env Secret URI (access_key_id, secret_access_key, session_token, region)",
+        insert_text: "const key = aura.variables.get(\"AWS_ACCESS_KEY_ID\");\n",
+        description: "Resolves AWS credentials from an Environment variable or inline {{aws-creds://dev@access_key_id}} for use in None Auth headers, query params, or bodies.",
+    },
+    ReferenceEntry {
+        category: "Aura Sandbox",
         label: "aura.setNextRequest",
         detail: "(nameOrId: string | null) => void",
         insert_text: "aura.setNextRequest(\"Next Request Name\");\n",
@@ -456,10 +470,10 @@ pub const SPEC_REFERENCE_ENTRIES: &[ReferenceEntry] = &[
     },
     ReferenceEntry {
         category: "Template Built-ins",
-        label: "vault://path#key / aws-sm://secret#key / keychain://svc/acct",
+        label: "vault://path#key / aws-sm://secret#key / aws-creds://[profile@]field / keychain://svc/acct",
         detail: "Secret Vault URI",
-        insert_text: "vault://secret/data/prod#api_key",
-        description: "Resolves secrets at runtime from HashiCorp Vault, AWS Secrets Manager, or OS Keychain.",
+        insert_text: "aws-creds://default@access_key_id",
+        description: "Resolves secrets at runtime from HashiCorp Vault, AWS Secrets Manager, AWS Credentials/Env (`access_key_id`, `secret_access_key`, `session_token`, `region`), or OS Keychain.",
     },
 ];
 

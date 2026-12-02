@@ -20,6 +20,7 @@ pub use aura_core::data_feeder::{DataEofBehavior, DataFeederConfig, DataSharingM
 pub use aura_core::model::ThinkTimeConfig;
 pub use engine::{
     execute_request, execute_request_with_options, fetch_graphql_introspection, ExecutionOptions,
+    RunnableRequestEntry,
 };
 pub use grpc::{execute_grpc_call, reflect_grpc_services};
 pub use interceptor_proxy::{start_capture_proxy, CaptureProxyHandle};

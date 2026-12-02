@@ -402,6 +402,7 @@ pub struct EnvironmentEditorState {
     pub selected_id: String,
     pub confirm_close: bool,
     pub last_saved_message: Option<String>,
+    pub aws_profile_input: String,
 }
 
 impl EnvironmentEditorState {

@@ -38,6 +38,15 @@ impl AuraWorkspaceView {
                             cx,
                             Self::handle_input_event,
                         );
+                        inputs.ensure_input(
+                            InputKey::EnvAwsProfile,
+                            &env_ed.aws_profile_input,
+                            "AWS profile (optional, e.g. dev)",
+                            false,
+                            window,
+                            cx,
+                            Self::handle_input_event,
+                        );
                         for (idx, var) in draft.profile.variables.iter().enumerate() {
                             inputs.ensure_input(
                                 InputKey::EnvVarKey(idx),
@@ -54,7 +63,7 @@ impl AuraWorkspaceView {
                                 InputKey::EnvVarValue(idx),
                                 &var.value,
                                 if var.is_secret {
-                                    "secret value or vault:// / aws-sm:// / keepass:// URI"
+                                    "secret value or vault:// / aws-sm:// / aws-creds:// / keepass:// URI"
                                 } else {
                                     "value"
                                 },

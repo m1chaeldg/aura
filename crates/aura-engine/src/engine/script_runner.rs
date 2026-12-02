@@ -2,11 +2,15 @@
 
 use anyhow::{anyhow, Result};
 use aura_core::model::{ConsoleMessage, ScriptError, TestAssertion};
+use aura_core::templating::TemplateContext;
 use aura_scripting::{
     AuraScriptRuntime, ScriptExecutionResult, ScriptHttpHandler, ScriptHttpRequest,
-    ScriptHttpResponse,
+    ScriptHttpResponse, ScriptRunRequestHandler, ScriptRunRequestInput, ScriptRunRequestResult,
 };
 use std::collections::HashMap;
+use super::{ExecutionOptions, RunnableRequestEntry};
+
+const MAX_RUN_REQUEST_DEPTH: u8 = 5;
 
 pub(super) struct ScriptStageOutput {
     pub(super) variables: HashMap<String, String>,
@@ -21,13 +25,18 @@ pub(super) async fn run_pre_request_script(
     script_src: String,
     working_vars: HashMap<String, String>,
     http_handler: ScriptHttpHandler,
+    run_request_handler: ScriptRunRequestHandler,
 ) -> Result<Result<ScriptExecutionResult, String>> {
     let run_res = tokio::task::spawn_blocking(move || -> Result<ScriptExecutionResult> {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
         rt.block_on(async move {
-            let mut script_rt = AuraScriptRuntime::with_http_handler(working_vars, http_handler)?;
+            let mut script_rt = AuraScriptRuntime::with_handlers(
+                working_vars,
+                Some(http_handler),
+                Some(run_request_handler),
+            )?;
             script_rt.run_async(&script_src).await
         })
     })
@@ -43,6 +52,7 @@ pub(super) async fn run_post_and_test_scripts(
     test_src: String,
     working_vars: HashMap<String, String>,
     http_handler: ScriptHttpHandler,
+    run_request_handler: ScriptRunRequestHandler,
     status: u16,
     body_str: String,
     resp_headers: HashMap<String, String>,
@@ -62,7 +72,11 @@ pub(super) async fn run_post_and_test_scripts(
                 .enable_all()
                 .build()?;
             rt.block_on(async move {
-                let mut script_rt = AuraScriptRuntime::with_http_handler(working_vars, http_handler)?;
+                let mut script_rt = AuraScriptRuntime::with_handlers(
+                    working_vars,
+                    Some(http_handler),
+                    Some(run_request_handler),
+                )?;
                 script_rt.inject_response_context_with_duration(
                     status,
                     &body_str,
@@ -187,6 +201,101 @@ pub(super) fn build_script_http_handler(verify_ssl: bool) -> ScriptHttpHandler {
                 status_text,
                 headers,
                 body,
+                error: None,
+            })
+        })
+    })
+}
+
+fn find_runnable_request<'a>(
+    entries: &'a [RunnableRequestEntry],
+    target: &str,
+) -> Option<&'a RunnableRequestEntry> {
+    let normalized = target.trim().replace('\\', "/");
+    if normalized.is_empty() {
+        return None;
+    }
+    let lower = normalized.to_ascii_lowercase();
+    let suffix = format!("/{lower}");
+
+    entries
+        .iter()
+        .find(|e| e.id == normalized)
+        .or_else(|| {
+            entries
+                .iter()
+                .find(|e| e.path.replace('\\', "/").eq_ignore_ascii_case(&normalized))
+        })
+        .or_else(|| entries.iter().find(|e| e.name.eq_ignore_ascii_case(&normalized)))
+        .or_else(|| {
+            entries.iter().find(|e| {
+                e.path
+                    .replace('\\', "/")
+                    .to_ascii_lowercase()
+                    .ends_with(&suffix)
+            })
+        })
+}
+
+pub(super) fn build_script_run_request_handler(
+    base_ctx: TemplateContext,
+    base_options: ExecutionOptions,
+) -> ScriptRunRequestHandler {
+    std::sync::Arc::new(move |input: ScriptRunRequestInput| {
+        let base_ctx = base_ctx.clone();
+        let base_options = base_options.clone();
+        Box::pin(async move {
+            let target = input.target.trim().to_string();
+            if target.is_empty() {
+                return Err(anyhow!("aura.runRequest() requires a non-empty request name or path"));
+            }
+            if base_options.run_request_depth >= MAX_RUN_REQUEST_DEPTH {
+                return Err(anyhow!(
+                    "aura.runRequest() exceeded maximum recursion depth ({MAX_RUN_REQUEST_DEPTH}) while invoking '{target}'"
+                ));
+            }
+            let entry = find_runnable_request(&base_options.runnable_requests, &target)
+                .cloned()
+                .ok_or_else(|| {
+                    anyhow!("aura.runRequest(): saved request '{target}' was not found in the active workspace/collection")
+                })?;
+
+            let mut sub_req = entry.request;
+            let mut sub_ctx = base_ctx;
+            for (k, v) in input.variables {
+                sub_ctx.environment_vars.insert(k, v);
+            }
+            let mut sub_options = base_options;
+            sub_options.run_request_depth = sub_options.run_request_depth.saturating_add(1);
+
+            let resp = Box::pin(super::execute_request_with_options(
+                &mut sub_req,
+                &sub_ctx,
+                &sub_options,
+            ))
+            .await?;
+
+            if let Some(first_err) = resp.script_errors.first() {
+                return Ok(ScriptRunRequestResult {
+                    ok: false,
+                    status: resp.status,
+                    status_text: resp.status_text,
+                    headers: resp.headers,
+                    body: resp.body,
+                    duration_ms: resp.duration_ms,
+                    variables: resp.exported_variables,
+                    error: Some(format!("{}: {}", first_err.stage, first_err.message)),
+                });
+            }
+
+            Ok(ScriptRunRequestResult {
+                ok: (200..300).contains(&resp.status),
+                status: resp.status,
+                status_text: resp.status_text,
+                headers: resp.headers,
+                body: resp.body,
+                duration_ms: resp.duration_ms,
+                variables: resp.exported_variables,
                 error: None,
             })
         })

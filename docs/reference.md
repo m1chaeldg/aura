@@ -73,8 +73,9 @@ Environment profiles live under `<workspace>/environment/<name>.toml` and suppor
   - `API_KEY = "keyring"` — stored in the OS Keychain under `Aura:env-<env_name>:API_KEY`.
   - `VAULT_TOKEN = "vault://[profile@]secret/data/app#token"` — resolved from HashiCorp Vault KV v1/v2.
   - `DB_PASS = "aws-sm://[profile@]prod/db#password"` — resolved from AWS Secrets Manager.
+  - `AWS_ACCESS_KEY_ID = "aws-creds://[profile@]access_key_id"` — resolved from `~/.aws/credentials` & `~/.aws/config` (or OS env vars `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION` when no profile is given). Supports `access_key_id`, `secret_access_key`, `session_token`, and `region`.
   - `KP_PASS = "keepass://[profile@]Group/Entry#Password"` — resolved from a KeePass `.kdbx` database.
-- Any `keyring://`, `vault://`, `aws-sm://`, or `keepass://` URI can also be used inline as `{{<uri>}}` in request URLs, headers, params, auth fields, or bodies. Resolved secrets are cached in memory (300s default TTL) and redacted from logs.
+- Any `keyring://`, `vault://`, `aws-sm://`, `aws-creds://`, or `keepass://` URI can also be used inline as `{{<uri>}}` in request URLs, headers, params, auth fields, or bodies (including **None** Auth). Resolved secrets are cached in memory (300s default TTL) and redacted from logs.
 
 See [file_format.md](./file_format.md) and [examples/](./examples/) for complete examples.
 
@@ -87,7 +88,7 @@ Both `aura.*` and Postman-compatible `pm.*` globals are available:
 - **Variables**: `aura.variables.get(key)`, `aura.variables.set(key, val)`, `pm.variables.get/set`, `pm.environment.get/set`
 - **Response** (Post-response & Tests): `response.status` (or `code`), `response.duration_ms` (or `responseTime`), `response.body`, `response.headers`, `response.text()`, `response.json()` (also on `aura.response` and `pm.response`)
 - **Assertions**: `describe(suite, fn)`, `it(name, fn)`, `test(name, fn)`, `aura.test(name, fn)`, `expect(val).toBe(...)` / `.toEqual(...)` / `.to.equal(...)`
-- **HTTP & Chaining**: `await fetch(url, init)`, `await aura.sendRequest(req, cb)`, `aura.setNextRequest(nameOrNull)`
+- **HTTP & Chaining**: `await fetch(url, init)`, `await aura.sendRequest(req, cb)`, `await aura.runRequest(nameOrPath)`, `aura.setNextRequest(nameOrNull)`
 - **Fake Data**: `faker.internet.email()`, `faker.person.fullName()`, `faker.datatype.uuid()`, `faker.number.int({ min, max })`, etc.
 - **Logging**: `console.log(...)`, `console.warn(...)`, `console.error(...)`
 

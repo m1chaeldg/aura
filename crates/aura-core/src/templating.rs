@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 static VAR_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\{\{((?:keyring|vault|aws-sm|keepass)://[^{}\r\n]+|[a-zA-Z0-9_$.-]+)\}\}").unwrap()
+    Regex::new(r"\{\{((?:keyring|vault|aws-sm|aws-creds|keepass)://[^{}\r\n]+|[a-zA-Z0-9_$.-]+)\}\}").unwrap()
 });
 
 /// Extract all variable / inline-secret keys referenced via `{{...}}` in a template string.

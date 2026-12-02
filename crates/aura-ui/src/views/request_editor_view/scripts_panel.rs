@@ -214,6 +214,13 @@ impl RequestEditorView {
                         on_action,
                     ))
                     .child(Self::render_snippet_chip(
+                        "Run Request",
+                        is_pre,
+                        "const res = await aura.runRequest(\"Auth/Get Token\");\nconsole.log(\"Saved request status:\", res.status, res.data);\n",
+                        cx,
+                        on_action,
+                    ))
+                    .child(Self::render_snippet_chip(
                         "Log Info",
                         is_pre,
                         "console.log(\"Executing script at:\", new Date());\n",

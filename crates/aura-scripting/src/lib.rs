@@ -48,6 +48,35 @@ pub type ScriptHttpHandler = Arc<
         + Sync,
 >;
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct ScriptRunRequestInput {
+    pub target: String,
+    #[serde(default)]
+    pub variables: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ScriptRunRequestResult {
+    pub ok: bool,
+    pub status: u16,
+    pub status_text: String,
+    pub headers: HashMap<String, String>,
+    pub body: String,
+    pub duration_ms: u64,
+    #[serde(default)]
+    pub variables: HashMap<String, String>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+pub type ScriptRunRequestHandler = Arc<
+    dyn Fn(
+            ScriptRunRequestInput,
+        ) -> Pin<Box<dyn Future<Output = Result<ScriptRunRequestResult>> + Send>>
+        + Send
+        + Sync,
+>;
+
 #[op2(async)]
 #[serde]
 async fn op_aura_fetch(
@@ -115,6 +144,58 @@ async fn op_aura_fetch(
     }
 }
 
+#[op2(async)]
+#[serde]
+async fn op_aura_run_request(
+    state: Rc<RefCell<OpState>>,
+    #[serde] req: ScriptRunRequestInput,
+) -> ScriptRunRequestResult {
+    let handler_opt = {
+        let borrowed = state.borrow();
+        borrowed.try_borrow::<ScriptRunRequestHandler>().cloned()
+    };
+
+    let Some(handler) = handler_opt else {
+        return ScriptRunRequestResult {
+            error: Some(
+                "aura.runRequest() handler is not enabled in this runtime".to_string(),
+            ),
+            ..Default::default()
+        };
+    };
+
+    if tokio::runtime::Handle::try_current().is_ok() {
+        match handler(req).await {
+            Ok(resp) => resp,
+            Err(e) => ScriptRunRequestResult {
+                error: Some(format!("{e:#}")),
+                ..Default::default()
+            },
+        }
+    } else {
+        let join = std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build();
+            match rt {
+                Ok(rt) => rt.block_on(handler(req)),
+                Err(e) => Err(anyhow::anyhow!("Failed to start runRequest runtime: {e}")),
+            }
+        });
+        match join.join() {
+            Ok(Ok(resp)) => resp,
+            Ok(Err(e)) => ScriptRunRequestResult {
+                error: Some(format!("{e:#}")),
+                ..Default::default()
+            },
+            Err(_) => ScriptRunRequestResult {
+                error: Some("runRequest worker thread panicked".to_string()),
+                ..Default::default()
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ScriptExecutionResult {
     pub variables: HashMap<String, String>,
@@ -136,23 +217,32 @@ const PRELUDE_JS: &str = include_str!("prelude.js");
 
 impl AuraScriptRuntime {
     pub fn new(initial_vars: HashMap<String, String>) -> Result<Self> {
-        Self::create_internal(initial_vars, None)
+        Self::create_internal(initial_vars, None, None)
     }
 
     pub fn with_http_handler(
         initial_vars: HashMap<String, String>,
         http_handler: ScriptHttpHandler,
     ) -> Result<Self> {
-        Self::create_internal(initial_vars, Some(http_handler))
+        Self::create_internal(initial_vars, Some(http_handler), None)
+    }
+
+    pub fn with_handlers(
+        initial_vars: HashMap<String, String>,
+        http_handler: Option<ScriptHttpHandler>,
+        run_request_handler: Option<ScriptRunRequestHandler>,
+    ) -> Result<Self> {
+        Self::create_internal(initial_vars, http_handler, run_request_handler)
     }
 
     fn create_internal(
         initial_vars: HashMap<String, String>,
         http_handler: Option<ScriptHttpHandler>,
+        run_request_handler: Option<ScriptRunRequestHandler>,
     ) -> Result<Self> {
         let ext = Extension {
             name: "aura_runtime_ops",
-            ops: std::borrow::Cow::Owned(vec![op_aura_fetch()]),
+            ops: std::borrow::Cow::Owned(vec![op_aura_fetch(), op_aura_run_request()]),
             ..Default::default()
         };
 
@@ -164,6 +254,9 @@ impl AuraScriptRuntime {
 
         let mut runtime = JsRuntime::new(options);
         if let Some(handler) = http_handler {
+            runtime.op_state().borrow_mut().put(handler);
+        }
+        if let Some(handler) = run_request_handler {
             runtime.op_state().borrow_mut().put(handler);
         }
 
@@ -487,5 +580,54 @@ impl AuraScriptRuntime {
         self.prepare_and_drain_script(script)?;
         let _ = self.runtime.run_event_loop(Default::default()).await;
         self.extract_result()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_aura_run_request_merges_variables_and_parses_data() {
+        let handler: ScriptRunRequestHandler = Arc::new(|input| {
+            Box::pin(async move {
+                assert_eq!(input.target, "Auth/Get Token");
+                assert_eq!(input.variables.get("caller_var").map(String::as_str), Some("hello"));
+                let mut vars = input.variables;
+                vars.insert("auth_token".to_string(), "tok_abc_123".to_string());
+                Ok(ScriptRunRequestResult {
+                    ok: true,
+                    status: 200,
+                    status_text: "OK".to_string(),
+                    headers: HashMap::from([("content-type".to_string(), "application/json".to_string())]),
+                    body: r#"{"token":"tok_abc_123"}"#.to_string(),
+                    duration_ms: 12,
+                    variables: vars,
+                    error: None,
+                })
+            })
+        });
+
+        let mut rt = AuraScriptRuntime::with_handlers(
+            HashMap::from([("caller_var".to_string(), "hello".to_string())]),
+            None,
+            Some(handler),
+        )
+        .unwrap();
+
+        let res = rt
+            .run_async(
+                r#"
+                const r = await aura.runRequest("Auth/Get Token");
+                aura.variables.set("seen_status", String(r.status));
+                aura.variables.set("seen_data_token", r.data.token);
+            "#,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(res.variables.get("seen_status").map(String::as_str), Some("200"));
+        assert_eq!(res.variables.get("seen_data_token").map(String::as_str), Some("tok_abc_123"));
+        assert_eq!(res.variables.get("auth_token").map(String::as_str), Some("tok_abc_123"));
     }
 }

@@ -130,6 +130,7 @@ impl AuraAppState {
             selected_id,
             confirm_close: false,
             last_saved_message: None,
+            aws_profile_input: String::new(),
         });
     }
 
@@ -152,8 +153,95 @@ impl AuraAppState {
                 selected_id: new_id,
                 confirm_close: false,
                 last_saved_message: None,
+                aws_profile_input: String::new(),
             });
         }
+    }
+
+    /// Populates or updates `AWS_PROFILE`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+    /// `AWS_SESSION_TOKEN`, and `AWS_REGION` in the currently selected environment draft
+    /// using `aws-creds://` secret references.
+    pub fn populate_aws_profile_variables(&mut self, profile_override: Option<&str>) {
+        let Some(ref mut ed) = self.environment_editor else {
+            return;
+        };
+        let profile = profile_override
+            .unwrap_or(&ed.aws_profile_input)
+            .trim()
+            .to_string();
+
+        let Some(draft) = ed.current_mut() else {
+            return;
+        };
+
+        // Remove single empty placeholder row if that's all that's present
+        if draft.profile.variables.len() == 1
+            && draft.profile.variables[0].key.trim().is_empty()
+            && draft.profile.variables[0].value.trim().is_empty()
+        {
+            draft.profile.variables.clear();
+        }
+
+        let entries: Vec<(&str, String, bool)> = if profile.is_empty() {
+            vec![
+                ("AWS_ACCESS_KEY_ID", "aws-creds://access_key_id".to_string(), true),
+                ("AWS_SECRET_ACCESS_KEY", "aws-creds://secret_access_key".to_string(), true),
+                ("AWS_SESSION_TOKEN", "aws-creds://session_token".to_string(), true),
+                ("AWS_REGION", "aws-creds://region".to_string(), false),
+            ]
+        } else {
+            vec![
+                ("AWS_PROFILE", profile.clone(), false),
+                (
+                    "AWS_ACCESS_KEY_ID",
+                    "aws-creds://{{AWS_PROFILE}}@access_key_id".to_string(),
+                    true,
+                ),
+                (
+                    "AWS_SECRET_ACCESS_KEY",
+                    "aws-creds://{{AWS_PROFILE}}@secret_access_key".to_string(),
+                    true,
+                ),
+                (
+                    "AWS_SESSION_TOKEN",
+                    "aws-creds://{{AWS_PROFILE}}@session_token".to_string(),
+                    true,
+                ),
+                (
+                    "AWS_REGION",
+                    "aws-creds://{{AWS_PROFILE}}@region".to_string(),
+                    false,
+                ),
+            ]
+        };
+
+        for (key, value, is_secret) in entries {
+            if let Some(existing) = draft
+                .profile
+                .variables
+                .iter_mut()
+                .find(|v| v.key.trim() == key)
+            {
+                existing.value = value;
+                existing.enabled = true;
+                existing.is_secret = is_secret;
+            } else {
+                draft.profile.variables.push(aura_core::model::VariableItem {
+                    key: key.to_string(),
+                    value,
+                    enabled: true,
+                    is_secret,
+                });
+            }
+        }
+
+        draft.code_buffer = aura_sync::environment_to_toml(&draft.profile).unwrap_or_default();
+        draft.is_dirty = true;
+        ed.last_saved_message = Some(if profile.is_empty() {
+            "Added AWS credential variables (OS env / default profile)".to_string()
+        } else {
+            format!("Added AWS credential variables for profile '{profile}'")
+        });
     }
 
     pub fn open_environment_editor(&mut self, id: &str) {

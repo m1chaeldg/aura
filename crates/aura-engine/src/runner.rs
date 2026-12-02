@@ -590,7 +590,7 @@ pub async fn run_collection_with_options(
 pub async fn run_collection_with_cancel(
     requests: Vec<AuraRequest>,
     context: TemplateContext,
-    base_options: ExecutionOptions,
+    mut base_options: ExecutionOptions,
     config: RunnerConfig,
     log_tx: Option<mpsc::UnboundedSender<RunnerExecutionRecord>>,
     cancel: CancellationToken,
@@ -598,6 +598,18 @@ pub async fn run_collection_with_cancel(
     let schedule = ResolvedSchedule::from_config(&config);
     if requests.is_empty() || (!schedule.is_time_boxed && config.total_iterations == 0) {
         return RunnerReport::default();
+    }
+
+    if base_options.runnable_requests.is_empty() {
+        base_options.runnable_requests = requests
+            .iter()
+            .map(|r| crate::engine::RunnableRequestEntry {
+                id: r.id.clone(),
+                name: r.name.clone(),
+                path: r.name.clone(),
+                request: r.clone(),
+            })
+            .collect();
     }
 
     let max_vus = schedule.max_vus.max(1);

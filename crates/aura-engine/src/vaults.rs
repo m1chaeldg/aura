@@ -911,6 +911,15 @@ pub async fn resolve_secret_reference(
             verify_ssl,
         )
         .await?
+    } else if let Some(rest) = trimmed.strip_prefix("aws-creds://") {
+        let (prof, field) = split_profile_prefix(rest);
+        let prof_owned = prof.map(str::to_string);
+        let field_owned = field.to_string();
+        tokio::task::spawn_blocking(move || {
+            aura_core::security::resolve_aws_credential_field(prof_owned.as_deref(), &field_owned)
+        })
+        .await
+        .map_err(|e| anyhow!("AWS credentials worker failed: {e}"))??
     } else if let Some(rest) = trimmed.strip_prefix("keepass://") {
         let (prof, target) = split_profile_prefix(rest);
         let (entry_path, field) = match target.split_once('#') {
@@ -943,6 +952,7 @@ pub fn is_secret_uri(val: &str) -> bool {
     v.starts_with("keyring://")
         || v.starts_with("vault://")
         || v.starts_with("aws-sm://")
+        || v.starts_with("aws-creds://")
         || v.starts_with("keepass://")
 }
 
@@ -955,23 +965,33 @@ pub async fn resolve_template_secrets(
     verify_ssl: bool,
 ) -> Result<Vec<String>> {
     let mut resolved_secrets = Vec::new();
-    for map in [
-        &mut ctx.environment_vars,
-        &mut ctx.collection_vars,
-        &mut ctx.request_vars,
-    ] {
-        let keys: Vec<String> = map
-            .iter()
-            .filter(|(_, v)| is_secret_uri(v))
-            .map(|(k, _)| k.clone())
-            .collect();
+    for idx in 0..3 {
+        let keys: Vec<String> = match idx {
+            0 => &ctx.environment_vars,
+            1 => &ctx.collection_vars,
+            _ => &ctx.request_vars,
+        }
+        .iter()
+        .filter(|(_, v)| is_secret_uri(v))
+        .map(|(k, _)| k.clone())
+        .collect();
         for key in keys {
-            if let Some(raw) = map.get(&key).cloned() {
-                let resolved = resolve_secret_reference(&raw, vault_cfg, verify_ssl)
+            let raw = match idx {
+                0 => ctx.environment_vars.get(&key).cloned(),
+                1 => ctx.collection_vars.get(&key).cloned(),
+                _ => ctx.request_vars.get(&key).cloned(),
+            };
+            if let Some(raw) = raw {
+                let interpolated = ctx.render(&raw);
+                let resolved = resolve_secret_reference(&interpolated, vault_cfg, verify_ssl)
                     .await
                     .map_err(|e| anyhow!("Failed to resolve secret '{key}' ({raw}): {e}"))?;
                 resolved_secrets.push(resolved.clone());
-                map.insert(key, resolved);
+                match idx {
+                    0 => ctx.environment_vars.insert(key, resolved),
+                    1 => ctx.collection_vars.insert(key, resolved),
+                    _ => ctx.request_vars.insert(key, resolved),
+                };
             }
         }
     }
