@@ -177,6 +177,8 @@ pub struct AuraAppState {
     #[serde(skip)]
     pub open_top_menu: Option<TopMenuKind>,
     #[serde(skip)]
+    pub active_tab_context_menu: Option<TabContextMenuState>,
+    #[serde(skip)]
     pub is_settings_modal_open: bool,
     #[serde(skip)]
     pub is_about_modal_open: bool,
@@ -504,6 +506,7 @@ impl Default for AuraAppState {
             is_security_vault_modal_open: false,
             is_cookie_modal_open: false,
             open_top_menu: None,
+            active_tab_context_menu: None,
             is_settings_modal_open: false,
             is_about_modal_open: false,
             is_help_modal_open: false,

@@ -413,3 +413,37 @@ fn make_minimal_test_cert(
     sig_b.extend_from_slice(sig.as_ref());
     seq(&[&tbs, &alg, &tlv(0x03, &sig_b)])
 }
+
+#[tokio::test]
+async fn test_localhost_custom_port_ipv4_fallback() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let _ = sock.read(&mut buf).await;
+            let body = r#"{"ok":true}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let mut req = AuraRequest::new(
+        "Localhost Custom Port",
+        HttpMethod::GET,
+        format!("http://localhost:{port}/api/get"),
+    );
+    let resp = execute_request_with_options(
+        &mut req,
+        &TemplateContext::default(),
+        &ExecutionOptions::default(),
+    )
+    .await
+    .expect("localhost request should fall back to 127.0.0.1 when IPv6 ::1 is not listening");
+    assert_eq!(resp.status, 200);
+    assert!(resp.body.contains("ok"));
+}

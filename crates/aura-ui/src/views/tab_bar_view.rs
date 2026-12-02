@@ -19,6 +19,10 @@ impl TabBarView {
         cx: &mut Context<V>,
         on_select_tab: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) + 'static + Copy,
         on_close_tab: impl Fn(&mut V, &str, &mut Window, &mut Context<V>) + 'static + Copy,
+        on_toggle_pin: impl Fn(&mut V, &str, &mut Window, &mut Context<V>) + 'static + Copy,
+        on_context_menu: impl Fn(&mut V, &str, (f32, f32), &mut Window, &mut Context<V>)
+            + 'static
+            + Copy,
         on_new_request: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static + Copy,
     ) -> impl IntoElement {
         let new_req_shortcut = state.keybinding_preset.primary_shortcut(Action::NewRequest);
@@ -40,6 +44,8 @@ impl TabBarView {
             let is_active = idx == state.active_tab_index;
             let tag_variant = method_tag_variant(&tab.method);
             let tab_id_close = tab.id.clone();
+            let tab_id_pin = tab.id.clone();
+            let tab_id_ctx = tab.id.clone();
 
             let prefix_badge = match &tab.kind {
                 crate::stores::TabKind::CollectionScope { .. } => {
@@ -59,17 +65,31 @@ impl TabBarView {
             if tab.is_dirty {
                 suffix_area = suffix_area.child(Badge::new().dot().color(cx.theme().warning));
             }
-            suffix_area = suffix_area.child(
-                Button::new(ElementId::Name(format!("close-tab-{}", tab.id).into()))
-                    .icon(icon(IconName::X))
-                    .xsmall()
-                    .ghost()
-                    .tooltip(format!("Close tab ({close_tab_shortcut})"))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        on_close_tab(this, &tab_id_close, window, cx);
-                    })),
-            );
+            if tab.is_pinned {
+                suffix_area = suffix_area.child(
+                    Button::new(ElementId::Name(format!("pin-tab-{}", tab.id).into()))
+                        .icon(icon(IconName::Pin))
+                        .xsmall()
+                        .ghost()
+                        .tooltip("Unpin tab")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            on_toggle_pin(this, &tab_id_pin, window, cx);
+                        })),
+                );
+            } else {
+                suffix_area = suffix_area.child(
+                    Button::new(ElementId::Name(format!("close-tab-{}", tab.id).into()))
+                        .icon(icon(IconName::X))
+                        .xsmall()
+                        .ghost()
+                        .tooltip(format!("Close tab ({close_tab_shortcut})"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            on_close_tab(this, &tab_id_close, window, cx);
+                        })),
+                );
+            }
 
             let tab_item = Tab::new()
                 .label(tab.title.clone())
@@ -78,7 +98,14 @@ impl TabBarView {
                 .suffix(suffix_area)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     on_select_tab(this, idx, window, cx);
-                }));
+                }))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                        let pos: (f32, f32) = (ev.position.x.into(), ev.position.y.into());
+                        on_context_menu(this, &tab_id_ctx, pos, window, cx);
+                    }),
+                );
 
             tab_bar = tab_bar.child(tab_item);
         }

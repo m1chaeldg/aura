@@ -433,7 +433,15 @@ pub enum TopMenuKind {
     View,
     Tools,
     Ai,
+    Window,
     Help,
+}
+
+/// Active right-click context menu state for a request/scope tab.
+#[derive(Debug, Clone)]
+pub struct TabContextMenuState {
+    pub tab_id: String,
+    pub position: (f32, f32),
 }
 
 /// Command palette entry.

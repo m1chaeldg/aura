@@ -59,9 +59,61 @@ impl AuraWorkspaceView {
             ),
         ];
 
-        type MenuGroup<'a> = (TopMenuKind, &'a str, Vec<(&'a str, String)>);
+        let active_tab = self.state.tabs.get(self.state.active_tab_index);
+        let has_active_tab = active_tab.is_some();
+        let is_active_pinned = active_tab.is_some_and(|t| t.is_pinned);
+        let has_active_path = active_tab.is_some_and(|t| t.resolved_disk_path().is_some());
+        let window_items: Vec<(&str, String, bool)> = vec![
+            (
+                "cmd:window_close",
+                format!(
+                    "Close ({})",
+                    preset.primary_shortcut(Action::CloseActiveTab)
+                ),
+                !has_active_tab,
+            ),
+            (
+                "cmd:window_close_other",
+                "Close Other".to_string(),
+                !has_active_tab,
+            ),
+            (
+                "cmd:window_close_all",
+                "Close All".to_string(),
+                !has_active_tab,
+            ),
+            (
+                "cmd:window_toggle_pin",
+                if is_active_pinned {
+                    "Unpin".to_string()
+                } else {
+                    "Pin".to_string()
+                },
+                !has_active_tab,
+            ),
+            (
+                "cmd:window_copy_path",
+                "Copy Path".to_string(),
+                !has_active_path,
+            ),
+            (
+                "cmd:window_copy_relative_path",
+                "Copy Relative Path".to_string(),
+                !has_active_path,
+            ),
+            (
+                "cmd:window_reveal_in_explorer",
+                crate::views::SidebarMenuAction::reveal_in_explorer_label().to_string(),
+                !has_active_path,
+            ),
+        ];
+
+        type MenuGroup<'a> = (TopMenuKind, &'a str, Vec<(&'a str, String, bool)>);
+        let to_enabled = |items: Vec<(&'static str, String)>| -> Vec<(&'static str, String, bool)> {
+            items.into_iter().map(|(id, l)| (id, l, false)).collect()
+        };
         let menus: Vec<MenuGroup<'_>> = vec![
-            (TopMenuKind::File, "File", file_items),
+            (TopMenuKind::File, "File", to_enabled(file_items)),
             (
                 TopMenuKind::Workspace,
                 "Workspace",
@@ -78,10 +130,10 @@ impl AuraWorkspaceView {
                     ("cmd:git_sync", "Git Status & Sync"),
                 ]
                 .into_iter()
-                .map(|(id, l)| (id, l.to_string()))
+                .map(|(id, l)| (id, l.to_string(), false))
                 .collect(),
             ),
-            (TopMenuKind::View, "View", view_items),
+            (TopMenuKind::View, "View", to_enabled(view_items)),
             (
                 TopMenuKind::Tools,
                 "Tools",
@@ -95,7 +147,7 @@ impl AuraWorkspaceView {
                     ("cmd:settings", "Settings & Auto-Update..."),
                 ]
                 .into_iter()
-                .map(|(id, l)| (id, l.to_string()))
+                .map(|(id, l)| (id, l.to_string(), false))
                 .collect(),
             ),
             (
@@ -107,9 +159,10 @@ impl AuraWorkspaceView {
                     ("cmd:ai_settings", "AI & Agent Settings..."),
                 ]
                 .into_iter()
-                .map(|(id, l)| (id, l.to_string()))
+                .map(|(id, l)| (id, l.to_string(), false))
                 .collect(),
             ),
+            (TopMenuKind::Window, "Window", window_items),
             (
                 TopMenuKind::Help,
                 "Help",
@@ -121,7 +174,7 @@ impl AuraWorkspaceView {
                     ("cmd:about", "About Aura & Version"),
                 ]
                 .into_iter()
-                .map(|(id, l)| (id, l.to_string()))
+                .map(|(id, l)| (id, l.to_string(), false))
                 .collect(),
             ),
         ];
@@ -167,24 +220,30 @@ impl AuraWorkspaceView {
                                 cx.notify();
                             }))
                             .children(items.into_iter().enumerate().map(
-                                |(idx, (cmd_id, label))| {
+                                |(idx, (cmd_id, label, is_disabled))| {
                                     let cmd = cmd_id.to_string();
-                                    ListItem::new(ElementId::NamedInteger(
+                                    let fg = if is_disabled {
+                                        cx.theme().muted_foreground.opacity(0.5)
+                                    } else {
+                                        cx.theme().foreground
+                                    };
+                                    let mut item = ListItem::new(ElementId::NamedInteger(
                                         format!("menu-item-{title}").into(),
                                         idx as u64,
                                     ))
+                                    .disabled(is_disabled)
                                     .px_2()
                                     .py_1()
                                     .rounded(cx.theme().radius)
-                                    .on_click(cx.listener(move |this, _, _window, cx| {
-                                        this.execute_app_command(&cmd, cx);
-                                    }))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().foreground)
-                                            .child(label),
-                                    )
+                                    .child(div().text_xs().text_color(fg).child(label));
+                                    if !is_disabled {
+                                        item = item.on_click(cx.listener(
+                                            move |this, _, _window, cx| {
+                                                this.execute_app_command(&cmd, cx);
+                                            },
+                                        ));
+                                    }
+                                    item
                                 },
                             ));
                         el.child(deferred(dropdown).with_priority(2))

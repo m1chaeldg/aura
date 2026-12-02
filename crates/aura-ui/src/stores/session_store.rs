@@ -32,6 +32,8 @@ pub struct WorkspaceTab {
     pub method: HttpMethod,
     pub is_dirty: bool,
     pub is_active: bool,
+    #[serde(default)]
+    pub is_pinned: bool,
     pub request: AuraRequest,
     pub response: Option<AuraResponse>,
     pub file_path: Option<PathBuf>,
@@ -62,6 +64,7 @@ impl WorkspaceTab {
             method: request.method,
             is_dirty: false,
             is_active: true,
+            is_pinned: false,
             request,
             response: None,
             file_path: None,
@@ -91,6 +94,13 @@ impl WorkspaceTab {
             } => Some(collection_root),
             TabKind::Request => None,
         }
+    }
+
+    /// Returns the on-disk path associated with this tab (request file or scope directory), if saved.
+    pub fn resolved_disk_path(&self) -> Option<PathBuf> {
+        self.file_path
+            .clone()
+            .or_else(|| self.scope_dir().cloned())
     }
 
     pub fn from_scope_config(kind: TabKind, title: String, config: &ParentScopeConfig) -> Self {
@@ -367,6 +377,21 @@ impl SessionStore {
         }
     }
 
+    /// Close all unpinned tabs except `keep_tab_id`.
+    pub fn close_other_tabs(&mut self, keep_tab_id: &str) {
+        close_other_tabs_in(&mut self.tabs, &mut self.active_tab_index, keep_tab_id);
+    }
+
+    /// Close all unpinned tabs.
+    pub fn close_all_tabs(&mut self) {
+        close_all_tabs_in(&mut self.tabs, &mut self.active_tab_index);
+    }
+
+    /// Toggle pin state of `tab_id`, moving pinned tabs to the left of unpinned tabs.
+    pub fn toggle_pin_tab(&mut self, tab_id: &str) -> Option<bool> {
+        toggle_pin_tab_in(&mut self.tabs, &mut self.active_tab_index, tab_id)
+    }
+
     /// Mark a specific tab dirty
     pub fn mark_tab_dirty(&mut self, tab_id: &str, is_dirty: bool) {
         if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
@@ -443,4 +468,57 @@ impl SessionStore {
     pub fn active_tab_mut(&mut self) -> Option<&mut WorkspaceTab> {
         self.tabs.get_mut(self.active_tab_index)
     }
+}
+
+fn sync_active_tab_flags(
+    tabs: &mut [WorkspaceTab],
+    active_tab_index: &mut usize,
+    preferred_active_id: Option<&str>,
+) {
+    if tabs.is_empty() {
+        *active_tab_index = 0;
+        return;
+    }
+    let next_idx = preferred_active_id
+        .and_then(|id| tabs.iter().position(|t| t.id == id))
+        .unwrap_or_else(|| (*active_tab_index).min(tabs.len() - 1));
+    *active_tab_index = next_idx;
+    for (idx, tab) in tabs.iter_mut().enumerate() {
+        tab.is_active = idx == next_idx;
+    }
+}
+
+pub(crate) fn close_other_tabs_in(
+    tabs: &mut Vec<WorkspaceTab>,
+    active_tab_index: &mut usize,
+    keep_tab_id: &str,
+) {
+    if !tabs.iter().any(|t| t.id == keep_tab_id) {
+        return;
+    }
+    tabs.retain(|t| t.id == keep_tab_id || t.is_pinned);
+    sync_active_tab_flags(tabs, active_tab_index, Some(keep_tab_id));
+}
+
+pub(crate) fn close_all_tabs_in(tabs: &mut Vec<WorkspaceTab>, active_tab_index: &mut usize) {
+    let active_id = tabs.get(*active_tab_index).map(|t| t.id.clone());
+    tabs.retain(|t| t.is_pinned);
+    sync_active_tab_flags(tabs, active_tab_index, active_id.as_deref());
+}
+
+pub(crate) fn toggle_pin_tab_in(
+    tabs: &mut Vec<WorkspaceTab>,
+    active_tab_index: &mut usize,
+    tab_id: &str,
+) -> Option<bool> {
+    let pos = tabs.iter().position(|t| t.id == tab_id)?;
+    let active_id = tabs.get(*active_tab_index).map(|t| t.id.clone());
+    let mut tab = tabs.remove(pos);
+    tab.is_pinned = !tab.is_pinned;
+    let new_pinned = tab.is_pinned;
+
+    let insert_idx = tabs.iter().take_while(|t| t.is_pinned).count();
+    tabs.insert(insert_idx, tab);
+    sync_active_tab_flags(tabs, active_tab_index, active_id.as_deref());
+    Some(new_pinned)
 }

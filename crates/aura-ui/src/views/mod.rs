@@ -10,6 +10,7 @@ pub mod response_pane_view;
 pub mod sidebar_view;
 pub mod split_resizer_view;
 pub mod tab_bar_view;
+pub mod tab_context_menu_view;
 pub mod workspace_view;
 
 pub use ai_assistant_view::{AiAssistantAction, AiAssistantView};
@@ -22,4 +23,5 @@ pub use response_pane_view::{ResponsePaneAction, ResponsePaneView};
 pub use sidebar_view::{SidebarEnvAction, SidebarView};
 pub use split_resizer_view::SplitResizerView;
 pub use tab_bar_view::TabBarView;
+pub use tab_context_menu_view::{TabContextMenuView, TabMenuAction};
 pub use workspace_view::AuraWorkspaceView;

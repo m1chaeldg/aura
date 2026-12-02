@@ -380,6 +380,19 @@ impl Render for AuraWorkspaceView {
                 ))
             },
         )
+        .when(self.state.active_tab_context_menu.is_some(), |el| {
+            el.child(crate::views::TabContextMenuView::render(
+                &self.state,
+                cx,
+                |this, action, _window, cx| {
+                    this.handle_tab_menu_action(action, cx);
+                },
+                |this, _window, cx| {
+                    this.state.dismiss_tab_context_menu();
+                    cx.notify();
+                },
+            ))
+        })
         .when_some(self.state.editor_dialog.clone(), |el, dialog| {
             el.child(Self::render_editor_dialog(&dialog, &self.inputs, cx))
         })

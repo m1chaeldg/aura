@@ -392,3 +392,111 @@ fn reveal_in_os_explorer(target: &std::path::Path, is_folder: bool) -> Result<()
             .map_err(|e| format!("Failed to open containing folder: {e}"))
     }
 }
+
+impl AuraWorkspaceView {
+    pub(super) fn handle_tab_menu_action(
+        &mut self,
+        action: crate::views::TabMenuAction,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = self.state.active_tab_context_menu.take() else {
+            return;
+        };
+        self.execute_tab_menu_action(&menu.tab_id, action, cx);
+    }
+
+    pub(super) fn execute_tab_menu_action(
+        &mut self,
+        tab_id: &str,
+        action: crate::views::TabMenuAction,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::views::TabMenuAction;
+
+        match action {
+            TabMenuAction::Close => {
+                self.state.close_tab(tab_id);
+                cx.notify();
+            }
+            TabMenuAction::CloseOther => {
+                self.state.close_other_tabs(tab_id);
+                cx.notify();
+            }
+            TabMenuAction::CloseAll => {
+                self.state.close_all_tabs();
+                cx.notify();
+            }
+            TabMenuAction::TogglePin => {
+                if let Some(pinned) = self.state.toggle_pin_tab(tab_id) {
+                    self.state.status_message = Some(if pinned {
+                        "Tab pinned".to_string()
+                    } else {
+                        "Tab unpinned".to_string()
+                    });
+                }
+                cx.notify();
+            }
+            TabMenuAction::CopyPath => {
+                if let Some(path) = self
+                    .state
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == tab_id)
+                    .and_then(|t| t.resolved_disk_path())
+                {
+                    let abs = if path.is_relative() {
+                        std::env::current_dir()
+                            .map(|cwd| cwd.join(&path))
+                            .unwrap_or(path)
+                    } else {
+                        path
+                    };
+                    let text = abs.to_string_lossy().to_string();
+                    cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                    self.state.status_message = Some(format!("Copied: {text}"));
+                    cx.notify();
+                }
+            }
+            TabMenuAction::CopyRelativePath => {
+                if let Some(path) = self
+                    .state
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == tab_id)
+                    .and_then(|t| t.resolved_disk_path())
+                {
+                    let rel = self.state.workspace_store.relative_path_for(&path);
+                    cx.write_to_clipboard(ClipboardItem::new_string(rel.clone()));
+                    self.state.status_message = Some(format!("Copied: {rel}"));
+                    cx.notify();
+                }
+            }
+            TabMenuAction::RevealInExplorer => {
+                let target_info = self
+                    .state
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == tab_id)
+                    .and_then(|t| t.resolved_disk_path().map(|p| (p, t.is_scope_tab())));
+                if let Some((target, is_folder)) = target_info {
+                    let bg = cx.background_executor().clone();
+                    cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                        let mut cx = cx.clone();
+                        async move {
+                            let result = bg
+                                .spawn(async move { reveal_in_os_explorer(&target, is_folder) })
+                                .await;
+                            if let Err(err) = result {
+                                let _ = this.update(&mut cx, |this, cx| {
+                                    this.state.status_message = Some(err);
+                                    cx.notify();
+                                });
+                            }
+                        }
+                    })
+                    .detach();
+                }
+            }
+        }
+    }
+}

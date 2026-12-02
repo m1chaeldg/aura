@@ -20,8 +20,69 @@ impl AuraWorkspaceView {
             "cmd:save_request" => {
                 self.dispatch_save_active_tab(false, cx);
             }
-            "cmd:close_tab" => {
+            "cmd:close_tab" | "cmd:window_close" => {
                 self.state.close_active_tab();
+            }
+            "cmd:window_close_other" => {
+                if let Some(id) = self
+                    .state
+                    .tabs
+                    .get(self.state.active_tab_index)
+                    .map(|t| t.id.clone())
+                {
+                    self.execute_tab_menu_action(&id, crate::views::TabMenuAction::CloseOther, cx);
+                }
+            }
+            "cmd:window_close_all" => {
+                self.state.close_all_tabs();
+            }
+            "cmd:window_toggle_pin" => {
+                if let Some(id) = self
+                    .state
+                    .tabs
+                    .get(self.state.active_tab_index)
+                    .map(|t| t.id.clone())
+                {
+                    self.execute_tab_menu_action(&id, crate::views::TabMenuAction::TogglePin, cx);
+                }
+            }
+            "cmd:window_copy_path" => {
+                if let Some(id) = self
+                    .state
+                    .tabs
+                    .get(self.state.active_tab_index)
+                    .map(|t| t.id.clone())
+                {
+                    self.execute_tab_menu_action(&id, crate::views::TabMenuAction::CopyPath, cx);
+                }
+            }
+            "cmd:window_copy_relative_path" => {
+                if let Some(id) = self
+                    .state
+                    .tabs
+                    .get(self.state.active_tab_index)
+                    .map(|t| t.id.clone())
+                {
+                    self.execute_tab_menu_action(
+                        &id,
+                        crate::views::TabMenuAction::CopyRelativePath,
+                        cx,
+                    );
+                }
+            }
+            "cmd:window_reveal_in_explorer" => {
+                if let Some(id) = self
+                    .state
+                    .tabs
+                    .get(self.state.active_tab_index)
+                    .map(|t| t.id.clone())
+                {
+                    self.execute_tab_menu_action(
+                        &id,
+                        crate::views::TabMenuAction::RevealInExplorer,
+                        cx,
+                    );
+                }
             }
             "cmd:export_code" => {
                 self.state.is_codegen_modal_open = true;

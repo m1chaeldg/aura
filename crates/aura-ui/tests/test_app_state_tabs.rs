@@ -59,3 +59,71 @@ fn test_top_menu_and_env_dropdown_toggles() {
     state.close_env_dropdown();
     assert!(!state.is_env_dropdown_open);
 }
+
+#[test]
+fn test_tab_pin_close_other_and_close_all() {
+    let mut state = AuraAppState::new();
+    state.tabs.clear();
+    state.new_request();
+    state.new_request();
+    state.new_request();
+    assert_eq!(state.tabs.len(), 3);
+
+    let _id0 = state.tabs[0].id.clone();
+    let id1 = state.tabs[1].id.clone();
+    let id2 = state.tabs[2].id.clone();
+
+    // Pin the third tab: it should move to index 0 (left of unpinned tabs) and stay active
+    state.select_tab(2);
+    assert_eq!(state.toggle_pin_tab(&id2), Some(true));
+    assert_eq!(state.tabs[0].id, id2);
+    assert!(state.tabs[0].is_pinned);
+    assert_eq!(state.active_tab_index, 0);
+
+    // Close Other keeping id1: id2 (pinned) and id1 (kept) remain; id0 is closed
+    state.close_other_tabs(&id1);
+    let remaining_ids: Vec<&str> = state.tabs.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(remaining_ids, vec![id2.as_str(), id1.as_str()]);
+    assert_eq!(state.tabs[state.active_tab_index].id, id1);
+
+    // Close All: only pinned tab id2 remains
+    state.close_all_tabs();
+    assert_eq!(state.tabs.len(), 1);
+    assert_eq!(state.tabs[0].id, id2);
+    assert!(state.tabs[0].is_pinned);
+
+    // Unpin id2 and close it explicitly
+    assert_eq!(state.toggle_pin_tab(&id2), Some(false));
+    assert!(!state.tabs[0].is_pinned);
+    state.close_tab(&id2);
+    assert!(state.tabs.is_empty());
+}
+
+#[test]
+fn test_tab_resolved_disk_path() {
+    use aura_core::model::{AuraRequest, HttpMethod, ParentScopeConfig};
+    use aura_ui::stores::{TabKind, WorkspaceTab};
+    use std::path::PathBuf;
+
+    let mut req_tab = WorkspaceTab::new(AuraRequest::new("Unsaved", HttpMethod::GET, ""));
+    assert_eq!(req_tab.resolved_disk_path(), None);
+
+    req_tab.file_path = Some(PathBuf::from("collection/users.aura"));
+    assert_eq!(
+        req_tab.resolved_disk_path(),
+        Some(PathBuf::from("collection/users.aura"))
+    );
+
+    let scope_tab = WorkspaceTab::from_scope_config(
+        TabKind::FolderScope {
+            path: PathBuf::from("collection/auth"),
+            collection_root: PathBuf::from("collection"),
+        },
+        "auth".to_string(),
+        &ParentScopeConfig::default(),
+    );
+    assert_eq!(
+        scope_tab.resolved_disk_path(),
+        Some(PathBuf::from("collection/auth"))
+    );
+}

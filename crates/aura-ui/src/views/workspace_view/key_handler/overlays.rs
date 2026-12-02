@@ -13,6 +13,10 @@ impl AuraWorkspaceView {
             self.state.workspace_store.close_context_menu();
             return true;
         }
+        if self.state.active_tab_context_menu.is_some() {
+            self.state.dismiss_tab_context_menu();
+            return true;
+        }
         if self.state.open_top_menu.is_some() {
             self.state.close_top_menu();
             return true;

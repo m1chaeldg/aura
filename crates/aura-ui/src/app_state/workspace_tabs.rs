@@ -871,6 +871,47 @@ impl AuraAppState {
         }
     }
 
+    /// Close all unpinned tabs except `keep_tab_id`.
+    pub fn close_other_tabs(&mut self, keep_tab_id: &str) {
+        self.execution_service.cancel();
+        crate::stores::session_store::close_other_tabs_in(
+            &mut self.tabs,
+            &mut self.active_tab_index,
+            keep_tab_id,
+        );
+    }
+
+    /// Close all unpinned tabs.
+    pub fn close_all_tabs(&mut self) {
+        self.execution_service.cancel();
+        crate::stores::session_store::close_all_tabs_in(
+            &mut self.tabs,
+            &mut self.active_tab_index,
+        );
+    }
+
+    /// Toggle pin state of `tab_id`, moving pinned tabs to the left of unpinned tabs.
+    pub fn toggle_pin_tab(&mut self, tab_id: &str) -> Option<bool> {
+        crate::stores::session_store::toggle_pin_tab_in(
+            &mut self.tabs,
+            &mut self.active_tab_index,
+            tab_id,
+        )
+    }
+
+    pub fn open_tab_context_menu(&mut self, tab_id: String, position: (f32, f32)) {
+        self.workspace_store.close_context_menu();
+        self.open_top_menu = None;
+        self.active_tab_context_menu = Some(crate::app_state::TabContextMenuState {
+            tab_id,
+            position,
+        });
+    }
+
+    pub fn dismiss_tab_context_menu(&mut self) {
+        self.active_tab_context_menu = None;
+    }
+
     /// Mark active tab as dirty or clean
     pub fn mark_active_tab_dirty(&mut self, is_dirty: bool) {
         if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {

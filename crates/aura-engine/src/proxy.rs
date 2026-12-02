@@ -349,8 +349,15 @@ async fn connect_upstream(
     }
 
     if let Some(addrs) = resolved_addrs {
-        if let Some(first) = addrs.first() {
-            return Ok(TcpStream::connect(*first).await?);
+        let mut last_err = None;
+        for addr in addrs {
+            match TcpStream::connect(*addr).await {
+                Ok(stream) => return Ok(stream),
+                Err(e) => last_err = Some(e),
+            }
+        }
+        if let Some(err) = last_err {
+            return Err(err.into());
         }
     }
     Ok(TcpStream::connect((host, port)).await?)

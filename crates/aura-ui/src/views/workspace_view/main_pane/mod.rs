@@ -42,6 +42,14 @@ impl AuraWorkspaceView {
                         this.state.close_tab(tab_id);
                         cx.notify();
                     },
+                    |this, tab_id, _window, cx| {
+                        this.state.toggle_pin_tab(tab_id);
+                        cx.notify();
+                    },
+                    |this, tab_id, pos, _window, cx| {
+                        this.state.open_tab_context_menu(tab_id.to_string(), pos);
+                        cx.notify();
+                    },
                     |this, _window, cx| {
                         this.spawn_create_new_request(cx);
                     },
