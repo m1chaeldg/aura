@@ -41,7 +41,7 @@ impl AuraWorkspaceView {
                     .workspace_store
                     .select_node(folder_path.to_path_buf());
                 this.state.toggle_folder(folder_path);
-                this.state.sync_active_collection_for_path(folder_path);
+                this.state.open_scope_tab(folder_path);
                 cx.notify();
             },
             |this, target_path, is_folder, pos, _window, cx| {
