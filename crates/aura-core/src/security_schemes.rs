@@ -261,7 +261,7 @@ pub fn md4_digest(input: &[u8]) -> [u8; 16] {
     let mut c: u32 = 0x98badcfe;
     let mut d: u32 = 0x10325476;
 
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut x = [0u32; 16];
         for (i, w) in x.iter_mut().enumerate() {
             *w = u32::from_le_bytes(chunk[i * 4..i * 4 + 4].try_into().unwrap());
