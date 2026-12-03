@@ -5,6 +5,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Sizable};
 
 pub(super) fn render_environments_section<V: 'static>(
@@ -92,6 +93,9 @@ pub(super) fn render_environments_section<V: 'static>(
             div()
                 .max_h(px(140.0))
                 .id("sidebar-envs-scroll")
+                .w_full()
+                .min_w_0()
+                .overflow_y_scrollbar()
                 .flex()
                 .flex_col()
                 .gap_0p5()

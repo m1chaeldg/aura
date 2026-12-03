@@ -146,13 +146,16 @@ impl RequestEditorView {
                 div()
                     .flex()
                     .items_center()
+                    .w_full()
+                    .min_w_0()
+                    .overflow_hidden()
                     .px_3()
                     .py_1()
                     .bg(bg_surface)
                     .border_b_1()
                     .border_color(border_color)
                     .child({
-                        let mut bar = TabBar::new("request-editor-tabs");
+                        let mut bar = TabBar::new("request-editor-tabs").menu(true);
                         let tabs = if is_scope_tab {
                             Self::scope_tabs()
                         } else {
@@ -201,22 +204,6 @@ impl RequestEditorView {
             )
             // Content Panel
             .child({
-                let is_full_height_body = matches!(
-                    request.map(|r| (r.protocol, &r.body)),
-                    Some((
-                        aura_core::model::RequestProtocol::Http,
-                        aura_core::model::BodyType::Json(_)
-                            | aura_core::model::BodyType::Xml(_)
-                            | aura_core::model::BodyType::Text(_)
-                            | aura_core::model::BodyType::Raw { .. }
-                    ))
-                );
-                let is_full_height_panel = matches!(
-                    active_tab,
-                    EditorTab::Scripts | EditorTab::Tests | EditorTab::Spec
-                ) || (active_tab == EditorTab::Body
-                    && is_full_height_body);
-
                 let content = Self::render_panel_content(
                     active_tab,
                     request,
@@ -246,27 +233,24 @@ impl RequestEditorView {
                     on_action,
                 );
 
-                if is_full_height_panel {
-                    div()
-                        .id("editor-panel-flex")
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .min_h_0()
-                        .p_4()
-                        .child(content)
-                        .into_any_element()
-                } else {
-                    div()
-                        .id("editor-panel-scroll")
-                        .flex_1()
-                        .min_h_0()
-                        .p_4()
-                        .overflow_y_scrollbar()
-                        .child(content)
-                        .into_any_element()
-                }
+                div()
+                    .id("editor-panel-scroll")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .p_4()
+                    .overflow_y_scrollbar()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .w_full()
+                            .min_h_full()
+                            .child(content),
+                    )
+                    .into_any_element()
             })
     }
 }
