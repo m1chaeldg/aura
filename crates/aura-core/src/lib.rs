@@ -11,6 +11,7 @@ pub mod grpc;
 pub mod interceptor;
 pub mod mock;
 pub mod model;
+pub mod path_params;
 pub mod security;
 pub mod security_schemes;
 pub mod soap;

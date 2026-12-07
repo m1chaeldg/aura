@@ -77,6 +77,27 @@ impl AuraWorkspaceView {
             );
         }
 
+        for (idx, p) in tab.request.path_params.iter().enumerate() {
+            inputs.ensure_input(
+                InputKey::PathParamKey(idx),
+                &p.key,
+                "Path Key",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::PathParamValue(idx),
+                &p.value,
+                "Value",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+        }
+
         for (idx, p) in tab.request.params.iter().enumerate() {
             inputs.ensure_input(
                 InputKey::ParamKey(idx),

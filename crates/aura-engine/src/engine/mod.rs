@@ -148,7 +148,13 @@ pub async fn execute_request_with_options(
         return crate::sse::execute_sse_request(req, &active_context, None).await;
     }
 
-    let mut rendered_url = crate::ensure_url_scheme(&active_context.render(&req.url), "http");
+    let rendered_template_url = active_context.render(&req.url);
+    let substituted_url = aura_core::path_params::substitute_path_params(
+        &rendered_template_url,
+        &req.path_params,
+        Some(&active_context),
+    );
+    let mut rendered_url = crate::ensure_url_scheme(&substituted_url, "http");
     let mut url_params: Vec<(String, String)> = req
         .params
         .iter()

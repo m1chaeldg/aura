@@ -337,6 +337,8 @@ pub struct AuraRequest {
     #[serde(default)]
     pub params: Vec<ParamItem>,
     #[serde(default)]
+    pub path_params: Vec<ParamItem>,
+    #[serde(default)]
     pub headers: Vec<HeaderItem>,
     #[serde(default)]
     pub variables: HashMap<String, String>,
@@ -371,6 +373,7 @@ impl AuraRequest {
             url: url.into(),
             protocol: RequestProtocol::Http,
             params: Vec::new(),
+            path_params: Vec::new(),
             headers: Vec::new(),
             variables: HashMap::new(),
             disabled_variables: HashMap::new(),
@@ -421,6 +424,27 @@ impl AuraRequest {
 
     pub fn toggle_param(&mut self, index: usize) -> Option<bool> {
         if let Some(p) = self.params.get_mut(index) {
+            p.enabled = !p.enabled;
+            Some(p.enabled)
+        } else {
+            None
+        }
+    }
+
+    pub fn add_path_param(&mut self, key: impl Into<String>, value: impl Into<String>) {
+        self.path_params.push(ParamItem::new(key, value));
+    }
+
+    pub fn remove_path_param(&mut self, index: usize) -> Option<ParamItem> {
+        if index < self.path_params.len() {
+            Some(self.path_params.remove(index))
+        } else {
+            None
+        }
+    }
+
+    pub fn toggle_path_param(&mut self, index: usize) -> Option<bool> {
+        if let Some(p) = self.path_params.get_mut(index) {
             p.enabled = !p.enabled;
             Some(p.enabled)
         } else {

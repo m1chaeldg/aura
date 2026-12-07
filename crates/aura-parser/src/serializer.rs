@@ -79,6 +79,13 @@ pub fn file_request_to_spec(req: &AuraFileRequest) -> String {
         }
     }
 
+    if !req.path_params.is_empty() {
+        out.push_str("\n[params.path]\n");
+        for (k, v) in &req.path_params {
+            out.push_str(&format!("{} = \"{}\"\n", k, v.replace('"', "\\\"")));
+        }
+    }
+
     if let Some(auth) = &req.auth {
         match auth {
             AuthConfig::Bearer { token } => {

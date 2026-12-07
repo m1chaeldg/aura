@@ -131,6 +131,8 @@ pub enum ActiveInputTarget {
     Url,
     ParamKey(usize),
     ParamValue(usize),
+    PathParamKey(usize),
+    PathParamValue(usize),
     HeaderKey(usize),
     HeaderValue(usize),
     VariableKey(usize),

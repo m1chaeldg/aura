@@ -89,6 +89,12 @@ impl AuraAppState {
             ActiveInputTarget::ParamValue(idx) => {
                 tab.request.params.get(*idx).map(|p| p.value.clone())
             }
+            ActiveInputTarget::PathParamKey(idx) => {
+                tab.request.path_params.get(*idx).map(|p| p.key.clone())
+            }
+            ActiveInputTarget::PathParamValue(idx) => {
+                tab.request.path_params.get(*idx).map(|p| p.value.clone())
+            }
             ActiveInputTarget::HeaderKey(idx) => {
                 tab.request.headers.get(*idx).map(|h| h.key.clone())
             }
@@ -277,6 +283,25 @@ impl AuraAppState {
                     apply_str_op(&mut p.value, op);
                     tab.mark_dirty(true);
                     Self::sync_params_to_url(&mut tab.request);
+                }
+            }
+            ActiveInputTarget::PathParamKey(idx) => {
+                if let Some(p) = tab.request.path_params.get_mut(idx) {
+                    let old_key = p.key.clone();
+                    apply_str_op(&mut p.key, op);
+                    let new_key = p.key.clone();
+                    tab.mark_dirty(true);
+                    tab.request.url = aura_core::path_params::rename_path_param_in_url(
+                        &tab.request.url,
+                        &old_key,
+                        &new_key,
+                    );
+                }
+            }
+            ActiveInputTarget::PathParamValue(idx) => {
+                if let Some(p) = tab.request.path_params.get_mut(idx) {
+                    apply_str_op(&mut p.value, op);
+                    tab.mark_dirty(true);
                 }
             }
             ActiveInputTarget::HeaderKey(idx) => {

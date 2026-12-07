@@ -107,7 +107,13 @@ pub async fn execute_sse_request(
     context: &TemplateContext,
     event_tx: Option<mpsc::UnboundedSender<SseEvent>>,
 ) -> Result<AuraResponse> {
-    let url = crate::ensure_url_scheme(&context.render(&req.url), "http");
+    let rendered_template_url = context.render(&req.url);
+    let substituted_url = aura_core::path_params::substitute_path_params(
+        &rendered_template_url,
+        &req.path_params,
+        Some(context),
+    );
+    let url = crate::ensure_url_scheme(&substituted_url, "http");
     let mut header_map = HeaderMap::new();
     for h in &req.headers {
         if h.enabled {

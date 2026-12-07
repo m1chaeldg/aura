@@ -763,6 +763,37 @@ impl AuraAppState {
         } else {
             req.params.clear();
         }
+        Self::sync_url_to_path_params(req);
+    }
+
+    pub fn sync_url_to_path_params(req: &mut aura_core::model::AuraRequest) {
+        let names = aura_core::path_params::extract_path_param_names(&req.url);
+        let mut new_path_params = Vec::with_capacity(names.len());
+        for name in names {
+            if let Some(existing) = req.path_params.iter().find(|p| p.key == name) {
+                new_path_params.push(existing.clone());
+            } else {
+                new_path_params.push(aura_core::model::ParamItem::new(name, String::new()));
+            }
+        }
+        req.path_params = new_path_params;
+    }
+
+    pub fn remove_path_param(&mut self, index: usize) {
+        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
+            if let Some(removed) = tab.request.remove_path_param(index) {
+                tab.request.url =
+                    aura_core::path_params::remove_path_param_from_url(&tab.request.url, &removed.key);
+                tab.mark_dirty(true);
+            }
+        }
+    }
+
+    pub fn toggle_path_param(&mut self, index: usize) {
+        if let Some(tab) = self.tabs.get_mut(self.active_tab_index) {
+            tab.request.toggle_path_param(index);
+            tab.mark_dirty(true);
+        }
     }
 
     pub fn sync_params_to_url(req: &mut aura_core::model::AuraRequest) {

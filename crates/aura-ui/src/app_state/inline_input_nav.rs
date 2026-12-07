@@ -79,6 +79,12 @@ impl AuraAppState {
                 ActiveInputTarget::ParamKey(idx) if idx > 0 => {
                     self.active_input_target = Some(ActiveInputTarget::ParamValue(idx - 1));
                 }
+                ActiveInputTarget::PathParamValue(idx) => {
+                    self.active_input_target = Some(ActiveInputTarget::PathParamKey(idx));
+                }
+                ActiveInputTarget::PathParamKey(idx) if idx > 0 => {
+                    self.active_input_target = Some(ActiveInputTarget::PathParamValue(idx - 1));
+                }
                 ActiveInputTarget::HeaderValue(idx) => {
                     self.active_input_target = Some(ActiveInputTarget::HeaderKey(idx));
                 }
@@ -126,6 +132,19 @@ impl AuraAppState {
                     self.active_input_target = Some(ActiveInputTarget::ParamValue(idx));
                 }
                 ActiveInputTarget::ParamValue(idx) => self.advance_or_add_param(idx),
+                ActiveInputTarget::PathParamKey(idx) => {
+                    self.active_input_target = Some(ActiveInputTarget::PathParamValue(idx));
+                }
+                ActiveInputTarget::PathParamValue(idx) => {
+                    let len = self
+                        .tabs
+                        .get(self.active_tab_index)
+                        .map(|t| t.request.path_params.len())
+                        .unwrap_or(0);
+                    if idx + 1 < len {
+                        self.active_input_target = Some(ActiveInputTarget::PathParamKey(idx + 1));
+                    }
+                }
                 ActiveInputTarget::HeaderKey(idx) => {
                     self.active_input_target = Some(ActiveInputTarget::HeaderValue(idx));
                 }
@@ -195,6 +214,9 @@ impl AuraAppState {
                 self.active_input_target = Some(ActiveInputTarget::ParamValue(idx));
             }
             ActiveInputTarget::ParamValue(idx) => self.advance_or_add_param(idx),
+            ActiveInputTarget::PathParamKey(idx) => {
+                self.active_input_target = Some(ActiveInputTarget::PathParamValue(idx));
+            }
             ActiveInputTarget::HeaderKey(idx) => {
                 self.active_input_target = Some(ActiveInputTarget::HeaderValue(idx));
             }

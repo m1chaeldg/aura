@@ -224,6 +224,14 @@ impl CstDocument {
                             }
                         }
                     }
+                    "params.path" => {
+                        for sub in &table.items {
+                            if let CstTableItem::KeyValue(kv) = sub {
+                                req.path_params
+                                    .insert(kv.key.clone(), kv.value.as_str().to_string());
+                            }
+                        }
+                    }
                     "auth" => {
                         let mut kv_map: std::collections::HashMap<String, String> =
                             std::collections::HashMap::new();

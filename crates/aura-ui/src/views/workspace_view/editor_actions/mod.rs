@@ -68,6 +68,12 @@ impl AuraWorkspaceView {
                 self.state
                     .set_active_input(Some(crate::app_state::ActiveInputTarget::ParamKey(idx)));
             }
+            RequestEditorAction::TogglePathParam(idx) => {
+                self.state.toggle_path_param(idx);
+            }
+            RequestEditorAction::RemovePathParam(idx) => {
+                self.state.remove_path_param(idx);
+            }
             RequestEditorAction::SetBodyType(name) => {
                 self.state.set_body_type(name);
                 self.state.close_body_format_dropdown();

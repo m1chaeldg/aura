@@ -125,7 +125,10 @@ impl RequestEditorView {
             .map(|r| r.headers.iter().filter(|h| h.enabled).count())
             .unwrap_or(0);
         let params_count = request
-            .map(|r| r.params.iter().filter(|p| p.enabled).count())
+            .map(|r| {
+                r.params.iter().filter(|p| p.enabled).count()
+                    + r.path_params.iter().filter(|p| p.enabled).count()
+            })
             .unwrap_or(0);
         let body_name = request.map(|r| r.body.type_name()).unwrap_or("None");
         let auth_name = request.map(|r| r.auth.type_name()).unwrap_or("Inherit");

@@ -56,6 +56,8 @@ pub struct AuraFileRequest {
     pub headers: IndexMap<String, String>,
     pub auth: Option<AuthConfig>,
     pub query_params: IndexMap<String, String>,
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub path_params: IndexMap<String, String>,
     #[serde(default)]
     pub variables: IndexMap<String, String>,
     pub flow: Option<FlowControl>,
@@ -85,6 +87,7 @@ impl Default for AuraFileRequest {
             headers: IndexMap::new(),
             auth: None,
             query_params: IndexMap::new(),
+            path_params: IndexMap::new(),
             variables: IndexMap::new(),
             flow: None,
             body: BodyType::None,
@@ -139,6 +142,20 @@ impl From<AuraFileRequest> for AuraRequest {
             })
             .collect();
 
+        let path_params = r
+            .path_params
+            .into_iter()
+            .map(|(k, v)| {
+                let (key, enabled) = split_tilde_key(k);
+                ParamItem {
+                    key,
+                    value: v,
+                    enabled,
+                    description: None,
+                }
+            })
+            .collect();
+
         let mut variables = HashMap::new();
         let mut disabled_variables = HashMap::new();
         for (k, v) in r.variables {
@@ -180,6 +197,7 @@ impl From<AuraFileRequest> for AuraRequest {
             url: r.url,
             protocol: r.protocol.unwrap_or_default(),
             params,
+            path_params,
             headers,
             variables,
             disabled_variables,
@@ -212,6 +230,11 @@ impl From<AuraRequest> for AuraFileRequest {
         let mut query_params = IndexMap::new();
         for p in req.params {
             query_params.insert(encode_tilde_key(p.key, p.enabled), p.value);
+        }
+
+        let mut path_params = IndexMap::new();
+        for p in req.path_params {
+            path_params.insert(encode_tilde_key(p.key, p.enabled), p.value);
         }
 
         let mut variables = IndexMap::new();
@@ -267,6 +290,7 @@ impl From<AuraRequest> for AuraFileRequest {
             headers,
             auth,
             query_params,
+            path_params,
             variables,
             flow: req.flow,
             body: req.body,

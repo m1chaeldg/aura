@@ -24,6 +24,9 @@ pub enum RequestEditorAction {
     AddParamDirect,
     FocusParamKey(usize),
     FocusParamVal(usize),
+    // Path Params
+    TogglePathParam(usize),
+    RemovePathParam(usize),
     // Body
     SetBodyType(&'static str),
     ToggleBodyFormatDropdown,

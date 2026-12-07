@@ -62,7 +62,11 @@ fn prepare_request(req: &AuraRequest, ctx: Option<&TemplateContext>) -> Prepared
         None => s.to_string(),
     };
 
-    let raw_url = render(&req.url);
+    let raw_url = crate::path_params::substitute_path_params(
+        &render(&req.url),
+        &req.path_params,
+        ctx,
+    );
     let mut url_params: Vec<(String, String)> = req
         .params
         .iter()

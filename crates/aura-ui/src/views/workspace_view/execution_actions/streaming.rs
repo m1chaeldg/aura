@@ -19,7 +19,12 @@ impl AuraWorkspaceView {
                 .entry(k.clone())
                 .or_insert_with(|| v.clone());
         }
-        let url = ctx.render(&request.url);
+        let rendered_url = ctx.render(&request.url);
+        let url = aura_core::path_params::substitute_path_params(
+            &rendered_url,
+            &request.path_params,
+            Some(&ctx),
+        );
         let mut headers: Vec<(String, String)> = request
             .headers
             .iter()
