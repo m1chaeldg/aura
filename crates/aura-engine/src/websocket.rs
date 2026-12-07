@@ -113,7 +113,8 @@ pub async fn connect_websocket(
     mpsc::UnboundedSender<WsCommand>,
     mpsc::UnboundedReceiver<WsEvent>,
 )> {
-    let parsed = url::Url::parse(url_str)?;
+    let normalized_url = crate::ensure_url_scheme(url_str, "ws");
+    let parsed = url::Url::parse(&normalized_url)?;
     let scheme = parsed.scheme().to_ascii_lowercase();
     let is_tls = match scheme.as_str() {
         "wss" | "https" => true,

@@ -125,3 +125,37 @@ async fn test_execute_request_pre_script_error_returns_status_zero() {
     assert_eq!(resp.script_errors.len(), 1);
     assert!(resp.script_errors[0].message.contains("boom"));
 }
+
+#[tokio::test]
+async fn test_execute_request_autoprefixes_missing_http_scheme() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("local_addr");
+    let server = tokio::spawn(async move {
+        if let Ok((mut stream, _)) = listener.accept().await {
+            let mut buf = vec![0u8; 4096];
+            let _ = stream.read(&mut buf).await;
+            let body = r#"{"ok":true}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(resp.as_bytes()).await;
+            let _ = stream.shutdown().await;
+        }
+    });
+
+    // Omit `http://` intentionally — engine should auto-prefix `http://` without mutating `req.url`.
+    let raw_url = format!("{addr}/ping");
+    let req = AuraRequest::new("No Scheme", HttpMethod::GET, raw_url.clone());
+
+    let resp = execute_request(&req, &TemplateContext::default())
+        .await
+        .expect("execute_request without scheme should auto-prefix http://");
+    assert_eq!(resp.status, 200);
+    assert_eq!(req.url, raw_url);
+    server.abort();
+}

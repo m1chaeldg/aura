@@ -55,3 +55,75 @@ pub use vaults::{
     test_keepass_connection, AwsVaultProfile, HashiCorpVaultProfile, KeePassProfile, VaultConfig,
 };
 pub use websocket::{connect_websocket, WsCommand, WsEvent};
+
+/// Ensure a rendered URL has a scheme (`http://`, `https://`, `ws://`, etc.).
+///
+/// Empty or whitespace-only inputs are returned as an empty string so callers
+/// can still surface validation errors. Inputs that already contain `://` are
+/// returned trimmed and unchanged; protocol-relative inputs (`//host/path`)
+/// receive `{default_scheme}:`; all other inputs are prefixed with
+/// `{default_scheme}://`.
+pub fn ensure_url_scheme(raw_url: &str, default_scheme: &str) -> String {
+    let trimmed = raw_url.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if trimmed.contains("://") {
+        return trimmed.to_string();
+    }
+    if trimmed.starts_with("//") {
+        return format!("{default_scheme}:{trimmed}");
+    }
+    format!("{default_scheme}://{trimmed}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ensure_url_scheme;
+
+    #[test]
+    fn ensure_url_scheme_prefixes_missing_scheme() {
+        assert_eq!(
+            ensure_url_scheme("example.com/api", "http"),
+            "http://example.com/api"
+        );
+        assert_eq!(
+            ensure_url_scheme("  localhost:8080/v1  ", "http"),
+            "http://localhost:8080/v1"
+        );
+        assert_eq!(
+            ensure_url_scheme("127.0.0.1:3000", "ws"),
+            "ws://127.0.0.1:3000"
+        );
+    }
+
+    #[test]
+    fn ensure_url_scheme_preserves_existing_schemes() {
+        assert_eq!(
+            ensure_url_scheme("https://example.com/api", "http"),
+            "https://example.com/api"
+        );
+        assert_eq!(
+            ensure_url_scheme("http://localhost:3000", "http"),
+            "http://localhost:3000"
+        );
+        assert_eq!(
+            ensure_url_scheme("wss://echo.websocket.org", "ws"),
+            "wss://echo.websocket.org"
+        );
+        assert_eq!(
+            ensure_url_scheme("grpcs://grpc.example.com:443", "http"),
+            "grpcs://grpc.example.com:443"
+        );
+    }
+
+    #[test]
+    fn ensure_url_scheme_handles_protocol_relative_and_empty() {
+        assert_eq!(
+            ensure_url_scheme("//example.com/api", "http"),
+            "http://example.com/api"
+        );
+        assert_eq!(ensure_url_scheme("", "http"), "");
+        assert_eq!(ensure_url_scheme("   ", "http"), "");
+    }
+}

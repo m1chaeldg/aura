@@ -22,12 +22,13 @@ async fn open_h2_client(
     url_str: &str,
     verify_ssl: bool,
 ) -> Result<(h2::client::SendRequest<Bytes>, url::Url)> {
-    let normalized = if url_str.starts_with("grpcs://") {
-        url_str.replacen("grpcs://", "https://", 1)
-    } else if url_str.starts_with("grpc://") {
-        url_str.replacen("grpc://", "http://", 1)
+    let with_scheme = crate::ensure_url_scheme(url_str, "http");
+    let normalized = if with_scheme.starts_with("grpcs://") {
+        with_scheme.replacen("grpcs://", "https://", 1)
+    } else if with_scheme.starts_with("grpc://") {
+        with_scheme.replacen("grpc://", "http://", 1)
     } else {
-        url_str.to_string()
+        with_scheme
     };
     let parsed = url::Url::parse(&normalized)?;
     let is_tls = parsed.scheme().eq_ignore_ascii_case("https");
