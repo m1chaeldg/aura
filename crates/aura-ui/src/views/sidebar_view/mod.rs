@@ -72,6 +72,7 @@ impl SidebarView {
         on_toggle_folder: impl Fn(&mut V, &std::path::Path, &mut Window, &mut Context<V>)
             + 'static
             + Copy,
+        on_set_all_expanded: impl Fn(&mut V, bool, &mut Window, &mut Context<V>) + 'static + Copy,
         on_context_menu: impl Fn(&mut V, &std::path::Path, bool, (f32, f32), &mut Window, &mut Context<V>)
             + 'static
             + Copy,
@@ -304,15 +305,46 @@ impl SidebarView {
                     .child(SidebarHeader::new().child(header_div)),
             )
             .child(
-                div()
+                h_flex()
                     .flex_shrink_0()
+                    .items_center()
+                    .justify_between()
                     .px_3()
                     .pt_2()
                     .pb_1()
-                    .text_xs()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(text_muted)
-                    .child("COLLECTIONS"),
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(text_muted)
+                            .child("COLLECTIONS"),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_0p5()
+                            .child(
+                                Button::new("sidebar-expand-all-btn")
+                                    .icon(icon(IconName::ChevronsUpDown))
+                                    .xsmall()
+                                    .ghost()
+                                    .rounded(ButtonRounded::Small)
+                                    .tooltip("Expand All")
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        on_set_all_expanded(this, true, window, cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("sidebar-collapse-all-btn")
+                                    .icon(icon(IconName::ChevronsDownUp))
+                                    .xsmall()
+                                    .ghost()
+                                    .rounded(ButtonRounded::Small)
+                                    .tooltip("Collapse All")
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        on_set_all_expanded(this, false, window, cx);
+                                    })),
+                            ),
+                    ),
             )
             .child(
                 div()

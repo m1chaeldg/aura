@@ -476,6 +476,11 @@ impl WorkspaceStore {
         toggle_folder_recursive(&mut self.tree, path);
     }
 
+    /// Sets the expanded/collapsed state for all folders in the workspace tree.
+    pub fn set_all_folders_expanded(&mut self, expanded: bool) {
+        set_all_folders_expanded_recursive(&mut self.tree, expanded);
+    }
+
     /// Renames a node and updates descendant paths if it is a directory.
     pub fn apply_rename(&mut self, old_path: &Path, new_path: &Path, new_name: &str) {
         rename_node_recursive(&mut self.tree, old_path, new_path, new_name);
@@ -679,6 +684,20 @@ fn toggle_folder_recursive(nodes: &mut [WorkspaceTreeNode], target: &Path) -> bo
         }
     }
     false
+}
+
+fn set_all_folders_expanded_recursive(nodes: &mut [WorkspaceTreeNode], expanded: bool) {
+    for node in nodes {
+        if let WorkspaceTreeNode::Folder {
+            is_expanded,
+            children,
+            ..
+        } = node
+        {
+            *is_expanded = expanded;
+            set_all_folders_expanded_recursive(children, expanded);
+        }
+    }
 }
 
 fn rename_node_recursive(

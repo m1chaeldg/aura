@@ -261,6 +261,16 @@ impl AuraAppState {
                 "Show or hide workspace tree",
             ),
             (
+                "cmd:expand_all",
+                "View: Expand All Folders",
+                "Expand all folders in the sidebar tree",
+            ),
+            (
+                "cmd:collapse_all",
+                "View: Collapse All Folders",
+                "Collapse all folders in the sidebar tree",
+            ),
+            (
                 "cmd:cookies",
                 "Tools: Cookie Jar Manager",
                 "Inspect, edit, and clear cookies",

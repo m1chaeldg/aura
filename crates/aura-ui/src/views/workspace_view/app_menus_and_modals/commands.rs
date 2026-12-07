@@ -129,6 +129,12 @@ impl AuraWorkspaceView {
             "cmd:toggle_sidebar" => {
                 self.state.toggle_sidebar();
             }
+            "cmd:expand_all" => {
+                self.state.expand_all_folders();
+            }
+            "cmd:collapse_all" => {
+                self.state.collapse_all_folders();
+            }
             "cmd:toggle_layout" => {
                 self.state.toggle_orientation();
                 self.save_preferences_sync();

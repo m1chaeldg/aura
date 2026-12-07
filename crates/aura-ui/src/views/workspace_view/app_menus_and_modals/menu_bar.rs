@@ -36,6 +36,8 @@ impl AuraWorkspaceView {
         ];
         let view_items = vec![
             ("cmd:toggle_sidebar", "Toggle Sidebar".to_string()),
+            ("cmd:expand_all", "Expand All Folders".to_string()),
+            ("cmd:collapse_all", "Collapse All Folders".to_string()),
             (
                 "cmd:toggle_layout",
                 format!(

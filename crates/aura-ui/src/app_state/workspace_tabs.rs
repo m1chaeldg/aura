@@ -17,6 +17,16 @@ impl AuraAppState {
         self.workspace_store.toggle_folder_expanded(path);
     }
 
+    /// Collapses all folders in the sidebar workspace tree.
+    pub fn collapse_all_folders(&mut self) {
+        self.workspace_store.set_all_folders_expanded(false);
+    }
+
+    /// Expands all folders in the sidebar workspace tree.
+    pub fn expand_all_folders(&mut self) {
+        self.workspace_store.set_all_folders_expanded(true);
+    }
+
     /// Opens a workspace directory or manifest file, saving it to preferences and initializing the store tree.
     pub fn open_workspace_sync(&mut self, root: &Path) -> anyhow::Result<()> {
         if aura_sync::is_workspace_manifest_path(root) {

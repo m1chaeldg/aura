@@ -257,6 +257,16 @@ impl AuraWorkspaceView {
                 self.state.request_delete(target);
                 cx.notify();
             }
+
+            SidebarMenuAction::ExpandAll => {
+                self.state.expand_all_folders();
+                cx.notify();
+            }
+
+            SidebarMenuAction::CollapseAll => {
+                self.state.collapse_all_folders();
+                cx.notify();
+            }
         }
     }
 

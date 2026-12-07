@@ -11,6 +11,8 @@ use gpui_kit::component::{h_flex, ActiveTheme as _, Sizable as _, ThemeStyled as
 pub enum SidebarMenuAction {
     NewRequest,
     NewFolder,
+    ExpandAll,
+    CollapseAll,
     ManageEnvironments,
     ParentSettings,
     Duplicate,
@@ -137,6 +139,27 @@ impl ContextMenuView {
                             on_action,
                         ))
                     })
+                    .child(Separator::horizontal().my_1())
+                    .child(Self::render_menu_item(
+                        "Expand All",
+                        IconName::ChevronsUpDown,
+                        None,
+                        false,
+                        false,
+                        SidebarMenuAction::ExpandAll,
+                        cx,
+                        on_action,
+                    ))
+                    .child(Self::render_menu_item(
+                        "Collapse All",
+                        IconName::ChevronsDownUp,
+                        None,
+                        false,
+                        false,
+                        SidebarMenuAction::CollapseAll,
+                        cx,
+                        on_action,
+                    ))
                     .child(Separator::horizontal().my_1())
                     .child(Self::render_menu_item(
                         "Duplicate",

@@ -329,3 +329,99 @@ async fn test_move_to_dialog_workflow() {
     state.cancel_move_to();
     assert!(state.move_to_dialog.is_none());
 }
+
+#[test]
+fn test_collapse_and_expand_all_folders_recursively() {
+    use aura_core::model::HttpMethod;
+    use aura_ui::stores::workspace_store::WorkspaceTreeNode;
+
+    let mut state = AuraAppState::new();
+    state.workspace_store.tree = vec![
+        WorkspaceTreeNode::Folder {
+            name: "Users".to_string(),
+            path: PathBuf::from("/ws/Users"),
+            is_expanded: true,
+            children: vec![
+                WorkspaceTreeNode::Folder {
+                    name: "Admin".to_string(),
+                    path: PathBuf::from("/ws/Users/Admin"),
+                    is_expanded: true,
+                    children: vec![WorkspaceTreeNode::Request {
+                        name: "ListAdmins.aura".to_string(),
+                        path: PathBuf::from("/ws/Users/Admin/ListAdmins.aura"),
+                        method: HttpMethod::GET,
+                    }],
+                },
+                WorkspaceTreeNode::Request {
+                    name: "GetUsers.aura".to_string(),
+                    path: PathBuf::from("/ws/Users/GetUsers.aura"),
+                    method: HttpMethod::GET,
+                },
+            ],
+        },
+        WorkspaceTreeNode::Folder {
+            name: "Auth".to_string(),
+            path: PathBuf::from("/ws/Auth"),
+            is_expanded: false,
+            children: vec![],
+        },
+    ];
+
+    state.collapse_all_folders();
+    match &state.workspace_store.tree[0] {
+        WorkspaceTreeNode::Folder {
+            is_expanded,
+            children,
+            ..
+        } => {
+            assert!(!*is_expanded, "Root folder should be collapsed");
+            match &children[0] {
+                WorkspaceTreeNode::Folder { is_expanded, .. } => {
+                    assert!(!*is_expanded, "Nested folder should be collapsed");
+                }
+                _ => panic!("Expected nested folder"),
+            }
+        }
+        _ => panic!("Expected folder"),
+    }
+    match &state.workspace_store.tree[1] {
+        WorkspaceTreeNode::Folder { is_expanded, .. } => {
+            assert!(!*is_expanded, "Second root folder should remain collapsed");
+        }
+        _ => panic!("Expected folder"),
+    }
+
+    state.expand_all_folders();
+    match &state.workspace_store.tree[0] {
+        WorkspaceTreeNode::Folder {
+            is_expanded,
+            children,
+            ..
+        } => {
+            assert!(*is_expanded, "Root folder should be expanded");
+            match &children[0] {
+                WorkspaceTreeNode::Folder { is_expanded, .. } => {
+                    assert!(*is_expanded, "Nested folder should be expanded");
+                }
+                _ => panic!("Expected nested folder"),
+            }
+        }
+        _ => panic!("Expected folder"),
+    }
+    match &state.workspace_store.tree[1] {
+        WorkspaceTreeNode::Folder { is_expanded, .. } => {
+            assert!(*is_expanded, "Second root folder should be expanded");
+        }
+        _ => panic!("Expected folder"),
+    }
+}
+
+#[test]
+fn test_command_palette_includes_collapse_and_expand_all() {
+    let mut state = AuraAppState::new();
+    state.command_palette_search = "Folders".to_string();
+    let items = state.filtered_palette_items();
+    let ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+    assert!(ids.contains(&"cmd:expand_all"));
+    assert!(ids.contains(&"cmd:collapse_all"));
+}

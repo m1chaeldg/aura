@@ -55,3 +55,13 @@ fn test_sidebar_context_menu_includes_reveal_and_copy_relative_path() {
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     assert_eq!(label, "Open Containing Folder");
 }
+
+#[test]
+fn test_sidebar_context_menu_includes_expand_and_collapse_all() {
+    use aura_ui::views::context_menu_view::SidebarMenuAction;
+    assert_eq!(format!("{:?}", SidebarMenuAction::ExpandAll), "ExpandAll");
+    assert_eq!(
+        format!("{:?}", SidebarMenuAction::CollapseAll),
+        "CollapseAll"
+    );
+}

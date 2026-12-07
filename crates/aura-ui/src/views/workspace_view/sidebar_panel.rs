@@ -44,6 +44,14 @@ impl AuraWorkspaceView {
                 this.state.open_scope_tab(folder_path);
                 cx.notify();
             },
+            |this, expanded, _window, cx| {
+                if expanded {
+                    this.state.expand_all_folders();
+                } else {
+                    this.state.collapse_all_folders();
+                }
+                cx.notify();
+            },
             |this, target_path, is_folder, pos, _window, cx| {
                 this.state
                     .workspace_store
