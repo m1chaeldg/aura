@@ -1,10 +1,24 @@
 //! Shared GPUI Kit Design Guide theme helpers and semantic mappings for Aura.
 
 use aura_core::model::{HttpMethod, RequestProtocol};
-use gpui::{App, Hsla};
+use gpui::{App, Hsla, Image, ImageFormat};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::tag::TagVariant;
 use gpui_kit::component::{ActiveTheme as _, ColorName, Icon};
+use std::sync::{Arc, OnceLock};
+
+/// Returns the embedded Aura application icon image, cached across renders.
+pub fn app_icon() -> Arc<Image> {
+    static APP_ICON: OnceLock<Arc<Image>> = OnceLock::new();
+    APP_ICON
+        .get_or_init(|| {
+            Arc::new(Image::from_bytes(
+                ImageFormat::Png,
+                include_bytes!("../../../assets/aura.png").to_vec(),
+            ))
+        })
+        .clone()
+}
 
 /// Builds a GPUI Kit `Icon` from the full bundled Lucide icon catalog.
 pub fn icon(name: IconName) -> Icon {

@@ -541,6 +541,7 @@ dependencies = [
  "aura-scripting",
  "aura-sync",
  "aura-ui",
+ "embed-resource",
  "gpui-kit",
  "gpui-pre",
  "serde_json",

@@ -45,6 +45,11 @@ impl AuraWorkspaceView {
                                 });
                             }),
                     )
+                    .child(
+                        img(crate::theme::app_icon())
+                            .size_5()
+                            .rounded_xs(),
+                    )
                     .child(Tag::primary().small().child("Aura"))
                     .child(self.render_top_menu_bar(cx))
                     .when_some(self.state.update_available.as_ref(), |el, info| {

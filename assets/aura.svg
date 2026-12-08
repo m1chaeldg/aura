@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#27272a"/>
+      <stop offset="100%" stop-color="#1d1d1f"/>
+    </linearGradient>
+    <radialGradient id="aura-glow" cx="50%" cy="48%" r="44%">
+      <stop offset="0%" stop-color="#0071e3" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#0071e3" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="15" y="15" width="226" height="226" rx="56" fill="url(#bg-grad)" stroke="#48484e" stroke-width="2"/>
+  <rect x="15" y="15" width="226" height="226" rx="56" fill="url(#aura-glow)"/>
+  <path d="M 60 88 A 77 77 0 0 1 196 88" fill="none" stroke="#2997ff" stroke-opacity="0.45" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 196 158 A 77 77 0 0 1 60 158" fill="none" stroke="#0066cc" stroke-opacity="0.38" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 64 195 L 128 59 L 192 195" fill="none" stroke="#f5f7fa" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 87 151 L 113 151 L 128 131 L 143 151 L 169 151" fill="none" stroke="#2997ff" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="128" cy="59" r="5.5" fill="#2997ff"/>
+</svg>
