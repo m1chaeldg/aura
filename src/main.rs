@@ -5,7 +5,7 @@
 use anyhow::Result;
 use aura::logging::init_system_logging;
 use aura::ui::AuraWorkspaceView;
-use gpui::WindowOptions;
+use gpui::{Bounds, WindowBounds, WindowOptions, px, size};
 use gpui_kit::AppContext as _;
 
 mod cli_load;
@@ -51,7 +51,14 @@ fn aura_main() -> Result<()> {
     let app = gpui_kit::application().with_assets(gpui_kit::assets::AllAssets);
     app.run(|cx| {
         aura_ui::init_kit(cx);
-        let window_options = WindowOptions::default();
+        let window_options = WindowOptions {
+            window_bounds: Some(WindowBounds::Maximized(Bounds::centered(
+                None,
+                size(px(1280.0), px(800.0)),
+                cx,
+            ))),
+            ..WindowOptions::default()
+        };
 
         let _ = gpui_kit::open_window(window_options, cx, |_, cx| cx.new(AuraWorkspaceView::new));
     });
