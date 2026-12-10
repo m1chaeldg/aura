@@ -22,16 +22,15 @@ impl AuraAppState {
             return;
         }
         self.environments = envs;
-        let col_env_id = self
-            .workspace_store
-            .active_collection()
-            .and_then(|c| c.active_environment_id.clone());
-        if col_env_id.is_some() {
-            self.active_environment_id = col_env_id;
+        if let Some(col) = self.workspace_store.active_collection() {
+            self.active_environment_id = col.active_environment_id.clone();
         }
         if let Some(active_id) = &self.active_environment_id {
             if !self.environments.iter().any(|(_, e)| &e.id == active_id) {
                 self.active_environment_id = None;
+                if let Some(col) = self.workspace_store.active_collection_mut() {
+                    col.active_environment_id = None;
+                }
             }
         }
     }
@@ -419,6 +418,7 @@ impl AuraAppState {
         self.revealed_env_secret_rows.clear();
         self.reload_environments_from_workspace();
 
+        let mut activated_id: Option<String> = None;
         let mut saved_name = String::new();
         if let Some(ref mut ed) = self.environment_editor {
             if let Some((_, matched)) = self.environments.iter().find(|(p, _)| p == &saved_path) {
@@ -428,13 +428,16 @@ impl AuraAppState {
                 }
                 ed.selected_id = matched.id.clone();
                 if was_active || self.active_environment_id.is_none() {
-                    self.active_environment_id = Some(matched.id.clone());
+                    activated_id = Some(matched.id.clone());
                 }
             } else if let Some(draft) = ed.current() {
                 saved_name = draft.profile.name.clone();
             }
             ed.confirm_close = false;
             ed.last_saved_message = Some(format!("Saved '{saved_name}'"));
+        }
+        if let Some(id) = activated_id {
+            self.set_active_environment(Some(id));
         }
         self.status_message = Some(format!("Saved environment '{saved_name}'"));
         Ok(())
@@ -477,6 +480,7 @@ impl AuraAppState {
         self.revealed_env_secret_rows.clear();
         self.reload_environments_from_workspace();
 
+        let mut activated_id: Option<String> = None;
         if let Some(ref mut ed) = self.environment_editor {
             for (old_id, path) in saved_paths {
                 if let Some((_, matched)) = self.environments.iter().find(|(p, _)| p == &path) {
@@ -487,14 +491,17 @@ impl AuraAppState {
                         ed.selected_id = matched.id.clone();
                     }
                     if self.active_environment_id.as_deref() == Some(old_id.as_str())
-                        || self.active_environment_id.is_none()
+                        || (self.active_environment_id.is_none() && activated_id.is_none())
                     {
-                        self.active_environment_id = Some(matched.id.clone());
+                        activated_id = Some(matched.id.clone());
                     }
                 }
             }
             ed.confirm_close = false;
             ed.last_saved_message = Some(format!("Saved {saved_count} environment(s)"));
+        }
+        if let Some(id) = activated_id {
+            self.set_active_environment(Some(id));
         }
         self.status_message = Some(format!("Saved {saved_count} environment(s)"));
         Ok(())
@@ -635,7 +642,7 @@ impl AuraAppState {
     /// Applies post-deletion state updates after `WorkspaceService::delete_file` completes.
     pub fn apply_deleted_environment(&mut self, id: &str, name: &str) {
         if self.active_environment_id.as_deref() == Some(id) {
-            self.active_environment_id = None;
+            self.set_active_environment(None);
         }
         self.reload_environments_from_workspace();
         self.status_message = Some(format!("Deleted environment '{name}'"));

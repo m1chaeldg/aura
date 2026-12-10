@@ -26,6 +26,14 @@ impl AuraWorkspaceView {
             let _confirm_close = env_ed.confirm_close;
             let last_saved_msg = env_ed.last_saved_message.clone();
             let active_env_id = self.state.active_environment_id.clone();
+            let modal_title = self
+                .state
+                .workspace_store
+                .active_collection()
+                .map(|c| c.name.trim())
+                .filter(|n| !n.is_empty())
+                .map(|n| format!("Environment Manager — {n}"))
+                .unwrap_or_else(|| "Environment Manager".to_string());
             let view_close = cx.entity().clone();
             let border = cx.theme().border;
             let primary_color = cx.theme().primary;
@@ -42,7 +50,7 @@ impl AuraWorkspaceView {
             el.child(
                 Dialog::new(cx)
                     .w(px(860.0))
-                    .title("Environment Manager")
+                    .title(modal_title)
                     .on_close(move |_, _window, app| {
                         view_close.update(app, |this, cx| {
                             this.state.request_close_environment_editor();

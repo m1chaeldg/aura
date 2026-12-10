@@ -51,7 +51,7 @@ impl AuraAppState {
             name: metadata.name.clone(),
             root_path: root.to_path_buf(),
             metadata: metadata.clone(),
-            active_environment_id: self.active_environment_id.clone(),
+            active_environment_id: None,
             settings: scope_configs
                 .get(root)
                 .map(|c| c.settings.clone())

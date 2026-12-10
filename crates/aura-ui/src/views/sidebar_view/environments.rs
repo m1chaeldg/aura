@@ -24,11 +24,21 @@ pub(super) fn render_environments_section<V: 'static>(
 
     let has_clip = state.clipboard_environment.is_some();
     let active_env_id = state.active_environment_id.clone();
+    let active_col_name = state
+        .workspace_store
+        .active_collection()
+        .map(|c| c.name.trim())
+        .filter(|n| !n.is_empty())
+        .map(str::to_string);
     let envs: Vec<(String, String, usize)> = state
         .environments
         .iter()
         .map(|(_, e)| (e.id.clone(), e.name.clone(), e.variables.len()))
         .collect();
+    let env_header_label = match active_col_name {
+        Some(col_name) => format!("ENVIRONMENTS · {} ({})", col_name, envs.len()),
+        None => format!("ENVIRONMENTS ({})", envs.len()),
+    };
 
     div()
         .flex_shrink_0()
@@ -50,7 +60,8 @@ pub(super) fn render_environments_section<V: 'static>(
                         .text_xs()
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_color(text_muted)
-                        .child(format!("ENVIRONMENTS ({})", envs.len())),
+                        .truncate()
+                        .child(env_header_label),
                 )
                 .child(
                     div()

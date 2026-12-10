@@ -296,13 +296,14 @@ pub fn persist_imported_bundle_to_disk(
         collection_dir = Some(target_dir);
     }
 
+    let env_target_dir = collection_dir.as_deref().unwrap_or(workspace_root);
     let mut env_names: HashSet<String> = existing_env_names.iter().cloned().collect();
     let mut env_count = 0usize;
     for env in &bundle.environments {
         let mut deduped = env.clone();
         deduped.name = deduplicate_name(&env.name, &env_names);
         env_names.insert(deduped.name.clone());
-        aura_sync::environment::save_environment_to_dir(workspace_root, &deduped, None)?;
+        aura_sync::environment::save_environment_to_dir(env_target_dir, &deduped, None)?;
         env_count += 1;
     }
 
