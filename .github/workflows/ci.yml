@@ -11,6 +11,9 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+permissions:
+  contents: read
+
 jobs:
   check:
     name: Check & Test (${{ matrix.os_label }})
@@ -68,3 +71,200 @@ jobs:
 
       - name: Run workspace tests
         run: cargo test --workspace
+
+  build:
+    name: Build (${{ matrix.os_label }})
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_label: Linux (x86_64)
+            runner: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            asset_name: aura-linux-x86_64
+            ext: tar.gz
+            bin_name: aura
+          - os_label: Windows (x86_64)
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset_name: aura-windows-x86_64
+            ext: zip
+            bin_name: aura.exe
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version (Nerdbank.GitVersioning)
+        id: nbgv
+        uses: dotnet/nbgv@v0.5.2
+
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxcb1-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libwayland-dev \
+            libfontconfig1-dev \
+            libfreetype6-dev \
+            libvulkan-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxrandr-dev \
+            libdbus-1-dev
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Apply NBGV version to Cargo.toml
+        shell: bash
+        run: |
+          sed -i.bak -E "s/^version = \"[^\"]+\"/version = \"${{ steps.nbgv.outputs.SemVer2 }}\"/" Cargo.toml
+          rm -f Cargo.toml.bak
+
+      - name: Build release binary
+        run: cargo build --release --bin aura --target ${{ matrix.target }}
+
+      - name: Package release archive (macOS & Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          STAGE_DIR="stage/${{ matrix.asset_name }}"
+          mkdir -p "${STAGE_DIR}/docs"
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin_name }}" "${STAGE_DIR}/"
+          chmod +x "${STAGE_DIR}/${{ matrix.bin_name }}"
+          cp README.md CHANGELOG.md LICENSE "${STAGE_DIR}/"
+          cp -r docs/* "${STAGE_DIR}/docs/"
+          mkdir -p dist
+          tar -czf "dist/${{ matrix.asset_name }}.tar.gz" -C stage "${{ matrix.asset_name }}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            (cd dist && sha256sum "${{ matrix.asset_name }}.tar.gz" > "${{ matrix.asset_name }}.tar.gz.sha256")
+          else
+            (cd dist && shasum -a 256 "${{ matrix.asset_name }}.tar.gz" > "${{ matrix.asset_name }}.tar.gz.sha256")
+          fi
+
+      - name: Package release archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $stageDir = "stage/${{ matrix.asset_name }}"
+          New-Item -ItemType Directory -Force -Path "$stageDir/docs" | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin_name }}" "$stageDir/"
+          Copy-Item "README.md", "CHANGELOG.md", "LICENSE" "$stageDir/"
+          Copy-Item -Recurse "docs/*" "$stageDir/docs/"
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          $zipPath = "dist/${{ matrix.asset_name }}.zip"
+          Compress-Archive -Path "$stageDir" -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          "$hash  ${{ matrix.asset_name }}.zip" | Out-File -FilePath "$zipPath.sha256" -Encoding ascii
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset_name }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish Pre-release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version (Nerdbank.GitVersioning)
+        id: nbgv
+        uses: dotnet/nbgv@v0.5.2
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Update rolling prerelease tag
+        shell: bash
+        run: |
+          git tag -f prerelease "${GITHUB_SHA}"
+          git push -f origin prerelease
+
+      - name: Generate pre-release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          VERSION="${{ steps.nbgv.outputs.SemVer2 }}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          {
+            echo "# Aura Pre-release (v${VERSION})"
+            echo ""
+            echo "Automated CI build from \`main\` (${SHORT_SHA})."
+            echo ""
+            echo "## Downloads"
+            echo "| Platform | Archive |"
+            echo "|---|---|"
+            echo "| Linux (x86_64) | \`aura-linux-x86_64.tar.gz\` |"
+            echo "| Windows (x86_64) | \`aura-windows-x86_64.zip\` |"
+            echo ""
+            echo "## Documentation"
+            echo "- [User & Developer Guide (README)](https://github.com/${{ github.repository }}/blob/${GITHUB_SHA}/README.md)"
+            echo "- [Scripting, Assertions & Chaining](https://github.com/${{ github.repository }}/blob/${GITHUB_SHA}/docs/scripting_and_chaining.md)"
+            echo "- [.aura File Format Specification](https://github.com/${{ github.repository }}/blob/${GITHUB_SHA}/docs/file_format.md)"
+            echo "- [Full Changelog](https://github.com/${{ github.repository }}/blob/${GITHUB_SHA}/CHANGELOG.md)"
+            echo ""
+            echo "## Changelog"
+            echo ""
+          } > release_notes.md
+
+          SECTION=$(awk '
+            /^## \[Unreleased\]/ { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md)
+
+          if [ -n "$SECTION" ]; then
+            echo "$SECTION" >> release_notes.md
+          else
+            echo "See [CHANGELOG.md](CHANGELOG.md) for details." >> release_notes.md
+          fi
+
+          echo "" >> release_notes.md
+          echo "## SHA256 Checksums" >> release_notes.md
+          echo '```text' >> release_notes.md
+          cat artifacts/*.sha256 >> release_notes.md || true
+          echo '```' >> release_notes.md
+
+      - name: Publish GitHub Pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: prerelease
+          name: Aura Pre-release (v${{ steps.nbgv.outputs.SemVer2 }})
+          body_path: release_notes.md
+          prerelease: true
+          make_latest: false
+          files: |
+            artifacts/*
