@@ -20,7 +20,7 @@ pub use log_viewer_view::LogViewerView;
 pub use request_editor_view::{RequestEditorAction, RequestEditorView};
 pub use request_header_view::RequestHeaderView;
 pub use response_pane_view::{ResponsePaneAction, ResponsePaneView};
-pub use sidebar_view::{SidebarEnvAction, SidebarView};
+pub use sidebar_view::{SidebarEnvAction, SidebarHistoryAction, SidebarView};
 pub use split_resizer_view::SplitResizerView;
 pub use tab_bar_view::TabBarView;
 pub use tab_context_menu_view::{TabContextMenuView, TabMenuAction};

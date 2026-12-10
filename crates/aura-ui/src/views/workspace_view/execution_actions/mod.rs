@@ -43,6 +43,7 @@ impl AuraWorkspaceView {
         };
         let execution_service = self.state.execution_service.clone();
         let tab_id = active_tab.id.clone();
+        let raw_request_snapshot = active_tab.request.clone();
         let request = self
             .state
             .resolved_request_for_execution(&active_tab.request, active_tab.file_path.as_deref());
@@ -53,6 +54,10 @@ impl AuraWorkspaceView {
                 .entry(k.clone())
                 .or_insert_with(|| v.clone());
         }
+        let history_resolved_url = context.render(&request.url);
+        let history_env_name = self.state.active_environment_name();
+        let history_ws_name = self.state.current_workspace_name();
+        let started_at = std::time::Instant::now();
         let (mut runnable_entries, disk_paths, workspace_root, global_settings) =
             self.state.collect_runnable_seed_data();
         let mut options = aura_engine::ExecutionOptions {
@@ -177,8 +182,17 @@ impl AuraWorkspaceView {
                                     tab.request.auth = updated_req.auth;
                                     tab.mark_dirty(true);
                                 }
-                                tab.response = Some(resp);
+                                tab.response = Some(resp.clone());
                             }
+                            let entry = aura_core::model::HistoryEntry::from_execution(
+                                raw_request_snapshot,
+                                history_resolved_url,
+                                history_env_name,
+                                history_ws_name,
+                                resp,
+                            );
+                            this.state.history_store.record(entry);
+                            this.spawn_save_history(cx);
                         }
                         Err(e) => {
                             tracing::warn!(
@@ -188,6 +202,16 @@ impl AuraWorkspaceView {
                                 "Request did not complete"
                             );
                             this.state.status_message = Some(format!("Request failed: {e}"));
+                            let entry = aura_core::model::HistoryEntry::from_error(
+                                raw_request_snapshot,
+                                history_resolved_url,
+                                history_env_name,
+                                history_ws_name,
+                                e.to_string(),
+                                started_at.elapsed().as_millis() as u64,
+                            );
+                            this.state.history_store.record(entry);
+                            this.spawn_save_history(cx);
                         }
                     }
                     cx.notify();

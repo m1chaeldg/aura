@@ -56,6 +56,7 @@ pub enum InputKey {
     ExtractorExpr(usize),
     SpecText,
     CommandPaletteSearch,
+    HistorySearch,
     RenameDialog,
     MoveToSearch,
     InlineRename,
@@ -326,7 +327,8 @@ impl InputKey {
             | InputKey::KeePassProfileName
             | InputKey::KeePassDbPath
             | InputKey::KeePassKeyfilePath
-            | InputKey::KeePassPassword => None,
+            | InputKey::KeePassPassword
+            | InputKey::HistorySearch => None,
         }
     }
 }

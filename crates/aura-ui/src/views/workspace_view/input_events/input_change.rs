@@ -14,6 +14,9 @@ impl AuraWorkspaceView {
                 self.state.command_palette_search = val;
                 self.state.selected_palette_index = 0;
             }
+            InputKey::HistorySearch => {
+                self.state.history_store.search_query = val;
+            }
             InputKey::RenameDialog => {
                 self.state.update_rename_text(val);
             }

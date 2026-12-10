@@ -72,6 +72,18 @@ impl AuraWorkspaceView {
             cx,
         );
 
+        if self.state.sidebar_mode == crate::app_state::SidebarMode::History {
+            inputs.ensure_input(
+                InputKey::HistorySearch,
+                &self.state.history_store.search_query,
+                "Filter history (URL, method, status)...",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+        }
+
         if self.state.is_ai_drawer_open {
             ensure_inputs(
                 inputs,

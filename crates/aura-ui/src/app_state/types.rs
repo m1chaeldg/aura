@@ -5,6 +5,14 @@ use gpui::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// Top-level mode of the left sidebar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum SidebarMode {
+    #[default]
+    Collections,
+    History,
+}
+
 /// Sub-tabs within the Scripts panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ScriptSubTab {

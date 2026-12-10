@@ -146,6 +146,7 @@ impl AuraWorkspaceView {
         if view.state.tabs.is_empty() {
             view.state.new_request();
         }
+        view.spawn_load_history(cx);
         view.spawn_git_refresh(cx);
         let now_epoch = chrono::Utc::now().timestamp();
         if crate::services::UpdateService::should_check_now(
@@ -156,6 +157,36 @@ impl AuraWorkspaceView {
             view.spawn_check_for_updates(false, cx);
         }
         view
+    }
+
+    /// Loads request/response history from disk on a background thread.
+    pub fn spawn_load_history(&self, cx: &mut Context<Self>) {
+        cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let mut cx = cx.clone();
+            async move {
+                let entries = cx
+                    .background_executor()
+                    .spawn(async move { crate::services::HistoryService::load_default() })
+                    .await;
+                let _ = this.update(&mut cx, |this, cx| {
+                    this.state.history_store.replace_all(entries);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Persists request/response history to disk on a background thread.
+    pub fn spawn_save_history(&self, cx: &mut Context<Self>) {
+        let entries = self.state.history_store.entries.clone();
+        cx.background_executor()
+            .spawn(async move {
+                if let Err(err) = crate::services::HistoryService::save_default(&entries) {
+                    tracing::warn!(target: "aura_ui::history", error = %err, "Failed to save history");
+                }
+            })
+            .detach();
     }
 
     /// Spawns background filesystem watcher for all linked collections.

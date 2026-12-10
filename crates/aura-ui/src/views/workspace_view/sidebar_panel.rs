@@ -1,6 +1,6 @@
 use super::AuraWorkspaceView;
 use crate::input_registry::InputKey;
-use crate::views::{SidebarEnvAction, SidebarView};
+use crate::views::{SidebarEnvAction, SidebarHistoryAction, SidebarView};
 use aura_core::model::HttpMethod;
 use gpui::*;
 use gpui_kit::component::resizable::{resizable_panel, ResizablePanel};
@@ -19,6 +19,7 @@ impl AuraWorkspaceView {
             &self.sidebar_tree_state,
             self.sidebar_tree_meta.clone(),
             self.inputs.get_input(&InputKey::InlineRename),
+            self.inputs.get_input(&InputKey::HistorySearch),
             cx,
             |this, col_id, req_id_or_path, _window, cx| {
                 if col_id.is_empty() {
@@ -111,6 +112,53 @@ impl AuraWorkspaceView {
                                 }
                             })
                             .detach();
+                        }
+                    }
+                }
+                cx.notify();
+            },
+            |this, mode, _window, cx| {
+                this.state.sidebar_mode = mode;
+                cx.notify();
+            },
+            |this, history_action, _window, cx| {
+                match history_action {
+                    SidebarHistoryAction::Open(id) => {
+                        this.state.open_history_entry_in_tab(&id);
+                    }
+                    SidebarHistoryAction::Resend(id) => {
+                        if this.state.open_history_entry_in_tab(&id) {
+                            this.dispatch_send_request(cx);
+                            return;
+                        }
+                    }
+                    SidebarHistoryAction::ToggleFavorite(id) => {
+                        if this.state.history_store.toggle_favorite(&id).is_some() {
+                            this.spawn_save_history(cx);
+                        }
+                    }
+                    SidebarHistoryAction::Delete(id) => {
+                        if this.state.history_store.delete_entry(&id) {
+                            this.spawn_save_history(cx);
+                        }
+                    }
+                    SidebarHistoryAction::ToggleFavoritesOnly => {
+                        this.state.history_store.favorites_only =
+                            !this.state.history_store.favorites_only;
+                    }
+                    SidebarHistoryAction::CycleMethodFilter => {
+                        this.state.history_store.cycle_method_filter();
+                    }
+                    SidebarHistoryAction::CycleStatusFilter => {
+                        this.state.history_store.status_filter =
+                            this.state.history_store.status_filter.cycle();
+                    }
+                    SidebarHistoryAction::ClearNonFavorites => {
+                        let removed = this.state.history_store.clear_non_favorites();
+                        if removed > 0 {
+                            this.state.status_message =
+                                Some(format!("Cleared {removed} history entries"));
+                            this.spawn_save_history(cx);
                         }
                     }
                 }

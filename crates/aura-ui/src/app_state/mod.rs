@@ -65,6 +65,7 @@ mod ai_actions;
 mod domain_states;
 mod editor_dialog;
 mod environment_actions;
+mod history_actions;
 mod import_actions;
 mod inline_input_edit;
 mod inline_input_nav;
@@ -183,6 +184,10 @@ pub struct AuraAppState {
     pub keybinding_preset: KeybindingPreset,
     pub status_message: Option<String>,
     pub workspace_store: WorkspaceStore,
+    #[serde(skip)]
+    pub history_store: crate::stores::HistoryStore,
+    #[serde(skip)]
+    pub sidebar_mode: SidebarMode,
     pub inline_rename: Option<InlineRenameState>,
     pub rename_dialog: Option<RenameDialogState>,
     pub move_to_dialog: Option<MoveToDialogState>,
@@ -598,6 +603,8 @@ impl Default for AuraAppState {
             ai_http_api_key: "$OPENAI_API_KEY".to_string(),
             settings_category: SettingsCategory::General,
             settings_search_query: String::new(),
+            history_store: crate::stores::HistoryStore::new(),
+            sidebar_mode: SidebarMode::Collections,
             proxy_http_url_error: None,
             proxy_https_url_error: None,
             detected_system_proxy: None,

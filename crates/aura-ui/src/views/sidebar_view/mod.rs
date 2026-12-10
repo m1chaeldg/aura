@@ -2,10 +2,14 @@
 
 mod environments;
 mod folder_item;
+mod history_panel;
 mod request_item;
 mod tree_builder;
 
-use crate::app_state::AuraAppState;
+pub use history_panel::SidebarHistoryAction;
+
+use crate::app_state::{AuraAppState, SidebarMode};
+use gpui::prelude::FluentBuilder;
 use crate::stores::workspace_store::DragPlacement;
 use crate::theme::icon;
 use aura_core::model::HttpMethod;
@@ -65,6 +69,7 @@ impl SidebarView {
         tree_state: &Entity<TreeState>,
         node_meta: Rc<HashMap<String, SidebarNodeMeta>>,
         inline_rename_input: Option<&Entity<InputState>>,
+        history_search_input: Option<&Entity<InputState>>,
         cx: &mut Context<V>,
         on_select: impl Fn(&mut V, &str, &str, &mut Window, &mut Context<V>) + 'static + Copy,
         on_new: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static + Copy,
@@ -91,6 +96,10 @@ impl SidebarView {
             + 'static
             + Copy,
         on_env_action: impl Fn(&mut V, SidebarEnvAction, &mut Window, &mut Context<V>) + 'static + Copy,
+        on_set_mode: impl Fn(&mut V, SidebarMode, &mut Window, &mut Context<V>) + 'static + Copy,
+        on_history_action: impl Fn(&mut V, SidebarHistoryAction, &mut Window, &mut Context<V>)
+            + 'static
+            + Copy,
     ) -> impl IntoElement {
         let sidebar_bg = cx.theme().sidebar;
         let sidebar_border = cx.theme().sidebar_border;
@@ -285,7 +294,47 @@ impl SidebarView {
                 );
         }
 
-        div()
+        let is_collections = state.sidebar_mode == SidebarMode::Collections;
+        let is_history = state.sidebar_mode == SidebarMode::History;
+        let history_count = state.history_store.entries.len();
+
+        let mode_bar = h_flex()
+            .flex_shrink_0()
+            .gap_1()
+            .px_2p5()
+            .py_1p5()
+            .border_b_1()
+            .border_color(sidebar_border)
+            .child(
+                Button::new("sidebar-mode-collections")
+                    .label("Collections")
+                    .xsmall()
+                    .flex_1()
+                    .when(is_collections, |b| b.primary())
+                    .when(!is_collections, |b| b.ghost())
+                    .rounded(ButtonRounded::Small)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        on_set_mode(this, SidebarMode::Collections, window, cx);
+                    })),
+            )
+            .child(
+                Button::new("sidebar-mode-history")
+                    .label(if history_count > 0 {
+                        format!("History ({history_count})")
+                    } else {
+                        "History".to_string()
+                    })
+                    .xsmall()
+                    .flex_1()
+                    .when(is_history, |b| b.primary())
+                    .when(!is_history, |b| b.ghost())
+                    .rounded(ButtonRounded::Small)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        on_set_mode(this, SidebarMode::History, window, cx);
+                    })),
+            );
+
+        let base = div()
             .id("workspace-sidebar")
             .flex()
             .flex_col()
@@ -304,7 +353,17 @@ impl SidebarView {
                     .border_color(sidebar_border)
                     .child(SidebarHeader::new().child(header_div)),
             )
-            .child(
+            .child(mode_bar);
+
+        let body_el = if is_history {
+            base.child(history_panel::render_history_panel(
+                state,
+                history_search_input,
+                cx,
+                on_history_action,
+            ))
+        } else {
+            base.child(
                 h_flex()
                     .flex_shrink_0()
                     .items_center()
@@ -365,7 +424,9 @@ impl SidebarView {
                 cx,
                 on_env_action,
             ))
-            .child(
+        };
+
+        body_el.child(
                 div()
                     .flex_shrink_0()
                     .border_t_1()

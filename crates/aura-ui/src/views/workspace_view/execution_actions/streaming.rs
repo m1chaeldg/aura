@@ -184,6 +184,11 @@ impl AuraWorkspaceView {
             .begin_flight_for_tab(tab_id.clone());
         self.start_flight_timer(cx);
         let schema = self.state.grpc_schemas.get(&tab_id).cloned();
+        let raw_request_snapshot = request.clone();
+        let history_resolved_url = context.render(&request.url);
+        let history_env_name = self.state.active_environment_name();
+        let history_ws_name = self.state.current_workspace_name();
+        let started_at = std::time::Instant::now();
         self.state.status_message = Some(format!("Calling gRPC {}...", request.url));
         self.state.active_response_tab = crate::stores::ResponseTab::Stream;
         cx.notify();
@@ -207,11 +212,30 @@ impl AuraWorkspaceView {
                                 resp.formatted_size()
                             ));
                             if let Some(tab) = this.state.tabs.iter_mut().find(|t| t.id == tab_id) {
-                                tab.response = Some(resp);
+                                tab.response = Some(resp.clone());
                             }
+                            let entry = aura_core::model::HistoryEntry::from_execution(
+                                raw_request_snapshot,
+                                history_resolved_url,
+                                history_env_name,
+                                history_ws_name,
+                                resp,
+                            );
+                            this.state.history_store.record(entry);
+                            this.spawn_save_history(cx);
                         }
                         Err(e) => {
                             this.state.status_message = Some(format!("gRPC call failed: {e}"));
+                            let entry = aura_core::model::HistoryEntry::from_error(
+                                raw_request_snapshot,
+                                history_resolved_url,
+                                history_env_name,
+                                history_ws_name,
+                                e.to_string(),
+                                started_at.elapsed().as_millis() as u64,
+                            );
+                            this.state.history_store.record(entry);
+                            this.spawn_save_history(cx);
                         }
                     }
                     cx.notify();
