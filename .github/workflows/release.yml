@@ -2,6 +2,8 @@ name: Build & Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
   workflow_dispatch:
@@ -164,6 +166,17 @@ jobs:
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            PRERELEASE="${{ inputs.prerelease }}"
+          elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            PRERELEASE="true"
+          elif [[ "${TAG}" == *-* ]]; then
+            PRERELEASE="true"
+          else
+            PRERELEASE="false"
+          fi
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+
           VERSION="${TAG#v}"
           {
             echo "# Aura ${TAG}"
@@ -217,6 +230,6 @@ jobs:
           tag_name: ${{ steps.notes.outputs.tag }}
           name: Aura ${{ steps.notes.outputs.tag }}
           body_path: release_notes.md
-          prerelease: ${{ inputs.prerelease || contains(steps.notes.outputs.tag, '-') }}
+          prerelease: ${{ steps.notes.outputs.prerelease == 'true' }}
           files: |
             artifacts/*
