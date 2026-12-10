@@ -124,6 +124,8 @@ impl AuraAppState {
                         environments: res.environments,
                         single_request: None,
                     })
+                } else if aura_sync::importers::is_bruno_yaml(trimmed) {
+                    Self::bruno_yaml_to_bundle(trimmed)
                 } else {
                     let req = aura_sync::importers::parse_bru_request(trimmed, "Bruno Request")?;
                     Ok(ImportPreparedBundle {
@@ -165,6 +167,9 @@ impl AuraAppState {
                         single_request: None,
                     });
                 }
+                if aura_sync::importers::is_bruno_yaml(trimmed) {
+                    return Self::bruno_yaml_to_bundle(trimmed);
+                }
                 // Fallback: try `.bru` request syntax
                 let req = aura_sync::importers::parse_bru_request(trimmed, "Bruno Request")?;
                 Ok(ImportPreparedBundle {
@@ -174,6 +179,29 @@ impl AuraAppState {
                     single_request: Some(req),
                 })
             }
+        }
+    }
+
+    fn bruno_yaml_to_bundle(raw: &str) -> anyhow::Result<ImportPreparedBundle> {
+        match aura_sync::importers::parse_bruno_yaml_document(raw, "Bruno Request")? {
+            aura_sync::importers::BrunoYamlDocument::Request(req) => Ok(ImportPreparedBundle {
+                source_label: "Bruno".to_string(),
+                collection: None,
+                environments: Vec::new(),
+                single_request: Some(req),
+            }),
+            aura_sync::importers::BrunoYamlDocument::Environment(env) => Ok(ImportPreparedBundle {
+                source_label: "Bruno".to_string(),
+                collection: None,
+                environments: vec![env],
+                single_request: None,
+            }),
+            aura_sync::importers::BrunoYamlDocument::Collection(res) => Ok(ImportPreparedBundle {
+                source_label: "Bruno".to_string(),
+                collection: Some(res.collection),
+                environments: res.environments,
+                single_request: None,
+            }),
         }
     }
 

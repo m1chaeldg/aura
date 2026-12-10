@@ -120,7 +120,10 @@ impl AuraWorkspaceView {
             async move {
                 let handle = rfd::AsyncFileDialog::new()
                     .set_title("Open Postman, Bruno, or cURL File")
-                    .add_filter("API Collections & Requests", &["json", "bru", "txt", "sh"])
+                    .add_filter(
+                        "API Collections & Requests",
+                        &["json", "bru", "yml", "yaml", "txt", "sh"],
+                    )
                     .pick_file()
                     .await;
                 if let Some(file) = handle {

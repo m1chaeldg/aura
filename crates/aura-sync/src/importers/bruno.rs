@@ -1,7 +1,13 @@
 //! Bruno collection importer supporting both directory-based `.bru` collections
-//! (`bruno.json`, `collection.bru`, `folder.bru`, `*.bru`, `environments/*.bru`)
+//! (`bruno.json`, `collection.bru`, `folder.bru`, `*.bru`, `environments/*.bru`),
+//! OpenCollection YAML collections (`opencollection.yml`, `collection.yml`,
+//! `folder.yml`, `*.yml`/`*.yaml`, `environments/*.yml`),
 //! and single-file Bruno JSON exports.
 
+use super::bruno_yaml::{
+    parse_bruno_yaml_environment, parse_bruno_yaml_request_with_seq, parse_collection_yaml,
+    parse_folder_yaml,
+};
 use anyhow::{anyhow, Context, Result};
 use aura_core::assertions::parse_assertion_kv;
 use aura_core::model::{
@@ -60,7 +66,7 @@ pub fn import_bruno_directory(dir: &Path) -> Result<BrunoImportResult> {
 
     let mut collection = Collection {
         id: uuid::Uuid::new_v4().to_string(),
-        name: collection_name,
+        name: collection_name.clone(),
         auth: AuthConfig::Inherit,
         variables: HashMap::new(),
         requests: Vec::new(),
@@ -81,28 +87,76 @@ pub fn import_bruno_directory(dir: &Path) -> Result<BrunoImportResult> {
         }
     }
 
+    // Parse optional opencollection.yml / collection.yml (takes precedence over bruno.json/collection.bru)
+    for meta_file in [
+        "collection.yaml",
+        "collection.yml",
+        "opencollection.yaml",
+        "opencollection.yml",
+    ] {
+        let meta_path = dir.join(meta_file);
+        if meta_path.exists() {
+            if let Ok(content) = std::fs::read_to_string(&meta_path) {
+                if let Ok(meta) = parse_collection_yaml(&content, &collection.name) {
+                    if !meta.name.is_empty() {
+                        collection.name = meta.name;
+                    }
+                    if !matches!(meta.auth, AuthConfig::Inherit) {
+                        collection.auth = meta.auth;
+                    }
+                    collection.variables.extend(meta.variables);
+                    ignored.extend(meta.ignored);
+                }
+            }
+        }
+    }
+
     // Parse requests and folders recursively
     let (requests, folders) = read_bruno_folder_contents(dir, &ignored)?;
     collection.requests = requests;
     collection.folders = folders;
 
-    // Parse environments/*.bru
+    // Parse environments/*.yml / *.yaml / *.bru (preferring YAML if both exist for same stem)
     let mut environments = Vec::new();
     let env_dir = dir.join("environments");
     if env_dir.is_dir() {
         if let Ok(entries) = std::fs::read_dir(&env_dir) {
-            let mut env_paths: Vec<_> = entries
-                .filter_map(|e| e.ok().map(|ent| ent.path()))
-                .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("bru"))
+            let mut by_stem: HashMap<String, (u8, std::path::PathBuf)> = HashMap::new();
+            for entry in entries.flatten() {
+                let p = entry.path();
+                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+                let prio = match ext.to_ascii_lowercase().as_str() {
+                    "yml" | "yaml" => 2,
+                    "bru" => 1,
+                    _ => continue,
+                };
+                let stem = p
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                if by_stem.get(&stem).is_none_or(|(existing, _)| prio > *existing) {
+                    by_stem.insert(stem, (prio, p));
+                }
+            }
+            let mut env_entries: Vec<(String, std::path::PathBuf)> = by_stem
+                .into_iter()
+                .map(|(stem, (_, p))| (stem, p))
                 .collect();
-            env_paths.sort();
-            for env_path in env_paths {
+            env_entries.sort_by(|a, b| a.0.cmp(&b.0));
+            for (env_name, env_path) in env_entries {
                 if let Ok(content) = std::fs::read_to_string(&env_path) {
-                    let env_name = env_path
-                        .file_stem()
-                        .map(|s| s.to_string_lossy().to_string())
-                        .unwrap_or_else(|| "Environment".to_string());
-                    environments.push(parse_bru_environment(&env_name, &content));
+                    let ext = env_path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    if ext == "yml" || ext == "yaml" {
+                        if let Ok(env) = parse_bruno_yaml_environment(&env_name, &content) {
+                            environments.push(env);
+                        }
+                    } else {
+                        environments.push(parse_bru_environment(&env_name, &content));
+                    }
                 }
             }
         }
@@ -118,7 +172,7 @@ fn read_bruno_folder_contents(
     dir: &Path,
     ignored: &HashSet<String>,
 ) -> Result<(Vec<AuraRequest>, Vec<Folder>)> {
-    let mut req_entries: Vec<(usize, String, AuraRequest)> = Vec::new();
+    let mut req_candidates: HashMap<String, (u8, std::path::PathBuf)> = HashMap::new();
     let mut folder_entries: Vec<(usize, String, Folder)> = Vec::new();
 
     let entries = std::fs::read_dir(dir)
@@ -152,6 +206,26 @@ fn read_bruno_folder_contents(
                 }
             }
 
+            // folder.yml / folder.yaml takes precedence over folder.bru
+            for folder_yml_name in ["folder.yaml", "folder.yml"] {
+                let folder_yml = path.join(folder_yml_name);
+                if folder_yml.exists() {
+                    if let Ok(content) = std::fs::read_to_string(&folder_yml) {
+                        if let Ok(meta) = parse_folder_yaml(&content) {
+                            if let Some(n) = meta.name {
+                                folder_name = n;
+                            }
+                            if let Some(s) = meta.seq {
+                                folder_seq = s;
+                            }
+                            if !matches!(meta.auth, AuthConfig::Inherit) {
+                                folder_auth = meta.auth;
+                            }
+                        }
+                    }
+                }
+            }
+
             let (sub_reqs, sub_folders) = read_bruno_folder_contents(&path, ignored)?;
             let folder = Folder {
                 id: uuid::Uuid::new_v4().to_string(),
@@ -161,20 +235,60 @@ fn read_bruno_folder_contents(
                 subfolders: sub_folders,
             };
             folder_entries.push((folder_seq, folder_name, folder));
-        } else if path.extension().and_then(|e| e.to_str()) == Some("bru")
-            && file_name != "collection.bru"
-            && file_name != "folder.bru"
-        {
-            let content = std::fs::read_to_string(&path)
-                .with_context(|| format!("Failed to read {}", path.display()))?;
-            let fallback_name = path
+        } else {
+            let lower_name = file_name.to_ascii_lowercase();
+            let is_meta_file = matches!(
+                lower_name.as_str(),
+                "collection.bru"
+                    | "folder.bru"
+                    | "opencollection.yml"
+                    | "opencollection.yaml"
+                    | "collection.yml"
+                    | "collection.yaml"
+                    | "folder.yml"
+                    | "folder.yaml"
+            );
+            if is_meta_file {
+                continue;
+            }
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let prio = match ext.as_str() {
+                "yml" | "yaml" => 2,
+                "bru" => 1,
+                _ => continue,
+            };
+            let stem = path
                 .file_stem()
                 .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| "Untitled".to_string());
-            let (req, seq) = parse_bru_request_with_seq(&content, &fallback_name)?;
-            let name_key = req.name.clone();
-            req_entries.push((seq.unwrap_or(usize::MAX), name_key, req));
+                .unwrap_or_default();
+            if req_candidates
+                .get(&stem)
+                .is_none_or(|(existing, _)| prio > *existing)
+            {
+                req_candidates.insert(stem, (prio, path));
+            }
         }
+    }
+
+    let mut req_entries: Vec<(usize, String, AuraRequest)> = Vec::new();
+    for (_, (prio, path)) in req_candidates {
+        let content = std::fs::read_to_string(&path)
+            .with_context(|| format!("Failed to read {}", path.display()))?;
+        let fallback_name = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "Untitled".to_string());
+        let (req, seq) = if prio == 2 {
+            parse_bruno_yaml_request_with_seq(&content, &fallback_name)?
+        } else {
+            parse_bru_request_with_seq(&content, &fallback_name)?
+        };
+        let name_key = req.name.clone();
+        req_entries.push((seq.unwrap_or(usize::MAX), name_key, req));
     }
 
     req_entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
