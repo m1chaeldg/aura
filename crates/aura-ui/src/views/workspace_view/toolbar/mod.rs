@@ -25,9 +25,15 @@ impl AuraWorkspaceView {
             .bg(cx.theme().title_bar)
             .border_color(cx.theme().title_bar_border)
             .child(
+                // Prevent Windows WM_NCLBUTTONDOWN (HTCAPTION) from entering the OS window-move
+                // loop when clicking menu/toolbar controls inside TitleBar's drag region.
                 h_flex()
                     .gap_2()
                     .items_center()
+                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    })
                     .child(
                         SidebarToggleButton::new()
                             .side(Side::Left)
@@ -63,9 +69,15 @@ impl AuraWorkspaceView {
                     }),
             )
             .child(
-                ToolbarGroup::new("workspace-toolbar-actions")
-                    .small()
-                    .pr_2()
+                div()
+                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    })
+                    .child(
+                        ToolbarGroup::new("workspace-toolbar-actions")
+                            .small()
+                            .pr_2()
                     .child({
                         let preset = self.state.keybinding_preset;
                         let palette_shortcut = if preset
@@ -216,6 +228,7 @@ impl AuraWorkspaceView {
                         )
                     })
                     .content(self.render_env_selector_dropdown(cx)),
+                    ),
             )
     }
 
