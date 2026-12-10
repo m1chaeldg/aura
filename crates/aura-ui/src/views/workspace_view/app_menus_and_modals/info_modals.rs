@@ -260,6 +260,10 @@ impl AuraWorkspaceView {
                     "Declarative [assert] & [extractors]",
                     "Zero-JS rules in .aura Spec or Tests tab: e.g. res.status = \"== 200\", res.body.id = \"isNumber\", or [extractors] token = \"jsonpath:$.token\".".to_string(),
                 ),
+                (
+                    "Local & Production Mock Server (When/Then & .toml)",
+                    "Open Mock Server from the toolbar or Ctrl+K. Build Outlook-style WHEN (ALL/ANY/NOT) conditions and THEN responses, edit Visual or Code (.toml) with live two-way sync saved per collection (<collection>/mocks/<profile>.toml), or run headlessly via `aura mock -c default.toml --watch` (with /_mock/health, /_mock/logs, and CORS preflight).".to_string(),
+                ),
             ];
             el.child(
                 Dialog::new(cx)

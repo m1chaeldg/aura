@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Local & Production Mock Server (`When / Then` Rules, Per-Collection `.toml` & Two-Way Sync)**:
+  - **Outlook-Style `When / Then` Rule Engine (`aura-core` & `aura-mock`)**: Added composable `ALL (AND)` / `ANY (OR)` / `NOT` condition groups matching `Header`, `Query`, `BodyJsonPath`, `BodyText`, `RouteParam`, `Cookie`, `Method`, `Path`, and `ClientIp`, with expanded operators (`equals`, `not_equals`, `contains`, `not_contains`, `starts_with`, `ends_with`, `regex`, `exists`, `not_exists`, `gt`, `gte`, `lt`, `lte`) and `stop_processing` middleware fallthrough.
+  - **Per-Collection `.toml` Profiles**: Store and switch multiple mock server profiles per collection under `<collection>/mocks/<profile>.toml`.
+  - **Dedicated Mock Server Workspace UI**: Replaced the add-only modal with a full main-pane workspace (`Visual | Code (.toml) | Split` modes) featuring top-to-bottom rule reordering, full response/header/delay editing, live **`Synced` / `Invalid`** TOML two-way sync, and a clickable Live Hit Inspector.
+  - **Production & Headless CLI (`aura mock`)**: Added `.toml` config auto-detection, `--watch` hot-reload on disk changes, built-in CORS auto-preflight (`cors_preflight = true`), and `/_mock/health` + `/_mock/logs` observability endpoints.
+  - **Documentation**: Added [docs/mock_server.md](docs/mock_server.md) and updated in-app Help and `README.md`.
 - **Multi-Platform Release Workflow (`.github/workflows/release.yml`)**:
   - Automated GitHub Actions workflow building release binaries for **Linux** (`x86_64-unknown-linux-gnu`) and **Windows** (`x86_64-pc-windows-msvc`).
   - Bundles `README.md`, `CHANGELOG.md`, `LICENSE`, `docs/`, and SHA256 checksums into each release archive and auto-populates GitHub Release notes from `CHANGELOG.md`.

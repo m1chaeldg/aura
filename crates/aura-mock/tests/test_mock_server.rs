@@ -84,6 +84,7 @@ async fn test_mock_server_rules_templates_crud_script_and_passthrough() {
         name: "Script Calc".to_string(),
         enabled: true,
         priority: 10,
+        stop_processing: true,
         rule: MockRequestRule {
             methods: vec!["POST".to_string()],
             path: MockPathMatcher::Exact("/calc".to_string()),
@@ -94,6 +95,7 @@ async fn test_mock_server_rules_templates_crud_script_and_passthrough() {
                 operator: MatchOperator::Equals,
                 value: "double".to_string(),
             }),
+            when: None,
         },
         response: MockResponseSpec {
             mode: MockResponseMode::Script,
@@ -213,4 +215,113 @@ async fn test_mock_server_rules_templates_crud_script_and_passthrough() {
 
     handle.stop();
     upstream.stop();
+}
+
+#[tokio::test]
+async fn test_when_then_cors_health_and_hot_reload() {
+    use aura_core::mock::{
+        ConditionCombinator, ConditionTarget, MatchOperator, MockCondition, MockConditionGroup,
+        MockConditionNode,
+    };
+
+    let mut cfg = MockServerConfigFile {
+        port: 0,
+        cors_preflight: true,
+        ..Default::default()
+    };
+
+    let mut mw = MockRouteRule::simple("*", "/**", 200, "");
+    mw.name = "Trace Header Middleware".to_string();
+    mw.stop_processing = false;
+    mw.response
+        .headers
+        .insert("X-Mock-Middleware".to_string(), "active".to_string());
+    cfg.routes.push(mw);
+
+    let mut vip = MockRouteRule::simple("GET", "/orders/:id", 200, r#"{"tier":"vip"}"#);
+    vip.name = "VIP Orders".to_string();
+    vip.rule.when = Some(MockConditionGroup {
+        combinator: ConditionCombinator::Any,
+        negate: false,
+        conditions: vec![
+            MockConditionNode::Leaf(MockCondition {
+                target: ConditionTarget::Header,
+                property: "X-Tier".to_string(),
+                operator: MatchOperator::Equals,
+                value: "vip".to_string(),
+                case_sensitive: false,
+            }),
+            MockConditionNode::Leaf(MockCondition {
+                target: ConditionTarget::Query,
+                property: "vip".to_string(),
+                operator: MatchOperator::Equals,
+                value: "1".to_string(),
+                case_sensitive: false,
+            }),
+        ],
+    });
+    cfg.routes.push(vip);
+    cfg.routes
+        .push(MockRouteRule::simple("GET", "/orders/:id", 200, r#"{"tier":"standard"}"#));
+
+    let handle = MockServer::from_config(cfg.clone()).start().await.unwrap();
+    let base = format!("http://{}", handle.listen_addr);
+    let client = reqwest::Client::new();
+
+    // CORS preflight
+    let preflight = client
+        .request(reqwest::Method::OPTIONS, format!("{base}/orders/1"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(preflight.status(), 204);
+    assert_eq!(
+        preflight.headers().get("access-control-allow-origin").unwrap(),
+        "*"
+    );
+
+    // Middleware + VIP When/Then
+    let vip_resp = client
+        .get(format!("{base}/orders/99?vip=1"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(vip_resp.status(), 200);
+    assert_eq!(vip_resp.headers().get("x-mock-middleware").unwrap(), "active");
+    let vip_json: serde_json::Value = vip_resp.json().await.unwrap();
+    assert_eq!(vip_json["tier"], "vip");
+
+    // Health & Logs endpoints
+    let health: serde_json::Value = client
+        .get(format!("{base}/_mock/health"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(health["status"], "ok");
+
+    let logs: serde_json::Value = client
+        .get(format!("{base}/_mock/logs"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(logs.as_array().unwrap().len() >= 2);
+
+    // Hot-reload via replace_config
+    let mut updated_cfg = MockServerConfigFile::default();
+    updated_cfg
+        .routes
+        .push(MockRouteRule::simple("GET", "/reloaded", 202, "fresh"));
+    handle.replace_config(&updated_cfg).unwrap();
+
+    let rel_resp = client.get(format!("{base}/reloaded")).send().await.unwrap();
+    assert_eq!(rel_resp.status(), 202);
+    assert_eq!(rel_resp.text().await.unwrap(), "fresh");
+
+    handle.stop();
 }

@@ -243,96 +243,403 @@ impl AuraAppState {
         self.codegen_language = lang;
     }
 
-    // --- Mock Server Actions ---
+    // --- Mock Server Actions (Per-Collection .toml + When/Then + Two-Way Sync) ---
 
-    pub fn cycle_mock_draft_mode(&mut self) {
-        use aura_core::mock::MockResponseMode;
-        self.mock.draft_mode = match self.mock.draft_mode {
-            MockResponseMode::Static => MockResponseMode::Template,
-            MockResponseMode::Template => MockResponseMode::Dataset,
-            MockResponseMode::Dataset => MockResponseMode::Script,
-            MockResponseMode::Script => MockResponseMode::Static,
-        };
+    pub fn mock_dir_for_active_collection(&self) -> std::path::PathBuf {
+        self.workspace_store
+            .active_collection()
+            .map(|c| c.root_path.clone())
+            .unwrap_or_else(|| self.git_workspace_dir())
+            .join("mocks")
     }
 
-    pub fn add_mock_route_from_draft(&mut self) {
-        use aura_core::mock::{
-            MatchOperator, MockBodyMatcher, MockHeaderMatcher, MockQueryMatcher, MockResponseMode,
-            MockRouteRule,
-        };
+    pub fn open_mock_workspace(&mut self) {
+        self.mock.is_open = true;
+        self.refresh_mock_profiles();
+        if self.mock.config.routes.is_empty() {
+            let profile = self.mock.active_profile.clone();
+            let path = self.mock_dir_for_active_collection().join(format!("{profile}.toml"));
+            if path.exists() {
+                self.load_mock_profile(&profile);
+                return;
+            }
+        }
+        self.sync_mock_ui_to_toml_without_save();
+        if self.mock.selected_rule_idx.is_none() && !self.mock.config.routes.is_empty() {
+            self.select_mock_rule(Some(0));
+        }
+    }
 
-        let method = if self.mock.draft_method.trim().is_empty() {
-            "GET".to_string()
+    pub fn refresh_mock_profiles(&mut self) {
+        let dir = self.mock_dir_for_active_collection();
+        let mut profiles = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.extension().and_then(|e| e.to_str()) == Some("toml") {
+                    if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                        profiles.push(stem.to_string());
+                    }
+                }
+            }
+        }
+        profiles.sort();
+        if profiles.is_empty() {
+            profiles.push(self.mock.active_profile.clone());
+        }
+        self.mock.available_profiles = profiles;
+    }
+
+    pub fn load_mock_profile(&mut self, name: &str) {
+        let clean = name.trim();
+        if clean.is_empty() {
+            return;
+        }
+        let path = self.mock_dir_for_active_collection().join(format!("{clean}.toml"));
+        self.mock.active_profile = clean.to_string();
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            match aura_core::mock::MockServerConfigFile::from_toml_str(&raw) {
+                Ok(cfg) => {
+                    self.mock.host_port = format!("{}:{}", cfg.host, cfg.port);
+                    if let aura_core::mock::MockUnmatchedPolicy::ProxyPassthrough {
+                        target_base_url,
+                    } = &cfg.unmatched
+                    {
+                        self.mock.passthrough_url = target_base_url.clone();
+                    }
+                    self.mock.config = cfg;
+                    self.mock.toml_text = raw;
+                    self.mock.toml_error = None;
+                    let first = (!self.mock.config.routes.is_empty()).then_some(0);
+                    self.select_mock_rule(first);
+                    self.push_mock_config_to_running_server();
+                    self.status_message = Some(format!("Loaded mock profile '{clean}.toml'"));
+                }
+                Err(e) => {
+                    self.mock.toml_text = raw;
+                    self.mock.toml_error = Some(e.to_string());
+                }
+            }
         } else {
-            self.mock.draft_method.trim().to_uppercase()
-        };
-        let path = if self.mock.draft_path.trim().is_empty() {
-            "/".to_string()
-        } else {
-            self.mock.draft_path.trim().to_string()
-        };
-        let status = self.mock.draft_status.trim().parse::<u16>().unwrap_or(200);
+            self.mock.config = aura_core::mock::MockServerConfigFile::default();
+            self.select_mock_rule(None);
+            self.sync_mock_ui_to_toml_without_save();
+        }
+        self.refresh_mock_profiles();
+    }
 
-        let mut rule = MockRouteRule::simple(method, path, status, self.mock.draft_body.clone());
-        rule.response.mode = self.mock.draft_mode;
-        if self.mock.draft_mode == MockResponseMode::Script {
-            rule.response.script = self.mock.draft_body.clone();
-            rule.response.body.clear();
+    pub fn create_mock_profile(&mut self, name: &str) {
+        let clean = name
+            .trim()
+            .trim_end_matches(".toml")
+            .replace(['/', '\\', ' '], "-");
+        if clean.is_empty() {
+            return;
         }
-        if !self.mock.draft_header_rule.trim().is_empty() {
-            if let Some((k, v)) = self.mock.draft_header_rule.split_once('=') {
-                rule.rule.headers.push(MockHeaderMatcher {
-                    name: k.trim().to_string(),
-                    operator: MatchOperator::Equals,
-                    value: v.trim().to_string(),
-                });
-            }
-        }
-        if !self.mock.draft_query_rule.trim().is_empty() {
-            if let Some((k, v)) = self.mock.draft_query_rule.split_once('=') {
-                rule.rule.query.push(MockQueryMatcher {
-                    name: k.trim().to_string(),
-                    operator: MatchOperator::Equals,
-                    value: v.trim().to_string(),
-                });
-            }
-        }
-        if !self.mock.draft_body_rule.trim().is_empty() {
-            if let Some((jp, val)) = self.mock.draft_body_rule.split_once('=') {
-                rule.rule.body = Some(MockBodyMatcher::JsonPath {
-                    path: jp.trim().to_string(),
-                    operator: MatchOperator::Equals,
-                    value: val.trim().to_string(),
-                });
-            } else {
-                rule.rule.body = Some(MockBodyMatcher::Contains {
-                    value: self.mock.draft_body_rule.trim().to_string(),
-                });
-            }
-        }
+        self.mock.active_profile = clean.clone();
+        self.mock.new_profile_name.clear();
+        self.save_current_mock_profile();
+        self.refresh_mock_profiles();
+        self.status_message = Some(format!("Saved mock profile '{clean}.toml'"));
+    }
 
-        self.mock.config.routes.push(rule);
+    pub fn save_current_mock_profile(&self) {
+        let dir = self.mock_dir_for_active_collection();
+        let path = dir.join(format!("{}.toml", self.mock.active_profile));
+        let content = self.mock.toml_text.clone();
+        std::thread::spawn(move || {
+            if std::fs::create_dir_all(&dir).is_ok() {
+                let _ = std::fs::write(&path, content);
+            }
+        });
+    }
+
+    fn push_mock_config_to_running_server(&self) {
         if let Some(handle) = &self.mock.server_handle {
-            handle.replace_route_rules(self.mock.config.routes.clone());
+            let _ = handle.replace_config(&self.mock.config);
         }
-        self.status_message = Some("Added mock route rule".to_string());
+    }
+
+    pub fn sync_mock_ui_to_toml_without_save(&mut self) {
+        if let Ok(toml_str) = self.mock.config.to_toml_pretty() {
+            self.mock.toml_text = toml_str;
+            self.mock.toml_error = None;
+        }
+        self.push_mock_config_to_running_server();
+    }
+
+    pub fn sync_mock_ui_to_toml(&mut self) {
+        self.sync_mock_ui_to_toml_without_save();
+        self.save_current_mock_profile();
+    }
+
+    pub fn sync_mock_toml_to_ui(&mut self, raw: String) {
+        self.mock.toml_text = raw.clone();
+        match aura_core::mock::MockServerConfigFile::from_toml_str(&raw) {
+            Ok(cfg) => {
+                self.mock.config = cfg;
+                self.mock.toml_error = None;
+                let idx = self
+                    .mock
+                    .selected_rule_idx
+                    .filter(|&i| i < self.mock.config.routes.len())
+                    .or_else(|| (!self.mock.config.routes.is_empty()).then_some(0));
+                self.select_mock_rule(idx);
+                self.push_mock_config_to_running_server();
+                self.save_current_mock_profile();
+            }
+            Err(e) => {
+                self.mock.toml_error = Some(e.to_string());
+            }
+        }
+    }
+
+    pub fn format_mock_toml(&mut self) {
+        if let Ok(cfg) = aura_core::mock::MockServerConfigFile::from_toml_str(&self.mock.toml_text)
+        {
+            self.mock.config = cfg;
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn revert_mock_toml(&mut self) {
+        let profile = self.mock.active_profile.clone();
+        self.load_mock_profile(&profile);
+    }
+
+    pub fn select_mock_rule(&mut self, idx: Option<usize>) {
+        let valid = idx.filter(|&i| i < self.mock.config.routes.len());
+        self.mock.selected_rule_idx = valid;
+        if let Some(i) = valid {
+            let r = &self.mock.config.routes[i];
+            self.mock.rule_name = r.name.clone();
+            self.mock.rule_methods = if r.rule.methods.is_empty() {
+                "*".to_string()
+            } else {
+                r.rule.methods.join(", ")
+            };
+            self.mock.rule_path = r.rule.path.display_value().to_string();
+            self.mock.rule_status = r.response.status.to_string();
+            self.mock.rule_delay_ms = r
+                .response
+                .delay_ms
+                .map(|d| d.to_string())
+                .unwrap_or_default();
+            self.mock.rule_body = if r.response.mode == aura_core::mock::MockResponseMode::Script
+            {
+                r.response.script.clone()
+            } else {
+                r.response.body.clone()
+            };
+        } else {
+            self.mock.rule_name.clear();
+            self.mock.rule_methods.clear();
+            self.mock.rule_path.clear();
+            self.mock.rule_status.clear();
+            self.mock.rule_delay_ms.clear();
+            self.mock.rule_body.clear();
+        }
+    }
+
+    pub fn add_new_mock_rule(&mut self) {
+        use aura_core::mock::{
+            ConditionCombinator, MockConditionGroup, MockResponseMode, MockRouteRule,
+        };
+        let mut rule = MockRouteRule::simple(
+            "GET",
+            "/api/example/:id",
+            200,
+            r#"{"id":"{{req.params.id}}","uuid":"{{$uuid}}"}"#,
+        );
+        rule.name = format!("Rule {}", self.mock.config.routes.len() + 1);
+        rule.response.mode = MockResponseMode::Template;
+        rule.response
+            .headers
+            .insert("Content-Type".to_string(), "application/json".to_string());
+        rule.rule.when = Some(MockConditionGroup {
+            combinator: ConditionCombinator::All,
+            negate: false,
+            conditions: Vec::new(),
+        });
+        self.mock.config.routes.push(rule);
+        let new_idx = self.mock.config.routes.len() - 1;
+        self.select_mock_rule(Some(new_idx));
+        self.sync_mock_ui_to_toml();
+    }
+
+    pub fn duplicate_mock_rule(&mut self, idx: usize) {
+        if let Some(orig) = self.mock.config.routes.get(idx).cloned() {
+            let mut copy = orig;
+            copy.id = uuid::Uuid::new_v4().to_string();
+            copy.name = format!("{} (Copy)", copy.name);
+            let insert_at = (idx + 1).min(self.mock.config.routes.len());
+            self.mock.config.routes.insert(insert_at, copy);
+            self.select_mock_rule(Some(insert_at));
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn move_mock_rule(&mut self, idx: usize, delta: isize) {
+        let len = self.mock.config.routes.len();
+        if idx >= len {
+            return;
+        }
+        let target = idx as isize + delta;
+        if target < 0 || target >= len as isize {
+            return;
+        }
+        let target_idx = target as usize;
+        self.mock.config.routes.swap(idx, target_idx);
+        if self.mock.selected_rule_idx == Some(idx) {
+            self.mock.selected_rule_idx = Some(target_idx);
+        } else if self.mock.selected_rule_idx == Some(target_idx) {
+            self.mock.selected_rule_idx = Some(idx);
+        }
+        self.sync_mock_ui_to_toml();
     }
 
     pub fn remove_mock_route(&mut self, idx: usize) {
         if idx < self.mock.config.routes.len() {
             self.mock.config.routes.remove(idx);
-            if let Some(handle) = &self.mock.server_handle {
-                handle.replace_route_rules(self.mock.config.routes.clone());
-            }
+            let next = if self.mock.config.routes.is_empty() {
+                None
+            } else {
+                Some(idx.min(self.mock.config.routes.len() - 1))
+            };
+            self.select_mock_rule(next);
+            self.sync_mock_ui_to_toml();
         }
     }
 
     pub fn toggle_mock_route(&mut self, idx: usize) {
         if let Some(r) = self.mock.config.routes.get_mut(idx) {
             r.enabled = !r.enabled;
-            if let Some(handle) = &self.mock.server_handle {
-                handle.replace_route_rules(self.mock.config.routes.clone());
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn toggle_mock_rule_stop_processing(&mut self, idx: usize) {
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            r.stop_processing = !r.stop_processing;
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn cycle_mock_rule_path_type(&mut self, idx: usize) {
+        use aura_core::mock::MockPathMatcher;
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            let cur = r.rule.path.display_value().to_string();
+            r.rule.path = match &r.rule.path {
+                MockPathMatcher::Exact(_) => MockPathMatcher::Pattern(cur),
+                MockPathMatcher::Pattern(_) => MockPathMatcher::Regex(cur),
+                MockPathMatcher::Regex(_) => MockPathMatcher::Exact(cur),
+            };
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn cycle_mock_rule_response_mode(&mut self, idx: usize) {
+        use aura_core::mock::MockResponseMode;
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            r.response.mode = match r.response.mode {
+                MockResponseMode::Static => MockResponseMode::Template,
+                MockResponseMode::Template => MockResponseMode::Dataset,
+                MockResponseMode::Dataset => MockResponseMode::Script,
+                MockResponseMode::Script => MockResponseMode::Static,
+            };
+            self.select_mock_rule(Some(idx));
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn toggle_mock_when_combinator(&mut self, idx: usize) {
+        use aura_core::mock::{ConditionCombinator, MockConditionGroup};
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            let when = r.rule.when.get_or_insert_with(MockConditionGroup::default);
+            when.combinator = match when.combinator {
+                ConditionCombinator::All => ConditionCombinator::Any,
+                ConditionCombinator::Any => ConditionCombinator::All,
+            };
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn toggle_mock_when_negate(&mut self, idx: usize) {
+        use aura_core::mock::MockConditionGroup;
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            let when = r.rule.when.get_or_insert_with(MockConditionGroup::default);
+            when.negate = !when.negate;
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn add_mock_condition(&mut self, idx: usize) {
+        use aura_core::mock::{MockCondition, MockConditionGroup, MockConditionNode};
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            let when = r.rule.when.get_or_insert_with(MockConditionGroup::default);
+            when.conditions
+                .push(MockConditionNode::Leaf(MockCondition::default()));
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn remove_mock_condition(&mut self, idx: usize, cond_idx: usize) {
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            if let Some(when) = &mut r.rule.when {
+                if cond_idx < when.conditions.len() {
+                    when.conditions.remove(cond_idx);
+                    self.sync_mock_ui_to_toml();
+                }
             }
+        }
+    }
+
+    pub fn cycle_mock_condition_target(&mut self, idx: usize, cond_idx: usize) {
+        use aura_core::mock::{ConditionTarget, MockConditionNode};
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            if let Some(when) = &mut r.rule.when {
+                if let Some(MockConditionNode::Leaf(cond)) = when.conditions.get_mut(cond_idx) {
+                    let all = ConditionTarget::all();
+                    let pos = all.iter().position(|t| *t == cond.target).unwrap_or(0);
+                    cond.target = all[(pos + 1) % all.len()];
+                    self.sync_mock_ui_to_toml();
+                }
+            }
+        }
+    }
+
+    pub fn cycle_mock_condition_operator(&mut self, idx: usize, cond_idx: usize) {
+        use aura_core::mock::{MatchOperator, MockConditionNode};
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            if let Some(when) = &mut r.rule.when {
+                if let Some(MockConditionNode::Leaf(cond)) = when.conditions.get_mut(cond_idx) {
+                    let all = MatchOperator::all();
+                    let pos = all.iter().position(|o| *o == cond.operator).unwrap_or(0);
+                    cond.operator = all[(pos + 1) % all.len()];
+                    self.sync_mock_ui_to_toml();
+                }
+            }
+        }
+    }
+
+    pub fn add_mock_rule_response_header(&mut self, idx: usize) {
+        let k = self.mock.rule_header_key.trim().to_string();
+        let v = self.mock.rule_header_val.trim().to_string();
+        if k.is_empty() {
+            return;
+        }
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            r.response.headers.insert(k, v);
+            self.mock.rule_header_key.clear();
+            self.mock.rule_header_val.clear();
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn remove_mock_rule_response_header(&mut self, idx: usize, key: &str) {
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            r.response.headers.remove(key);
+            self.sync_mock_ui_to_toml();
         }
     }
 
@@ -342,9 +649,10 @@ impl AuraAppState {
         let generated = aura_core::mock::generate_mock_config_from_requests(&reqs);
         let count = generated.routes.len();
         self.mock.config.routes.extend(generated.routes);
-        if let Some(handle) = &self.mock.server_handle {
-            handle.replace_route_rules(self.mock.config.routes.clone());
+        if self.mock.selected_rule_idx.is_none() && !self.mock.config.routes.is_empty() {
+            self.select_mock_rule(Some(0));
         }
+        self.sync_mock_ui_to_toml();
         self.status_message = Some(format!("Generated {count} mock route(s) from open tabs"));
     }
 }

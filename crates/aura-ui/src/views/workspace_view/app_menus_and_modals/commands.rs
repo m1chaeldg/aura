@@ -159,7 +159,7 @@ impl AuraWorkspaceView {
                 self.state.is_interceptor_modal_open = true;
             }
             "cmd:mock_server" => {
-                self.state.mock.is_open = true;
+                self.state.open_mock_workspace();
             }
             "cmd:security_vault" => {
                 self.state.settings_category = crate::app_state::SettingsCategory::Security;

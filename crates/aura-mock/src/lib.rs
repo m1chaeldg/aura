@@ -4,9 +4,10 @@
 use anyhow::{anyhow, Context, Result};
 use aura_core::data_feeder::{DataFeeder, DataFeederConfig};
 use aura_core::mock::{
-    http_status_reason, match_route, parse_query_string, render_mock_template, IncomingMockRequest,
-    MockDatasetConfig, MockDatasetSource, MockHitLog, MockResponseMode, MockResponseSpec,
-    MockRouteRule, MockServerConfigFile, MockUnmatchedPolicy, DEFAULT_MAX_BODY_BYTES,
+    evaluate_routes, http_status_reason, parse_query_string, render_mock_template,
+    IncomingMockRequest, MockDatasetConfig, MockDatasetSource, MockHitLog, MockResponseMode,
+    MockResponseSpec, MockRouteRule, MockServerConfigFile, MockUnmatchedPolicy,
+    DEFAULT_MAX_BODY_BYTES,
 };
 use aura_scripting::AuraScriptRuntime;
 use chrono::Utc;
@@ -199,7 +200,9 @@ struct MockRuntimeState {
     routes: RwLock<Vec<MockRouteRule>>,
     datasets: RwLock<HashMap<String, Arc<RuntimeDataset>>>,
     unmatched: RwLock<MockUnmatchedPolicy>,
+    cors_preflight: RwLock<bool>,
     max_body_bytes: usize,
+    started_at: Instant,
     hit_logs: RwLock<Vec<MockHitLog>>,
     http_client: reqwest::Client,
 }
@@ -235,6 +238,19 @@ impl MockServerHandle {
 
     pub fn replace_route_rules(&self, rules: Vec<MockRouteRule>) {
         *self.state.routes.write() = rules;
+    }
+
+    pub fn replace_config(&self, cfg: &MockServerConfigFile) -> Result<()> {
+        let mut datasets_map = HashMap::new();
+        for ds in &cfg.datasets {
+            let rt = RuntimeDataset::from_config(ds)?;
+            datasets_map.insert(ds.name.clone(), Arc::new(rt));
+        }
+        *self.state.routes.write() = cfg.routes.clone();
+        *self.state.unmatched.write() = cfg.unmatched.clone();
+        *self.state.cors_preflight.write() = cfg.cors_preflight;
+        *self.state.datasets.write() = datasets_map;
+        Ok(())
     }
 
     pub fn list_route_rules(&self) -> Vec<MockRouteRule> {
@@ -300,7 +316,9 @@ impl MockServer {
             routes: RwLock::new(self.config.routes),
             datasets: RwLock::new(datasets_map),
             unmatched: RwLock::new(self.config.unmatched),
+            cors_preflight: RwLock::new(self.config.cors_preflight),
             max_body_bytes,
+            started_at: Instant::now(),
             hit_logs: RwLock::new(Vec::new()),
             http_client: reqwest::Client::builder()
                 .timeout(Duration::from_secs(30))
@@ -326,10 +344,10 @@ impl MockServer {
                     }
                     accepted = listener.accept() => {
                         match accepted {
-                            Ok((stream, _peer)) => {
+                            Ok((stream, peer)) => {
                                 let conn_state = Arc::clone(&state_loop);
                                 tokio::spawn(async move {
-                                    if let Err(e) = handle_connection(stream, conn_state).await {
+                                    if let Err(e) = handle_connection(stream, peer, conn_state).await {
                                         tracing::debug!(target: "aura::mock", "Connection error: {e}");
                                     }
                                 });
@@ -364,9 +382,13 @@ struct RenderedHttpResponse {
     body: String,
 }
 
-async fn handle_connection(mut stream: TcpStream, state: Arc<MockRuntimeState>) -> Result<()> {
+async fn handle_connection(
+    mut stream: TcpStream,
+    peer: SocketAddr,
+    state: Arc<MockRuntimeState>,
+) -> Result<()> {
     let started = Instant::now();
-    let req = match read_http_request(&mut stream, state.max_body_bytes).await {
+    let req = match read_http_request(&mut stream, peer, state.max_body_bytes).await {
         Ok(Some(r)) => r,
         Ok(None) => return Ok(()),
         Err(e) => {
@@ -388,24 +410,78 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<MockRuntimeState>) 
         }
     };
 
-    let matched_opt = {
+    // Built-in production observability endpoints
+    if req.method == "GET" && req.path == "/_mock/health" {
+        let body = serde_json::json!({
+            "status": "ok",
+            "uptime_secs": state.started_at.elapsed().as_secs(),
+            "routes": state.routes.read().len(),
+            "hits": state.hit_logs.read().len(),
+        })
+        .to_string();
+        return write_http_response(&mut stream, 200, &json_headers(), body.as_bytes()).await;
+    }
+    if req.method == "GET" && req.path == "/_mock/logs" {
+        let body = serde_json::to_string_pretty(&*state.hit_logs.read())
+            .unwrap_or_else(|_| "[]".to_string());
+        return write_http_response(&mut stream, 200, &json_headers(), body.as_bytes()).await;
+    }
+
+    let cors_enabled = *state.cors_preflight.read();
+
+    let matched_list: Vec<(MockRouteRule, HashMap<String, String>)> = {
         let routes = state.routes.read();
-        match_route(&routes, &req).map(|m| (m.rule.clone(), m.path_params))
+        evaluate_routes(&routes, &req)
+            .into_iter()
+            .map(|m| (m.rule.clone(), m.path_params))
+            .collect()
     };
 
-    let (matched_name, resp) = if let Some((rule, path_params)) = matched_opt {
+    let mut extra_headers: HashMap<String, String> = HashMap::new();
+    let mut terminal_match: Option<(MockRouteRule, HashMap<String, String>)> = None;
+
+    for (rule, path_params) in matched_list {
         if let Some(delay_ms) = rule.response.delay_ms {
             if delay_ms > 0 {
                 tokio::time::sleep(Duration::from_millis(delay_ms)).await;
             }
         }
+        if rule.stop_processing {
+            terminal_match = Some((rule, path_params));
+            break;
+        } else {
+            // Non-stopping middleware rule: accumulate headers and continue
+            for (k, v) in &rule.response.headers {
+                extra_headers.insert(k.clone(), v.clone());
+            }
+        }
+    }
+
+    let (matched_name, mut resp) = if let Some((rule, path_params)) = terminal_match {
         let rendered = execute_matched_response(&rule.response, &req, &path_params, &state).await;
         (Some(rule.name), rendered)
+    } else if cors_enabled && req.method == "OPTIONS" {
+        (
+            Some("CORS Preflight".to_string()),
+            RenderedHttpResponse {
+                status: 204,
+                headers: HashMap::new(),
+                body: String::new(),
+            },
+        )
     } else {
         let policy = state.unmatched.read().clone();
         let rendered = handle_unmatched(&policy, &req, &state.http_client).await;
         (None, rendered)
     };
+
+    for (k, v) in extra_headers {
+        resp.headers.entry(k).or_insert(v);
+    }
+
+    if cors_enabled {
+        apply_cors_headers(&mut resp.headers);
+    }
 
     let duration_ms = started.elapsed().as_millis() as u64;
     tracing::info!(
@@ -427,6 +503,9 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<MockRuntimeState>) 
             matched_route: matched_name,
             status: resp.status,
             duration_ms,
+            request_headers: req.headers.clone(),
+            request_body_preview: preview_text(&req.body, 4096),
+            response_body_preview: preview_text(&resp.body, 4096),
         });
         if logs.len() > MAX_HIT_LOGS {
             let overflow = logs.len() - MAX_HIT_LOGS;
@@ -441,6 +520,30 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<MockRuntimeState>) 
         resp.body.as_bytes(),
     )
     .await
+}
+
+fn preview_text(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        s.to_string()
+    } else {
+        let mut end = max_bytes;
+        while !s.is_char_boundary(end) {
+            end = end.saturating_sub(1);
+        }
+        format!("{}…", &s[..end])
+    }
+}
+
+fn apply_cors_headers(headers: &mut HashMap<String, String>) {
+    headers
+        .entry("Access-Control-Allow-Origin".to_string())
+        .or_insert_with(|| "*".to_string());
+    headers
+        .entry("Access-Control-Allow-Methods".to_string())
+        .or_insert_with(|| "GET, POST, PUT, PATCH, DELETE, OPTIONS".to_string());
+    headers
+        .entry("Access-Control-Allow-Headers".to_string())
+        .or_insert_with(|| "*".to_string());
 }
 
 async fn execute_matched_response(
@@ -777,6 +880,7 @@ fn ensure_content_type(
 
 async fn read_http_request(
     stream: &mut TcpStream,
+    peer: SocketAddr,
     max_body_bytes: usize,
 ) -> Result<Option<IncomingMockRequest>> {
     let mut buf = Vec::with_capacity(2048);
@@ -861,6 +965,7 @@ async fn read_http_request(
         query,
         headers,
         body: String::from_utf8_lossy(&body_bytes).to_string(),
+        client_ip: Some(peer.ip().to_string()),
     }))
 }
 

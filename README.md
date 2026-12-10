@@ -243,15 +243,15 @@ Aura keeps secrets out of Git by storing local secret values in your **OS Keycha
    - Use any URI as an environment variable value or inline (e.g. `Authorization: Bearer {{vault://prod@secret/data/api#token}}`).
    - Resolved secrets are cached in memory (default 300s TTL; use **Clear Secret Cache** in the Security modal to flush immediately), fail fast on resolution errors, and are automatically redacted from logs by `SecretScrubber`.
 
-#### Local `MockServer` (Fakes for Offline Testing)
+#### Local & Production `MockServer` (`When / Then` Rules, `.toml` & `aura mock`)
 
-`aura-engine` includes a lightweight local HTTP `MockServer` (`crates/aura-engine/src/mock.rs`) for spinning up deterministic fake endpoints in Rust tests or local integration harnesses:
+`aura-mock` provides a local and production-ready HTTP mock server with Outlook-style **When / Then** condition groups, per-collection `.toml` profiles (`<collection>/mocks/<profile>.toml`), two-way **Visual ↔ Code (`.toml`)** sync in the UI, CORS auto-preflight, `/_mock/health` & `/_mock/logs` endpoints, and a headless CLI (`aura mock -c mocks/default.toml --watch`). See [docs/mock_server.md](docs/mock_server.md) for the full guide.
 
 ```rust
-use aura_engine::mock::{MockRoute, MockServer};
+use aura_mock::{MockRoute, MockServer};
 use std::collections::HashMap;
 
-let server = MockServer::new(18080);
+let mut server = MockServer::new(18080);
 server.add_route(MockRoute {
     method: "GET".into(),
     path: "/api/users/1".into(),
@@ -259,7 +259,7 @@ server.add_route(MockRoute {
     headers: HashMap::new(),
     body: r#"{"id": 1, "name": "Ada Lovelace"}"#.into(),
 });
-server.run().await?;
+let handle = server.start().await?;
 ```
 
 ---

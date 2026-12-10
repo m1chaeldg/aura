@@ -120,13 +120,20 @@ pub enum InputKey {
     InterceptorRuleMatch,
     InterceptorRuleTarget,
     MockHostPort,
-    MockDraftMethod,
-    MockDraftPath,
-    MockDraftStatus,
-    MockDraftBody,
-    MockDraftHeaderRule,
-    MockDraftQueryRule,
-    MockDraftBodyRule,
+    MockPassthroughUrl,
+    MockProfileName,
+    MockSearch,
+    MockRuleName,
+    MockRuleMethods,
+    MockRulePath,
+    MockRuleStatus,
+    MockRuleDelay,
+    MockRuleBody,
+    MockRuleHeaderKey,
+    MockRuleHeaderVal,
+    MockCondProperty(usize),
+    MockCondValue(usize),
+    MockTomlCode,
     MockDraftDatasetPath,
     GitCommitMessage,
     GitNewBranchName,
@@ -177,7 +184,7 @@ impl InputKey {
             InputKey::PreRequestScript | InputKey::PostResponseScript | InputKey::TestScript => {
                 Some("javascript")
             }
-            InputKey::SpecText | InputKey::EnvCode => Some("toml"),
+            InputKey::SpecText | InputKey::EnvCode | InputKey::MockTomlCode => Some("toml"),
             _ => None,
         }
     }
@@ -275,13 +282,20 @@ impl InputKey {
             | InputKey::InterceptorRuleMatch
             | InputKey::InterceptorRuleTarget
             | InputKey::MockHostPort
-            | InputKey::MockDraftMethod
-            | InputKey::MockDraftPath
-            | InputKey::MockDraftStatus
-            | InputKey::MockDraftBody
-            | InputKey::MockDraftHeaderRule
-            | InputKey::MockDraftQueryRule
-            | InputKey::MockDraftBodyRule
+            | InputKey::MockPassthroughUrl
+            | InputKey::MockProfileName
+            | InputKey::MockSearch
+            | InputKey::MockRuleName
+            | InputKey::MockRuleMethods
+            | InputKey::MockRulePath
+            | InputKey::MockRuleStatus
+            | InputKey::MockRuleDelay
+            | InputKey::MockRuleBody
+            | InputKey::MockRuleHeaderKey
+            | InputKey::MockRuleHeaderVal
+            | InputKey::MockCondProperty(_)
+            | InputKey::MockCondValue(_)
+            | InputKey::MockTomlCode
             | InputKey::MockDraftDatasetPath
             | InputKey::GitCommitMessage
             | InputKey::GitNewBranchName

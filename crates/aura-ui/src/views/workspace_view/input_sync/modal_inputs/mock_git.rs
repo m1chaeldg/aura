@@ -20,17 +20,53 @@ impl AuraWorkspaceView {
                 Self::handle_input_event,
             );
             inputs.ensure_input(
-                InputKey::MockDraftMethod,
-                &self.state.mock.draft_method,
-                "GET",
+                InputKey::MockPassthroughUrl,
+                &self.state.mock.passthrough_url,
+                "https://api.example.com",
                 false,
                 window,
                 cx,
                 Self::handle_input_event,
             );
             inputs.ensure_input(
-                InputKey::MockDraftPath,
-                &self.state.mock.draft_path,
+                InputKey::MockProfileName,
+                &self.state.mock.new_profile_name,
+                "New profile name...",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::MockSearch,
+                &self.state.mock.search_query,
+                "Filter rules...",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::MockRuleName,
+                &self.state.mock.rule_name,
+                "Rule name",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::MockRuleMethods,
+                &self.state.mock.rule_methods,
+                "GET, POST (or *)",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::MockRulePath,
+                &self.state.mock.rule_path,
                 "/api/users/:id",
                 false,
                 window,
@@ -38,8 +74,8 @@ impl AuraWorkspaceView {
                 Self::handle_input_event,
             );
             inputs.ensure_input(
-                InputKey::MockDraftStatus,
-                &self.state.mock.draft_status,
+                InputKey::MockRuleStatus,
+                &self.state.mock.rule_status,
                 "200",
                 false,
                 window,
@@ -47,37 +83,46 @@ impl AuraWorkspaceView {
                 Self::handle_input_event,
             );
             inputs.ensure_input(
-                InputKey::MockDraftHeaderRule,
-                &self.state.mock.draft_header_rule,
-                "Header rule: X-Env=dev",
+                InputKey::MockRuleDelay,
+                &self.state.mock.rule_delay_ms,
+                "Delay ms (0)",
                 false,
                 window,
                 cx,
                 Self::handle_input_event,
             );
             inputs.ensure_input(
-                InputKey::MockDraftQueryRule,
-                &self.state.mock.draft_query_rule,
-                "Query rule: role=admin",
-                false,
-                window,
-                cx,
-                Self::handle_input_event,
-            );
-            inputs.ensure_input(
-                InputKey::MockDraftBodyRule,
-                &self.state.mock.draft_body_rule,
-                "Body rule: $.op=double or substring",
-                false,
-                window,
-                cx,
-                Self::handle_input_event,
-            );
-            inputs.ensure_input(
-                InputKey::MockDraftBody,
-                &self.state.mock.draft_body,
+                InputKey::MockRuleBody,
+                &self.state.mock.rule_body,
                 "Response body / Template / JS script",
+                true,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::MockRuleHeaderKey,
+                &self.state.mock.rule_header_key,
+                "Header name",
                 false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::MockRuleHeaderVal,
+                &self.state.mock.rule_header_val,
+                "Header value",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::MockTomlCode,
+                &self.state.mock.toml_text,
+                "# Mock Server TOML config",
+                true,
                 window,
                 cx,
                 Self::handle_input_event,
@@ -91,6 +136,35 @@ impl AuraWorkspaceView {
                 cx,
                 Self::handle_input_event,
             );
+
+            if let Some(idx) = self.state.mock.selected_rule_idx {
+                if let Some(rule) = self.state.mock.config.routes.get(idx) {
+                    if let Some(when) = &rule.rule.when {
+                        for (c_idx, node) in when.conditions.iter().enumerate() {
+                            if let aura_core::mock::MockConditionNode::Leaf(cond) = node {
+                                inputs.ensure_input(
+                                    InputKey::MockCondProperty(c_idx),
+                                    &cond.property,
+                                    "Property / JSONPath",
+                                    false,
+                                    window,
+                                    cx,
+                                    Self::handle_input_event,
+                                );
+                                inputs.ensure_input(
+                                    InputKey::MockCondValue(c_idx),
+                                    &cond.value,
+                                    "Expected value",
+                                    false,
+                                    window,
+                                    cx,
+                                    Self::handle_input_event,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if self.state.git.is_open {

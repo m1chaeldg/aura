@@ -48,8 +48,158 @@ pub enum MatchOperator {
     Equals,
     NotEquals,
     Contains,
+    NotContains,
+    StartsWith,
+    EndsWith,
     Regex,
     Exists,
+    NotExists,
+    Gt,
+    Gte,
+    Lt,
+    Lte,
+}
+
+impl MatchOperator {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Equals => "equals",
+            Self::NotEquals => "not equals",
+            Self::Contains => "contains",
+            Self::NotContains => "not contains",
+            Self::StartsWith => "starts with",
+            Self::EndsWith => "ends with",
+            Self::Regex => "matches regex",
+            Self::Exists => "exists",
+            Self::NotExists => "does not exist",
+            Self::Gt => ">",
+            Self::Gte => ">=",
+            Self::Lt => "<",
+            Self::Lte => "<=",
+        }
+    }
+
+    pub fn all() -> &'static [Self] {
+        &[
+            Self::Equals,
+            Self::NotEquals,
+            Self::Contains,
+            Self::NotContains,
+            Self::StartsWith,
+            Self::EndsWith,
+            Self::Regex,
+            Self::Exists,
+            Self::NotExists,
+            Self::Gt,
+            Self::Gte,
+            Self::Lt,
+            Self::Lte,
+        ]
+    }
+
+    pub fn needs_value(&self) -> bool {
+        !matches!(self, Self::Exists | Self::NotExists)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConditionCombinator {
+    #[default]
+    All,
+    Any,
+}
+
+impl ConditionCombinator {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::All => "ALL (AND)",
+            Self::Any => "ANY (OR)",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConditionTarget {
+    #[default]
+    Header,
+    Query,
+    BodyJsonPath,
+    BodyText,
+    RouteParam,
+    Cookie,
+    Method,
+    Path,
+    ClientIp,
+}
+
+impl ConditionTarget {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Header => "Header",
+            Self::Query => "Query Param",
+            Self::BodyJsonPath => "Body JSONPath",
+            Self::BodyText => "Body Text",
+            Self::RouteParam => "Route Param",
+            Self::Cookie => "Cookie",
+            Self::Method => "Method",
+            Self::Path => "Path",
+            Self::ClientIp => "Client IP",
+        }
+    }
+
+    pub fn all() -> &'static [Self] {
+        &[
+            Self::Header,
+            Self::Query,
+            Self::BodyJsonPath,
+            Self::BodyText,
+            Self::RouteParam,
+            Self::Cookie,
+            Self::Method,
+            Self::Path,
+            Self::ClientIp,
+        ]
+    }
+
+    pub fn needs_property(&self) -> bool {
+        matches!(
+            self,
+            Self::Header | Self::Query | Self::BodyJsonPath | Self::RouteParam | Self::Cookie
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct MockCondition {
+    #[serde(default)]
+    pub target: ConditionTarget,
+    #[serde(default)]
+    pub property: String,
+    #[serde(default)]
+    pub operator: MatchOperator,
+    #[serde(default)]
+    pub value: String,
+    #[serde(default)]
+    pub case_sensitive: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MockConditionNode {
+    Leaf(MockCondition),
+    Group(MockConditionGroup),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct MockConditionGroup {
+    #[serde(default)]
+    pub combinator: ConditionCombinator,
+    #[serde(default)]
+    pub negate: bool,
+    #[serde(default)]
+    pub conditions: Vec<MockConditionNode>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +254,9 @@ pub struct MockRequestRule {
     pub headers: Vec<MockHeaderMatcher>,
     #[serde(default)]
     pub body: Option<MockBodyMatcher>,
+    /// Outlook-style nested WHEN condition group (`ALL` / `ANY` / `NOT`).
+    #[serde(default)]
+    pub when: Option<MockConditionGroup>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -171,6 +324,10 @@ pub struct MockRouteRule {
     pub enabled: bool,
     #[serde(default)]
     pub priority: i32,
+    /// Outlook-style flow control: when `true` (default), stop evaluating further rules after matching.
+    /// When `false`, apply response headers/delay and continue to subsequent rules.
+    #[serde(default = "default_true")]
+    pub stop_processing: bool,
     pub rule: MockRequestRule,
     pub response: MockResponseSpec,
 }
@@ -198,6 +355,7 @@ impl MockRouteRule {
             name: format!("{} {}", m.to_uppercase(), p),
             enabled: true,
             priority: 0,
+            stop_processing: true,
             rule: MockRequestRule {
                 methods: vec![m],
                 path: path_matcher,
@@ -263,6 +421,8 @@ pub struct MockServerConfigFile {
     #[serde(default = "default_max_body_bytes")]
     pub max_body_bytes: usize,
     #[serde(default)]
+    pub cors_preflight: bool,
+    #[serde(default)]
     pub unmatched: MockUnmatchedPolicy,
     #[serde(default)]
     pub datasets: Vec<MockDatasetConfig>,
@@ -290,6 +450,7 @@ impl Default for MockServerConfigFile {
             host: default_host(),
             port: default_port(),
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            cors_preflight: false,
             unmatched: MockUnmatchedPolicy::NotFound,
             datasets: Vec::new(),
             routes: Vec::new(),
@@ -305,6 +466,40 @@ impl MockServerConfigFile {
     pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
     }
+
+    pub fn from_toml_str(raw: &str) -> Result<Self, toml::de::Error> {
+        toml::from_str(raw)
+    }
+
+    pub fn to_toml_pretty(&self) -> Result<String, toml::ser::Error> {
+        toml::to_string_pretty(self)
+    }
+
+    pub fn from_str_auto(raw: &str, path_hint: Option<&std::path::Path>) -> anyhow::Result<Self> {
+        let is_toml = path_hint
+            .and_then(|p| p.extension())
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("toml"))
+            .unwrap_or_else(|| !raw.trim_start().starts_with('{'));
+        if is_toml {
+            Self::from_toml_str(raw).map_err(|e| anyhow::anyhow!("Invalid mock TOML: {e}"))
+        } else {
+            Self::from_json_str(raw).map_err(|e| anyhow::anyhow!("Invalid mock JSON: {e}"))
+        }
+    }
+
+    pub fn to_string_for_path(&self, path: &std::path::Path) -> anyhow::Result<String> {
+        let is_toml = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("toml"))
+            .unwrap_or(true);
+        if is_toml {
+            self.to_toml_pretty().map_err(|e| anyhow::anyhow!("{e}"))
+        } else {
+            self.to_json_pretty().map_err(|e| anyhow::anyhow!("{e}"))
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -315,6 +510,7 @@ pub struct IncomingMockRequest {
     pub query: HashMap<String, String>,
     pub headers: HashMap<String, String>,
     pub body: String,
+    pub client_ip: Option<String>,
 }
 
 impl IncomingMockRequest {
@@ -328,6 +524,7 @@ impl IncomingMockRequest {
             query,
             headers: HashMap::new(),
             body: String::new(),
+            client_ip: None,
         }
     }
 
@@ -353,6 +550,12 @@ pub struct MockHitLog {
     pub matched_route: Option<String>,
     pub status: u16,
     pub duration_ms: u64,
+    #[serde(default)]
+    pub request_headers: HashMap<String, String>,
+    #[serde(default)]
+    pub request_body_preview: String,
+    #[serde(default)]
+    pub response_body_preview: String,
 }
 
 /// Split `/users?role=admin&page=2` into `("/users", {"role": "admin", "page": "2"})`.
@@ -456,15 +659,164 @@ fn match_single_segment(pat: &str, actual: &str, params: &mut HashMap<String, St
     pat == actual
 }
 
-fn eval_operator(actual: Option<&str>, op: MatchOperator, expected: &str) -> bool {
+fn eval_operator_cs(
+    actual: Option<&str>,
+    op: MatchOperator,
+    expected: &str,
+    case_sensitive: bool,
+) -> bool {
     match op {
         MatchOperator::Exists => actual.is_some(),
-        MatchOperator::Equals => actual.map(|v| v == expected).unwrap_or(false),
-        MatchOperator::NotEquals => actual.map(|v| v != expected).unwrap_or(false),
-        MatchOperator::Contains => actual.map(|v| v.contains(expected)).unwrap_or(false),
-        MatchOperator::Regex => actual
-            .and_then(|v| Regex::new(expected).ok().map(|re| re.is_match(v)))
+        MatchOperator::NotExists => actual.is_none(),
+        MatchOperator::Equals => actual
+            .map(|v| {
+                if case_sensitive {
+                    v == expected
+                } else {
+                    v.eq_ignore_ascii_case(expected)
+                }
+            })
             .unwrap_or(false),
+        MatchOperator::NotEquals => actual
+            .map(|v| {
+                if case_sensitive {
+                    v != expected
+                } else {
+                    !v.eq_ignore_ascii_case(expected)
+                }
+            })
+            .unwrap_or(false),
+        MatchOperator::Contains => actual
+            .map(|v| {
+                if case_sensitive {
+                    v.contains(expected)
+                } else {
+                    v.to_lowercase().contains(&expected.to_lowercase())
+                }
+            })
+            .unwrap_or(false),
+        MatchOperator::NotContains => actual
+            .map(|v| {
+                if case_sensitive {
+                    !v.contains(expected)
+                } else {
+                    !v.to_lowercase().contains(&expected.to_lowercase())
+                }
+            })
+            .unwrap_or(false),
+        MatchOperator::StartsWith => actual
+            .map(|v| {
+                if case_sensitive {
+                    v.starts_with(expected)
+                } else {
+                    v.to_lowercase().starts_with(&expected.to_lowercase())
+                }
+            })
+            .unwrap_or(false),
+        MatchOperator::EndsWith => actual
+            .map(|v| {
+                if case_sensitive {
+                    v.ends_with(expected)
+                } else {
+                    v.to_lowercase().ends_with(&expected.to_lowercase())
+                }
+            })
+            .unwrap_or(false),
+        MatchOperator::Regex => actual
+            .and_then(|v| {
+                let pat = if case_sensitive {
+                    expected.to_string()
+                } else {
+                    format!("(?i){expected}")
+                };
+                Regex::new(&pat).ok().map(|re| re.is_match(v))
+            })
+            .unwrap_or(false),
+        MatchOperator::Gt | MatchOperator::Gte | MatchOperator::Lt | MatchOperator::Lte => {
+            let Some(a_num) = actual.and_then(|v| v.trim().parse::<f64>().ok()) else {
+                return false;
+            };
+            let Ok(b_num) = expected.trim().parse::<f64>() else {
+                return false;
+            };
+            match op {
+                MatchOperator::Gt => a_num > b_num,
+                MatchOperator::Gte => a_num >= b_num,
+                MatchOperator::Lt => a_num < b_num,
+                MatchOperator::Lte => a_num <= b_num,
+                _ => false,
+            }
+        }
+    }
+}
+
+fn eval_operator(actual: Option<&str>, op: MatchOperator, expected: &str) -> bool {
+    eval_operator_cs(actual, op, expected, true)
+}
+
+fn extract_cookie_value(cookie_header: Option<&str>, name: &str) -> Option<String> {
+    let header = cookie_header?;
+    for pair in header.split(';') {
+        if let Some((k, v)) = pair.trim().split_once('=') {
+            if k.trim() == name {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+fn eval_condition(
+    cond: &MockCondition,
+    req: &IncomingMockRequest,
+    path_params: &HashMap<String, String>,
+) -> bool {
+    let owned: Option<String> = match cond.target {
+        ConditionTarget::Method => Some(req.method.clone()),
+        ConditionTarget::Path => Some(req.path.clone()),
+        ConditionTarget::ClientIp => req.client_ip.clone(),
+        ConditionTarget::RouteParam => path_params.get(&cond.property).cloned(),
+        ConditionTarget::Query => req.query.get(&cond.property).cloned(),
+        ConditionTarget::Header => req.header_ci(&cond.property).map(str::to_string),
+        ConditionTarget::Cookie => {
+            extract_cookie_value(req.header_ci("cookie"), &cond.property)
+        }
+        ConditionTarget::BodyText => Some(req.body.clone()),
+        ConditionTarget::BodyJsonPath => serde_json::from_str::<serde_json::Value>(&req.body)
+            .ok()
+            .and_then(|json| extract_json_path_value(&json, &cond.property)),
+    };
+    eval_operator_cs(
+        owned.as_deref(),
+        cond.operator,
+        &cond.value,
+        cond.case_sensitive,
+    )
+}
+
+/// Evaluate an Outlook-style nested `ALL` / `ANY` / `NOT` condition group.
+pub fn eval_condition_group(
+    group: &MockConditionGroup,
+    req: &IncomingMockRequest,
+    path_params: &HashMap<String, String>,
+) -> bool {
+    if group.conditions.is_empty() {
+        return !group.negate;
+    }
+    let raw = match group.combinator {
+        ConditionCombinator::All => group.conditions.iter().all(|node| match node {
+            MockConditionNode::Leaf(c) => eval_condition(c, req, path_params),
+            MockConditionNode::Group(g) => eval_condition_group(g, req, path_params),
+        }),
+        ConditionCombinator::Any => group.conditions.iter().any(|node| match node {
+            MockConditionNode::Leaf(c) => eval_condition(c, req, path_params),
+            MockConditionNode::Group(g) => eval_condition_group(g, req, path_params),
+        }),
+    };
+    if group.negate {
+        !raw
+    } else {
+        raw
     }
 }
 
@@ -566,7 +918,16 @@ pub fn match_route<'a>(
             }
         }
 
-        let matcher_count = r.query.len() + r.headers.len() + usize::from(r.body.is_some());
+        if let Some(when) = &r.when {
+            if !eval_condition_group(when, req, &path_params) {
+                continue;
+            }
+        }
+
+        let matcher_count = r.query.len()
+            + r.headers.len()
+            + usize::from(r.body.is_some())
+            + r.when.as_ref().map(|w| w.conditions.len()).unwrap_or(0);
         candidates.push((
             rule.priority,
             r.path.specificity(),
@@ -585,6 +946,72 @@ pub fn match_route<'a>(
         .into_iter()
         .next()
         .map(|(_, _, _, matched)| matched)
+}
+
+/// Evaluate enabled rules strictly top-to-bottom (with optional `priority` override),
+/// supporting Outlook-style `stop_processing`: non-stopping rules accumulate and continue
+/// until a rule with `stop_processing = true` is reached.
+pub fn evaluate_routes<'a>(
+    routes: &'a [MockRouteRule],
+    req: &IncomingMockRequest,
+) -> Vec<MatchedRoute<'a>> {
+    let mut ordered: Vec<(usize, &'a MockRouteRule)> = routes
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.enabled)
+        .collect();
+    ordered.sort_by(|(idx_a, a), (idx_b, b)| b.priority.cmp(&a.priority).then(idx_a.cmp(idx_b)));
+
+    let mut matched = Vec::new();
+    for (_, rule) in ordered {
+        let r = &rule.rule;
+        let method_ok = r.methods.is_empty()
+            || r.methods
+                .iter()
+                .any(|m| m == "*" || m.eq_ignore_ascii_case(&req.method));
+        if !method_ok {
+            continue;
+        }
+
+        let Some(path_params) = match_path(&r.path, &req.path) else {
+            continue;
+        };
+
+        let query_ok = r.query.iter().all(|qm| {
+            let actual = req.query.get(&qm.name).map(String::as_str);
+            eval_operator(actual, qm.operator, &qm.value)
+        });
+        if !query_ok {
+            continue;
+        }
+
+        let headers_ok = r.headers.iter().all(|hm| {
+            let actual = req.header_ci(&hm.name);
+            eval_operator(actual, hm.operator, &hm.value)
+        });
+        if !headers_ok {
+            continue;
+        }
+
+        if let Some(bm) = &r.body {
+            if !match_body(bm, &req.body) {
+                continue;
+            }
+        }
+
+        if let Some(when) = &r.when {
+            if !eval_condition_group(when, req, &path_params) {
+                continue;
+            }
+        }
+
+        let stop = rule.stop_processing;
+        matched.push(MatchedRoute { rule, path_params });
+        if stop {
+            break;
+        }
+    }
+    matched
 }
 
 /// Render a mock response template using `TemplateContext` plus injected request, path param,
@@ -770,5 +1197,94 @@ mod tests {
         assert!(out.contains(r#""role":"admin""#));
         assert!(out.contains(r#""user":"Alice""#));
         assert!(!out.contains("{{$uuid}}"));
+    }
+
+    #[test]
+    fn evaluates_outlook_when_any_all_not_and_stop_processing() {
+        let mut middleware = MockRouteRule::simple("*", "/**", 200, "");
+        middleware.name = "CORS & Trace Middleware".to_string();
+        middleware.stop_processing = false;
+        middleware
+            .response
+            .headers
+            .insert("X-Mock-Trace".to_string(), "1".to_string());
+
+        let mut admin_rule = MockRouteRule::simple("GET", "/users/:id", 200, "admin-ok");
+        admin_rule.name = "Admin or Debug".to_string();
+        admin_rule.rule.when = Some(MockConditionGroup {
+            combinator: ConditionCombinator::Any,
+            negate: false,
+            conditions: vec![
+                MockConditionNode::Leaf(MockCondition {
+                    target: ConditionTarget::Header,
+                    property: "X-Role".to_string(),
+                    operator: MatchOperator::Equals,
+                    value: "admin".to_string(),
+                    case_sensitive: false,
+                }),
+                MockConditionNode::Group(MockConditionGroup {
+                    combinator: ConditionCombinator::All,
+                    negate: false,
+                    conditions: vec![
+                        MockConditionNode::Leaf(MockCondition {
+                            target: ConditionTarget::Query,
+                            property: "debug".to_string(),
+                            operator: MatchOperator::Equals,
+                            value: "true".to_string(),
+                            case_sensitive: false,
+                        }),
+                        MockConditionNode::Leaf(MockCondition {
+                            target: ConditionTarget::RouteParam,
+                            property: "id".to_string(),
+                            operator: MatchOperator::Gt,
+                            value: "10".to_string(),
+                            case_sensitive: false,
+                        }),
+                    ],
+                }),
+            ],
+        });
+
+        let fallback = MockRouteRule::simple("GET", "/users/:id", 403, "forbidden");
+        let routes = vec![middleware, admin_rule, fallback];
+
+        let mut req = IncomingMockRequest::new("GET", "/users/42?debug=true");
+        let matched = evaluate_routes(&routes, &req);
+        assert_eq!(matched.len(), 2);
+        assert_eq!(matched[0].rule.name, "CORS & Trace Middleware");
+        assert_eq!(matched[1].rule.response.body, "admin-ok");
+
+        req.raw_path = "/users/5?debug=true".to_string();
+        req.path = "/users/5".to_string();
+        let matched_low = evaluate_routes(&routes, &req);
+        assert_eq!(matched_low.len(), 2);
+        assert_eq!(matched_low[1].rule.response.status, 403);
+    }
+
+    #[test]
+    fn round_trips_mock_config_toml() {
+        let mut cfg = MockServerConfigFile::default();
+        cfg.cors_preflight = true;
+        let mut rule = MockRouteRule::simple("POST", "/items", 201, r#"{"ok":true}"#);
+        rule.rule.when = Some(MockConditionGroup {
+            combinator: ConditionCombinator::All,
+            negate: false,
+            conditions: vec![MockConditionNode::Leaf(MockCondition {
+                target: ConditionTarget::BodyJsonPath,
+                property: "$.price".to_string(),
+                operator: MatchOperator::Gte,
+                value: "100".to_string(),
+                case_sensitive: false,
+            })],
+        });
+        cfg.routes.push(rule);
+
+        let toml_str = cfg.to_toml_pretty().expect("serialize toml");
+        let parsed = MockServerConfigFile::from_str_auto(
+            &toml_str,
+            Some(std::path::Path::new("default.toml")),
+        )
+        .expect("parse toml");
+        assert_eq!(parsed, cfg);
     }
 }

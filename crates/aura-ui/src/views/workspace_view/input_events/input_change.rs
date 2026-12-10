@@ -229,26 +229,130 @@ impl AuraWorkspaceView {
             InputKey::MockHostPort => {
                 self.state.mock.host_port = val;
             }
-            InputKey::MockDraftMethod => {
-                self.state.mock.draft_method = val;
+            InputKey::MockPassthroughUrl => {
+                self.state.mock.passthrough_url = val.clone();
+                if matches!(
+                    self.state.mock.config.unmatched,
+                    aura_core::mock::MockUnmatchedPolicy::ProxyPassthrough { .. }
+                ) {
+                    self.state.mock.config.unmatched =
+                        aura_core::mock::MockUnmatchedPolicy::ProxyPassthrough {
+                            target_base_url: val,
+                        };
+                    self.state.sync_mock_ui_to_toml();
+                }
             }
-            InputKey::MockDraftPath => {
-                self.state.mock.draft_path = val;
+            InputKey::MockProfileName => {
+                self.state.mock.new_profile_name = val;
             }
-            InputKey::MockDraftStatus => {
-                self.state.mock.draft_status = val;
+            InputKey::MockSearch => {
+                self.state.mock.search_query = val;
             }
-            InputKey::MockDraftBody => {
-                self.state.mock.draft_body = val;
+            InputKey::MockRuleName => {
+                self.state.mock.rule_name = val.clone();
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    if let Some(r) = self.state.mock.config.routes.get_mut(idx) {
+                        r.name = val;
+                        self.state.sync_mock_ui_to_toml();
+                    }
+                }
             }
-            InputKey::MockDraftHeaderRule => {
-                self.state.mock.draft_header_rule = val;
+            InputKey::MockRuleMethods => {
+                self.state.mock.rule_methods = val.clone();
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    if let Some(r) = self.state.mock.config.routes.get_mut(idx) {
+                        r.rule.methods = val
+                            .split(',')
+                            .map(|s| s.trim().to_uppercase())
+                            .filter(|s| !s.is_empty())
+                            .collect();
+                        self.state.sync_mock_ui_to_toml();
+                    }
+                }
             }
-            InputKey::MockDraftQueryRule => {
-                self.state.mock.draft_query_rule = val;
+            InputKey::MockRulePath => {
+                self.state.mock.rule_path = val.clone();
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    if let Some(r) = self.state.mock.config.routes.get_mut(idx) {
+                        use aura_core::mock::MockPathMatcher;
+                        r.rule.path = match &r.rule.path {
+                            MockPathMatcher::Exact(_) => MockPathMatcher::Exact(val),
+                            MockPathMatcher::Pattern(_) => MockPathMatcher::Pattern(val),
+                            MockPathMatcher::Regex(_) => MockPathMatcher::Regex(val),
+                        };
+                        self.state.sync_mock_ui_to_toml();
+                    }
+                }
             }
-            InputKey::MockDraftBodyRule => {
-                self.state.mock.draft_body_rule = val;
+            InputKey::MockRuleStatus => {
+                self.state.mock.rule_status = val.clone();
+                if let Ok(code) = val.trim().parse::<u16>() {
+                    if let Some(idx) = self.state.mock.selected_rule_idx {
+                        if let Some(r) = self.state.mock.config.routes.get_mut(idx) {
+                            r.response.status = code;
+                            self.state.sync_mock_ui_to_toml();
+                        }
+                    }
+                }
+            }
+            InputKey::MockRuleDelay => {
+                self.state.mock.rule_delay_ms = val.clone();
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    if let Some(r) = self.state.mock.config.routes.get_mut(idx) {
+                        r.response.delay_ms = val.trim().parse::<u64>().ok().filter(|&d| d > 0);
+                        self.state.sync_mock_ui_to_toml();
+                    }
+                }
+            }
+            InputKey::MockRuleBody => {
+                self.state.mock.rule_body = val.clone();
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    if let Some(r) = self.state.mock.config.routes.get_mut(idx) {
+                        if r.response.mode == aura_core::mock::MockResponseMode::Script {
+                            r.response.script = val;
+                        } else {
+                            r.response.body = val;
+                        }
+                        self.state.sync_mock_ui_to_toml();
+                    }
+                }
+            }
+            InputKey::MockRuleHeaderKey => {
+                self.state.mock.rule_header_key = val;
+            }
+            InputKey::MockRuleHeaderVal => {
+                self.state.mock.rule_header_val = val;
+            }
+            InputKey::MockCondProperty(cond_idx) => {
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    if let Some(r) = self.state.mock.config.routes.get_mut(idx) {
+                        if let Some(when) = &mut r.rule.when {
+                            if let Some(aura_core::mock::MockConditionNode::Leaf(c)) =
+                                when.conditions.get_mut(*cond_idx)
+                            {
+                                c.property = val;
+                                self.state.sync_mock_ui_to_toml();
+                            }
+                        }
+                    }
+                }
+            }
+            InputKey::MockCondValue(cond_idx) => {
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    if let Some(r) = self.state.mock.config.routes.get_mut(idx) {
+                        if let Some(when) = &mut r.rule.when {
+                            if let Some(aura_core::mock::MockConditionNode::Leaf(c)) =
+                                when.conditions.get_mut(*cond_idx)
+                            {
+                                c.value = val;
+                                self.state.sync_mock_ui_to_toml();
+                            }
+                        }
+                    }
+                }
+            }
+            InputKey::MockTomlCode => {
+                self.state.sync_mock_toml_to_ui(val);
             }
             InputKey::MockDraftDatasetPath => {
                 self.state.mock.draft_dataset_path = val;

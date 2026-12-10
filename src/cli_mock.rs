@@ -14,6 +14,7 @@ pub struct MockCliOptions {
     pub max_body_bytes: Option<usize>,
     pub passthrough_url: Option<String>,
     pub not_found: bool,
+    pub watch: bool,
     pub show_help: bool,
 }
 
@@ -21,12 +22,13 @@ pub fn mock_cli_help_text() -> &'static str {
     "Usage: aura mock [OPTIONS]\n\
 \n\
 Options:\n\
-  -c, --config <path.json>    Path to portable MockServerConfigFile JSON\n\
+  -c, --config <path>         Path to MockServerConfigFile (.toml or .json)\n\
       --host <ip>             Bind host address (default: 127.0.0.1, use 0.0.0.0 for Docker/prod)\n\
   -p, --port <port>           Bind TCP port (default: 18080)\n\
       --max-body-bytes <n>    Maximum allowed request body size in bytes\n\
       --passthrough <url>     Forward unmatched requests to upstream base URL\n\
       --not-found             Return 404 JSON for unmatched requests\n\
+  -w, --watch                 Watch config file for changes and hot-reload routes\n\
   -h, --help                  Show this help message"
 }
 
@@ -80,6 +82,9 @@ pub fn parse_mock_cli_args(args: &[String]) -> Result<MockCliOptions> {
             "--not-found" => {
                 opts.not_found = true;
             }
+            "-w" | "--watch" => {
+                opts.watch = true;
+            }
             other if !other.starts_with('-') && opts.config_path.is_none() => {
                 opts.config_path = Some(PathBuf::from(other));
             }
@@ -114,7 +119,7 @@ pub fn run_headless_mock_sync(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        match MockServerConfigFile::from_json_str(&raw) {
+        match MockServerConfigFile::from_str_auto(&raw, Some(path)) {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("Failed to parse mock config {}: {e}", path.display());
@@ -153,6 +158,12 @@ pub fn run_headless_mock_sync(args: &[String]) -> i32 {
         }
     };
 
+    let watch_path = if opts.watch {
+        opts.config_path.clone()
+    } else {
+        None
+    };
+
     rt.block_on(async move {
         let server = MockServer::from_config(cfg);
         match server.start().await {
@@ -161,6 +172,39 @@ pub fn run_headless_mock_sync(args: &[String]) -> i32 {
                     "Aura Mock Server running at http://{} (press Ctrl+C to stop)",
                     handle.listen_addr
                 );
+                if let Some(path) = watch_path {
+                    let watch_handle = handle.clone();
+                    tokio::spawn(async move {
+                        let mut last_modified = std::fs::metadata(&path)
+                            .and_then(|m| m.modified())
+                            .ok();
+                        loop {
+                            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                            if !watch_handle.is_running() {
+                                break;
+                            }
+                            let cur_mod = std::fs::metadata(&path)
+                                .and_then(|m| m.modified())
+                                .ok();
+                            if cur_mod.is_some() && cur_mod != last_modified {
+                                last_modified = cur_mod;
+                                match std::fs::read_to_string(&path) {
+                                    Ok(raw) => match MockServerConfigFile::from_str_auto(&raw, Some(&path)) {
+                                        Ok(new_cfg) => {
+                                            if let Err(e) = watch_handle.replace_config(&new_cfg) {
+                                                eprintln!("Hot-reload failed: {e}");
+                                            } else {
+                                                println!("Hot-reloaded mock config from {}", path.display());
+                                            }
+                                        }
+                                        Err(e) => eprintln!("Hot-reload parse error: {e}"),
+                                    },
+                                    Err(e) => eprintln!("Hot-reload read error: {e}"),
+                                }
+                            }
+                        }
+                    });
+                }
                 let _ = tokio::signal::ctrl_c().await;
                 println!("\nShutting down mock server...");
                 handle.stop();

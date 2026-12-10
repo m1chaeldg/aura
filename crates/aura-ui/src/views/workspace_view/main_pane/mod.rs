@@ -23,7 +23,9 @@ impl AuraWorkspaceView {
         is_in_flight: bool,
         cx: &mut Context<Self>,
     ) -> ResizablePanel {
-        resizable_panel().child(
+        resizable_panel().child(if self.state.mock.is_open {
+            self.render_mock_workspace(cx)
+        } else {
             div()
                 .flex()
                 .flex_col()
@@ -78,8 +80,8 @@ impl AuraWorkspaceView {
                                 cx,
                             ))
                     }
-                }),
-        )
+                })
+        })
     }
 
     fn render_empty_tabs_state(cx: &mut Context<Self>) -> impl IntoElement {

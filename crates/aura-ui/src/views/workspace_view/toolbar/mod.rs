@@ -208,7 +208,7 @@ impl AuraWorkspaceView {
                                 .rounded(ButtonRounded::Medium)
                                 .tooltip("Local Mock Server is running — click to configure")
                                 .on_click(cx.listener(|this, _, _window, cx| {
-                                    this.state.mock.is_open = true;
+                                    this.state.open_mock_workspace();
                                     cx.notify();
                                 })),
                         )
