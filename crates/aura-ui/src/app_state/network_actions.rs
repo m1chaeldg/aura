@@ -85,6 +85,47 @@ impl AuraAppState {
 
     // --- Proxy Configuration ---
 
+    pub fn refresh_detected_system_proxy(&mut self) {
+        self.detected_system_proxy = Some(aura_engine::proxy::detect_system_proxy());
+    }
+
+    pub fn set_global_proxy_mode(&mut self, mode: aura_core::model::ProxyMode) {
+        self.global_proxy.mode = mode;
+        if matches!(mode, aura_core::model::ProxyMode::Custom)
+            && !self.global_proxy.enabled
+            && self.global_proxy.http_proxy.trim().is_empty()
+            && self.global_proxy.https_proxy.trim().is_empty()
+        {
+            self.global_proxy.enabled = true;
+        }
+        if matches!(mode, aura_core::model::ProxyMode::Automatic) {
+            self.refresh_detected_system_proxy();
+        }
+        self.persist_network_preferences();
+    }
+
+    pub fn set_global_proxy_http_url(&mut self, raw: String) {
+        let trimmed = raw.trim();
+        self.proxy_http_url_error = if trimmed.is_empty() {
+            None
+        } else {
+            ProxyConfig::parse_proxy_url(trimmed).err()
+        };
+        self.global_proxy.http_proxy = raw;
+        self.persist_network_preferences();
+    }
+
+    pub fn set_global_proxy_https_url(&mut self, raw: String) {
+        let trimmed = raw.trim();
+        self.proxy_https_url_error = if trimmed.is_empty() {
+            None
+        } else {
+            ProxyConfig::parse_proxy_url(trimmed).err()
+        };
+        self.global_proxy.https_proxy = raw;
+        self.persist_network_preferences();
+    }
+
     pub fn toggle_global_proxy_enabled(&mut self) {
         self.global_proxy.enabled = !self.global_proxy.enabled;
         self.persist_network_preferences();
@@ -106,6 +147,7 @@ impl AuraAppState {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .collect();
+        self.persist_network_preferences();
     }
 
     pub fn toggle_request_proxy_enabled(&mut self) {

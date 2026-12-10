@@ -9,7 +9,13 @@ impl AuraWorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.state.is_security_vault_modal_open {
+        let settings_searching = self.state.is_settings_modal_open
+            && !self.state.settings_search_query.trim().is_empty();
+        if self.state.is_security_vault_modal_open
+            || (self.state.is_settings_modal_open
+                && (self.state.settings_category == crate::app_state::SettingsCategory::Security
+                    || settings_searching))
+        {
             inputs.ensure_input(
                 InputKey::KeychainService,
                 &self.state.keychain_service,
@@ -178,22 +184,25 @@ impl AuraWorkspaceView {
             );
         }
 
-        if self.state.is_proxy_modal_open {
-            let gproxy_port = self.state.global_proxy.port.to_string();
+        if self.state.is_proxy_modal_open
+            || (self.state.is_settings_modal_open
+                && (self.state.settings_category == crate::app_state::SettingsCategory::Proxy
+                    || settings_searching))
+        {
             let gproxy_bypass = self.state.global_proxy.bypass_list.join(", ");
             inputs.ensure_input(
-                InputKey::GlobalProxyHost,
-                &self.state.global_proxy.host,
-                "Proxy host (e.g. 127.0.0.1)",
+                InputKey::GlobalProxyHttpUrl,
+                &self.state.global_proxy.http_proxy,
+                "http://localhost:9090 or localhost:9090",
                 false,
                 window,
                 cx,
                 Self::handle_input_event,
             );
             inputs.ensure_input(
-                InputKey::GlobalProxyPort,
-                &gproxy_port,
-                "8080",
+                InputKey::GlobalProxyHttpsUrl,
+                &self.state.global_proxy.https_proxy,
+                "http://localhost:9090 or socks5://localhost:1080",
                 false,
                 window,
                 cx,
@@ -220,7 +229,7 @@ impl AuraWorkspaceView {
             inputs.ensure_input(
                 InputKey::GlobalProxyBypass,
                 &gproxy_bypass,
-                "localhost, 127.0.0.1",
+                "127.0.0.1, localhost, *.internal.company.com",
                 false,
                 window,
                 cx,
@@ -228,7 +237,10 @@ impl AuraWorkspaceView {
             );
         }
 
-        if self.state.is_settings_modal_open && !self.state.settings_tab_ai {
+        if self.state.is_settings_modal_open
+            && (self.state.settings_category == crate::app_state::SettingsCategory::General
+                || settings_searching)
+        {
             let g_timeout = self
                 .state
                 .global_timeout_draft

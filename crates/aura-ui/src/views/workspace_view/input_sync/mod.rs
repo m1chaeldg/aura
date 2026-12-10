@@ -86,7 +86,24 @@ impl AuraWorkspaceView {
             );
         }
 
-        if self.state.is_settings_modal_open && self.state.settings_tab_ai {
+        let settings_searching = self.state.is_settings_modal_open
+            && !self.state.settings_search_query.trim().is_empty();
+        if self.state.is_settings_modal_open {
+            inputs.ensure_input(
+                InputKey::SettingsSearch,
+                &self.state.settings_search_query,
+                "Search settings...",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+        }
+
+        if self.state.is_settings_modal_open
+            && (self.state.settings_category == crate::app_state::SettingsCategory::Ai
+                || settings_searching)
+        {
             ensure_inputs(
                 inputs,
                 [

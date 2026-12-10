@@ -169,19 +169,22 @@ impl AuraWorkspaceView {
             InputKey::DomainCertPassphrase => {
                 self.state.draft_cert_passphrase = val;
             }
-            InputKey::GlobalProxyHost => {
-                self.state.global_proxy.host = val;
+            InputKey::SettingsSearch => {
+                self.state.settings_search_query = val;
             }
-            InputKey::GlobalProxyPort => {
-                if let Ok(p) = val.trim().parse::<u16>() {
-                    self.state.global_proxy.port = p;
-                }
+            InputKey::GlobalProxyHttpUrl => {
+                self.state.set_global_proxy_http_url(val);
+            }
+            InputKey::GlobalProxyHttpsUrl => {
+                self.state.set_global_proxy_https_url(val);
             }
             InputKey::GlobalProxyUsername => {
                 self.state.global_proxy.username = val;
+                self.state.persist_network_preferences();
             }
             InputKey::GlobalProxyPassword => {
                 self.state.global_proxy.password = val;
+                self.state.persist_network_preferences();
             }
             InputKey::GlobalProxyBypass => {
                 self.state.set_global_proxy_bypass_csv(&val);

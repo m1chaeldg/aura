@@ -178,6 +178,62 @@ fn test_proxy_config_effective_url_and_bypass() {
 }
 
 #[test]
+fn test_proxy_url_parsing_and_custom_scheme_routing() {
+    use aura_core::model::ProxyMode;
+
+    assert_eq!(
+        ProxyConfig::parse_proxy_url("localhost:9090").unwrap(),
+        (ProxyProtocol::Http, "localhost".to_string(), 9090)
+    );
+    assert_eq!(
+        ProxyConfig::parse_proxy_url("https://proxy.example.com:8443").unwrap(),
+        (ProxyProtocol::Https, "proxy.example.com".to_string(), 8443)
+    );
+    assert_eq!(
+        ProxyConfig::parse_proxy_url("socks5://127.0.0.1:1080").unwrap(),
+        (ProxyProtocol::Socks5, "127.0.0.1".to_string(), 1080)
+    );
+    assert!(ProxyConfig::parse_proxy_url("ftp://proxy.local:21").is_err());
+
+    let mut cfg = ProxyConfig {
+        mode: ProxyMode::Custom,
+        enabled: true,
+        http_proxy: "localhost:9090".to_string(),
+        https_proxy: "socks5://127.0.0.1:1080".to_string(),
+        ..Default::default()
+    };
+
+    let for_http = cfg
+        .custom_proxy_for_target("http://api.example.com/v1")
+        .unwrap();
+    assert_eq!(for_http.protocol, ProxyProtocol::Http);
+    assert_eq!(for_http.host, "localhost");
+    assert_eq!(for_http.port, 9090);
+
+    let for_https = cfg
+        .custom_proxy_for_target("https://api.example.com/v1")
+        .unwrap();
+    assert_eq!(for_https.protocol, ProxyProtocol::Socks5);
+    assert_eq!(for_https.host, "127.0.0.1");
+    assert_eq!(for_https.port, 1080);
+
+    // Leaving http_proxy empty uses no proxy for http://
+    cfg.http_proxy.clear();
+    assert!(cfg
+        .custom_proxy_for_target("http://api.example.com/v1")
+        .is_none());
+    assert!(cfg
+        .custom_proxy_for_target("https://api.example.com/v1")
+        .is_some());
+
+    // Disabling proxy temporarily preserves config but returns None
+    cfg.enabled = false;
+    assert!(cfg
+        .custom_proxy_for_target("https://api.example.com/v1")
+        .is_none());
+}
+
+#[test]
 fn test_aura_request_mutations() {
     let mut req = AuraRequest::default();
     assert_eq!(req.name, "New Request");

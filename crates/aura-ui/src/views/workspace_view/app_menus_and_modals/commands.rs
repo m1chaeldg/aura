@@ -150,7 +150,10 @@ impl AuraWorkspaceView {
                 self.state.is_cookie_modal_open = true;
             }
             "cmd:proxy" => {
-                self.state.is_proxy_modal_open = true;
+                self.state.settings_category = crate::app_state::SettingsCategory::Proxy;
+                self.state.settings_search_query.clear();
+                self.state.refresh_detected_system_proxy();
+                self.state.is_settings_modal_open = true;
             }
             "cmd:capture_proxy" => {
                 self.state.is_interceptor_modal_open = true;
@@ -159,7 +162,9 @@ impl AuraWorkspaceView {
                 self.state.mock.is_open = true;
             }
             "cmd:security_vault" => {
-                self.state.is_security_vault_modal_open = true;
+                self.state.settings_category = crate::app_state::SettingsCategory::Security;
+                self.state.settings_search_query.clear();
+                self.state.is_settings_modal_open = true;
             }
             "cmd:load_tester" => {
                 self.open_load_tester_modal(cx);
@@ -172,11 +177,13 @@ impl AuraWorkspaceView {
                 self.spawn_ai_discovery(cx);
             }
             "cmd:ai_settings" => {
-                self.state.settings_tab_ai = true;
+                self.state.settings_category = crate::app_state::SettingsCategory::Ai;
+                self.state.settings_search_query.clear();
                 self.state.is_settings_modal_open = true;
             }
             "cmd:settings" => {
-                self.state.settings_tab_ai = false;
+                self.state.settings_category = crate::app_state::SettingsCategory::General;
+                self.state.settings_search_query.clear();
                 self.state.is_settings_modal_open = true;
             }
             "cmd:help" => {

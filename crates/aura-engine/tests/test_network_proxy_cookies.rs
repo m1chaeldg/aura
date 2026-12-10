@@ -186,6 +186,7 @@ async fn test_socks5_proxy_with_auth_and_bypass_loopback() {
     );
     let opts = ExecutionOptions {
         global_proxy: Some(ProxyConfig {
+            mode: aura_core::model::ProxyMode::Custom,
             enabled: true,
             protocol: ProxyProtocol::Socks5,
             host: "127.0.0.1".into(),
@@ -194,6 +195,7 @@ async fn test_socks5_proxy_with_auth_and_bypass_loopback() {
             username: "socks_u".into(),
             password: "socks_p".into(),
             bypass_list: vec!["*.bypass.local".into()],
+            ..Default::default()
         }),
         ..Default::default()
     };
@@ -206,6 +208,7 @@ async fn test_socks5_proxy_with_auth_and_bypass_loopback() {
     // Bypass list check skips proxy completely
     let bypass_opts = ExecutionOptions {
         global_proxy: Some(ProxyConfig {
+            mode: aura_core::model::ProxyMode::Custom,
             enabled: true,
             protocol: ProxyProtocol::Socks5,
             host: "127.0.0.1".into(),
@@ -214,6 +217,7 @@ async fn test_socks5_proxy_with_auth_and_bypass_loopback() {
             username: String::new(),
             password: String::new(),
             bypass_list: vec!["127.0.0.1".into()],
+            ..Default::default()
         }),
         ..Default::default()
     };

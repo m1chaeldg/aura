@@ -10,6 +10,57 @@ use aura_core::model::{AuraRequest, Collection, HttpMethod};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// Category tabs in the unified Application Settings dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SettingsCategory {
+    #[default]
+    General,
+    Keybindings,
+    Proxy,
+    Security,
+    Ai,
+    Updates,
+}
+
+impl SettingsCategory {
+    pub const ALL: [Self; 6] = [
+        Self::General,
+        Self::Keybindings,
+        Self::Proxy,
+        Self::Security,
+        Self::Ai,
+        Self::Updates,
+    ];
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Keybindings => "Keybindings",
+            Self::Proxy => "Proxy",
+            Self::Security => "Security & Certs",
+            Self::Ai => "AI & Agents",
+            Self::Updates => "Updates",
+        }
+    }
+
+    pub fn search_keywords(&self) -> &'static str {
+        match self {
+            Self::General => {
+                "general workspace editor auto-save autosave default request settings ssl redirects timeout"
+            }
+            Self::Keybindings => "keybindings keymap preset shortcuts hotkeys vscode postman insomnia",
+            Self::Proxy => {
+                "proxy network firewall automatic custom http https socks5 socks5h bypass auth authentication user password"
+            }
+            Self::Security => {
+                "security certs certificates mtls vault keychain keepass hashicorp aws secrets cache"
+            }
+            Self::Ai => "ai agents llm openai anthropic cli profile redact secrets system prompt",
+            Self::Updates => "updates auto-update github release version check",
+        }
+    }
+}
+
 mod ai_actions;
 mod domain_states;
 mod editor_dialog;
@@ -239,7 +290,15 @@ pub struct AuraAppState {
     #[serde(skip)]
     pub ai_http_api_key: String,
     #[serde(skip)]
-    pub settings_tab_ai: bool,
+    pub settings_category: SettingsCategory,
+    #[serde(skip)]
+    pub settings_search_query: String,
+    #[serde(skip)]
+    pub proxy_http_url_error: Option<String>,
+    #[serde(skip)]
+    pub proxy_https_url_error: Option<String>,
+    #[serde(skip)]
+    pub detected_system_proxy: Option<aura_engine::proxy::DetectedSystemProxy>,
     #[serde(skip)]
     pub cookie_domain_filter: String,
     #[serde(skip)]
@@ -537,7 +596,11 @@ impl Default for AuraAppState {
             ai_http_url: "https://api.openai.com/v1".to_string(),
             ai_http_model: "gpt-4o".to_string(),
             ai_http_api_key: "$OPENAI_API_KEY".to_string(),
-            settings_tab_ai: false,
+            settings_category: SettingsCategory::General,
+            settings_search_query: String::new(),
+            proxy_http_url_error: None,
+            proxy_https_url_error: None,
+            detected_system_proxy: None,
             cookie_domain_filter: String::new(),
             draft_cookie_domain: String::new(),
             draft_cookie_path: "/".to_string(),

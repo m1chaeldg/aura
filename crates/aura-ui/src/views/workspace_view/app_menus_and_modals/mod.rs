@@ -1,7 +1,9 @@
 mod ai_settings;
 mod commands;
+mod general_settings;
 mod info_modals;
 mod menu_bar;
+mod proxy_settings;
 mod settings_modal;
 
 use super::AuraWorkspaceView;

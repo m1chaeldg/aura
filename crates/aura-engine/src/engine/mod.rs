@@ -586,7 +586,10 @@ async fn build_http_client(
     }
 
     let rendered_req_proxy = req.settings.proxy.as_ref().map(|p| ProxyConfig {
+        mode: p.mode,
         enabled: p.enabled,
+        http_proxy: active_context.render(&p.http_proxy),
+        https_proxy: active_context.render(&p.https_proxy),
         protocol: p.protocol,
         host: active_context.render(&p.host),
         port: p.port,
@@ -604,9 +607,12 @@ async fn build_http_client(
         rendered_req_proxy.as_ref(),
         options.global_proxy.as_ref(),
     );
-    let (client_builder, phase_tunnel, dns_lookup_ms) =
-        crate::proxy::configure_proxy_and_timing(client_builder, rendered_url, matched_proxy)
-            .await?;
+    let (client_builder, phase_tunnel, dns_lookup_ms) = crate::proxy::configure_proxy_and_timing(
+        client_builder,
+        rendered_url,
+        matched_proxy.as_ref(),
+    )
+    .await?;
 
     let client_builder = if req.settings.effective_follow_redirects() {
         client_builder.redirect(reqwest::redirect::Policy::limited(

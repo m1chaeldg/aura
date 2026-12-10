@@ -9,7 +9,7 @@ pub mod request;
 pub mod response;
 pub mod workspace;
 
-pub use auth::{AuthConfig, ClientCertificateConfig, ProxyConfig, ProxyProtocol};
+pub use auth::{AuthConfig, ClientCertificateConfig, ProxyConfig, ProxyMode, ProxyProtocol};
 pub use file_format::{AuraFileRequest, ScriptHooks, Settings};
 pub use flow::{pick_weighted_index, FlowControl, ThinkTimeConfig};
 pub use http::{BodyType, HeaderItem, HttpMethod, MultipartField, MultipartPart, ParamItem};

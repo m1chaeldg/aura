@@ -2,7 +2,7 @@
 //! proxy authentication, bypass lists, and instrumented TCP/TLS timing tunnel.
 
 use anyhow::{anyhow, Result};
-use aura_core::model::{ProxyConfig, ProxyProtocol, RequestTimingBreakdown};
+use aura_core::model::{ProxyConfig, ProxyMode, ProxyProtocol, RequestTimingBreakdown};
 use parking_lot::Mutex;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -12,21 +12,309 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_socks::tcp::Socks5Stream;
 use tokio_util::sync::CancellationToken;
 
-/// Pick the active proxy configuration (per-request override takes precedence over global),
-/// honoring bypass lists (`localhost`, `127.0.0.1`, wildcards, etc.).
-pub fn resolve_proxy_for_url<'a>(
-    target_url: &str,
-    request_proxy: Option<&'a ProxyConfig>,
-    global_proxy: Option<&'a ProxyConfig>,
-) -> Option<&'a ProxyConfig> {
-    let candidate = request_proxy
-        .filter(|p| p.enabled && !p.host.trim().is_empty())
-        .or_else(|| global_proxy.filter(|p| p.enabled && !p.host.trim().is_empty()))?;
+/// Snapshot of the operating system's detected proxy configuration.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DetectedSystemProxy {
+    pub http_proxy: Option<String>,
+    pub https_proxy: Option<String>,
+    pub bypass_list: Vec<String>,
+    pub source: String,
+}
 
-    if candidate.should_bypass(target_url) {
+impl DetectedSystemProxy {
+    pub fn summary(&self) -> String {
+        match (&self.http_proxy, &self.https_proxy) {
+            (Some(h), Some(hs)) if h == hs => format!("{h} ({})", self.source),
+            (Some(h), Some(hs)) => format!("HTTP: {h}, HTTPS: {hs} ({})", self.source),
+            (Some(h), None) => format!("HTTP: {h} ({})", self.source),
+            (None, Some(hs)) => format!("HTTPS: {hs} ({})", self.source),
+            (None, None) => "No system proxy detected (direct connection)".to_string(),
+        }
+    }
+}
+
+/// Detect the operating system's proxy settings (Windows Internet Settings / macOS SystemConfiguration)
+/// with fallback to standard `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY` environment variables.
+pub fn detect_system_proxy() -> DetectedSystemProxy {
+    #[cfg(target_os = "windows")]
+    if let Some(win) = detect_windows_proxy() {
+        return win;
+    }
+
+    #[cfg(target_os = "macos")]
+    if let Some(mac) = detect_macos_proxy() {
+        return mac;
+    }
+
+    detect_env_proxy()
+}
+
+fn detect_env_proxy() -> DetectedSystemProxy {
+    let read_env = |keys: &[&str]| -> Option<String> {
+        keys.iter()
+            .find_map(|k| std::env::var(k).ok())
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
+    let all_proxy = read_env(&["ALL_PROXY", "all_proxy"]);
+    let http_proxy = read_env(&["HTTP_PROXY", "http_proxy"]).or_else(|| all_proxy.clone());
+    let https_proxy = read_env(&["HTTPS_PROXY", "https_proxy"]).or(all_proxy);
+    let bypass_list = read_env(&["NO_PROXY", "no_proxy"])
+        .map(|v| {
+            v.split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let source = if http_proxy.is_some() || https_proxy.is_some() {
+        "Environment Variables".to_string()
+    } else {
+        "None".to_string()
+    };
+
+    DetectedSystemProxy {
+        http_proxy,
+        https_proxy,
+        bypass_list,
+        source,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn detect_windows_proxy() -> Option<DetectedSystemProxy> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let output = std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    if !output.status.success() {
         return None;
     }
-    Some(candidate)
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut proxy_enable = false;
+    let mut proxy_server: Option<String> = None;
+    let mut proxy_override: Option<String> = None;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let parts: Vec<&str> = trimmed.split_whitespace().collect();
+        if parts.len() >= 3 {
+            let key = parts[0];
+            let val = parts[2..].join(" ");
+            if key.eq_ignore_ascii_case("ProxyEnable") {
+                proxy_enable = val.ends_with("0x1") || val == "1";
+            } else if key.eq_ignore_ascii_case("ProxyServer") {
+                proxy_server = Some(val.trim().to_string());
+            } else if key.eq_ignore_ascii_case("ProxyOverride") {
+                proxy_override = Some(val.trim().to_string());
+            }
+        }
+    }
+
+    if !proxy_enable {
+        return None;
+    }
+    let server = proxy_server.filter(|s| !s.is_empty())?;
+    let mut http_proxy = None;
+    let mut https_proxy = None;
+
+    if server.contains('=') {
+        for entry in server.split(';') {
+            if let Some((proto, addr)) = entry.split_once('=') {
+                let addr = addr.trim();
+                if addr.is_empty() {
+                    continue;
+                }
+                match proto.trim().to_ascii_lowercase().as_str() {
+                    "http" => http_proxy = Some(normalize_proxy_addr(addr, "http")),
+                    "https" => https_proxy = Some(normalize_proxy_addr(addr, "http")),
+                    "socks" => {
+                        let socks = normalize_proxy_addr(addr, "socks5");
+                        http_proxy.get_or_insert_with(|| socks.clone());
+                        https_proxy.get_or_insert(socks);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    } else {
+        let normalized = normalize_proxy_addr(&server, "http");
+        http_proxy = Some(normalized.clone());
+        https_proxy = Some(normalized);
+    }
+
+    let bypass_list = proxy_override
+        .map(|raw| {
+            raw.split(';')
+                .flat_map(|s| {
+                    let s = s.trim();
+                    if s.eq_ignore_ascii_case("<local>") {
+                        vec!["localhost".to_string(), "127.0.0.1".to_string()]
+                    } else if s.is_empty() {
+                        vec![]
+                    } else {
+                        vec![s.to_string()]
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Some(DetectedSystemProxy {
+        http_proxy,
+        https_proxy,
+        bypass_list,
+        source: "Windows Internet Settings".to_string(),
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn detect_macos_proxy() -> Option<DetectedSystemProxy> {
+    let output = std::process::Command::new("scutil")
+        .arg("--proxy")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut http_en = false;
+    let mut http_host = None;
+    let mut http_port = None;
+    let mut https_en = false;
+    let mut https_host = None;
+    let mut https_port = None;
+    let mut socks_en = false;
+    let mut socks_host = None;
+    let mut socks_port = None;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some((k, v)) = trimmed.split_once(':') {
+            let k = k.trim();
+            let v = v.trim();
+            match k {
+                "HTTPEnable" => http_en = v == "1",
+                "HTTPProxy" => http_host = Some(v.to_string()),
+                "HTTPPort" => http_port = Some(v.to_string()),
+                "HTTPSEnable" => https_en = v == "1",
+                "HTTPSProxy" => https_host = Some(v.to_string()),
+                "HTTPSPort" => https_port = Some(v.to_string()),
+                "SOCKSEnable" => socks_en = v == "1",
+                "SOCKSProxy" => socks_host = Some(v.to_string()),
+                "SOCKSPort" => socks_port = Some(v.to_string()),
+                _ => {}
+            }
+        }
+    }
+
+    let mut http_proxy = if http_en {
+        http_host.map(|h| format!("http://{h}:{}", http_port.as_deref().unwrap_or("8080")))
+    } else {
+        None
+    };
+    let mut https_proxy = if https_en {
+        https_host.map(|h| format!("http://{h}:{}", https_port.as_deref().unwrap_or("8080")))
+    } else {
+        None
+    };
+    if socks_en {
+        if let Some(h) = socks_host {
+            let s = format!("socks5://{h}:{}", socks_port.as_deref().unwrap_or("1080"));
+            http_proxy.get_or_insert_with(|| s.clone());
+            https_proxy.get_or_insert(s);
+        }
+    }
+
+    if http_proxy.is_none() && https_proxy.is_none() {
+        return None;
+    }
+
+    Some(DetectedSystemProxy {
+        http_proxy,
+        https_proxy,
+        bypass_list: Vec::new(),
+        source: "macOS SystemConfiguration".to_string(),
+    })
+}
+
+fn normalize_proxy_addr(raw: &str, default_scheme: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.contains("://") {
+        trimmed.to_string()
+    } else {
+        format!("{default_scheme}://{trimmed}")
+    }
+}
+
+/// Pick the active proxy configuration (per-request override takes precedence over global),
+/// honoring proxy modes (`Automatic`, `Custom`, `NoProxy`) and bypass lists.
+pub fn resolve_proxy_for_url(
+    target_url: &str,
+    request_proxy: Option<&ProxyConfig>,
+    global_proxy: Option<&ProxyConfig>,
+) -> Option<ProxyConfig> {
+    if let Some(req_p) = request_proxy.filter(|p| p.enabled && !p.host.trim().is_empty()) {
+        if !req_p.should_bypass(target_url) {
+            return Some(req_p.clone());
+        }
+        return None;
+    }
+
+    let gp = global_proxy?;
+    match gp.mode {
+        ProxyMode::NoProxy => None,
+        ProxyMode::Custom => {
+            let resolved = gp.custom_proxy_for_target(target_url)?;
+            if resolved.should_bypass(target_url) {
+                None
+            } else {
+                Some(resolved)
+            }
+        }
+        ProxyMode::Automatic => {
+            let sys = detect_system_proxy();
+            let mut merged_bypass = gp.bypass_list.clone();
+            merged_bypass.extend(sys.bypass_list);
+            let bypass_checker = ProxyConfig {
+                bypass_list: merged_bypass.clone(),
+                ..Default::default()
+            };
+            if bypass_checker.should_bypass(target_url) {
+                return None;
+            }
+            let scheme = url::Url::parse(target_url)
+                .map(|u| u.scheme().to_ascii_lowercase())
+                .unwrap_or_else(|_| "http".to_string());
+            let raw_url = if matches!(scheme.as_str(), "https" | "wss") {
+                sys.https_proxy.as_deref()
+            } else {
+                sys.http_proxy.as_deref()
+            }?;
+            let (protocol, host, port) = ProxyConfig::parse_proxy_url(raw_url).ok()?;
+            Some(ProxyConfig {
+                mode: ProxyMode::Automatic,
+                enabled: true,
+                http_proxy: sys.http_proxy.unwrap_or_default(),
+                https_proxy: sys.https_proxy.unwrap_or_default(),
+                protocol,
+                host,
+                port,
+                auth_enabled: gp.auth_enabled,
+                username: gp.username.clone(),
+                password: gp.password.clone(),
+                bypass_list: merged_bypass,
+            })
+        }
+    }
 }
 
 #[derive(Debug, Default)]

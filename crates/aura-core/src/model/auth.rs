@@ -285,11 +285,53 @@ impl ProxyProtocol {
     }
 }
 
+/// Global outbound proxy resolution mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ProxyMode {
+    /// Use the operating system's proxy settings (default).
+    #[default]
+    Automatic,
+    /// Use manually configured HTTP and/or HTTPS proxy servers.
+    Custom,
+    /// Disable all proxy usage, bypassing system settings.
+    NoProxy,
+}
+
+impl ProxyMode {
+    pub const ALL: [Self; 3] = [Self::Automatic, Self::Custom, Self::NoProxy];
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Automatic => "Automatic proxy detection",
+            Self::Custom => "Custom proxy configuration",
+            Self::NoProxy => "No proxy",
+        }
+    }
+
+    pub fn description(&self) -> &'static str {
+        match self {
+            Self::Automatic => {
+                "Uses your operating system's proxy settings. Works with corporate firewalls and system-wide proxy configurations."
+            }
+            Self::Custom => {
+                "Specify proxy servers manually for HTTP and HTTPS traffic."
+            }
+            Self::NoProxy => "Disables all proxy usage, bypassing system settings.",
+        }
+    }
+}
+
 /// Global or per-request proxy configuration (`http://`, `https://`, `socks5://`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProxyConfig {
     #[serde(default)]
+    pub mode: ProxyMode,
+    #[serde(default)]
     pub enabled: bool,
+    #[serde(default)]
+    pub http_proxy: String,
+    #[serde(default)]
+    pub https_proxy: String,
     #[serde(default)]
     pub protocol: ProxyProtocol,
     #[serde(default)]
@@ -313,7 +355,10 @@ fn default_proxy_port() -> u16 {
 impl Default for ProxyConfig {
     fn default() -> Self {
         Self {
+            mode: ProxyMode::Automatic,
             enabled: false,
+            http_proxy: String::new(),
+            https_proxy: String::new(),
             protocol: ProxyProtocol::Http,
             host: String::new(),
             port: 8080,
@@ -326,6 +371,91 @@ impl Default for ProxyConfig {
 }
 
 impl ProxyConfig {
+    /// Parse a proxy URL string (`http://...`, `https://...`, `socks5://...`, `socks5h://...`,
+    /// or bare `host:port` which defaults to `http://`).
+    pub fn parse_proxy_url(raw: &str) -> Result<(ProxyProtocol, String, u16), String> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err("Proxy URL is empty".to_string());
+        }
+        let normalized = if trimmed.contains("://") {
+            trimmed.to_string()
+        } else {
+            format!("http://{trimmed}")
+        };
+        let parsed = url::Url::parse(&normalized)
+            .map_err(|e| format!("Invalid proxy URL '{trimmed}': {e}"))?;
+        let protocol = match parsed.scheme().to_ascii_lowercase().as_str() {
+            "http" => ProxyProtocol::Http,
+            "https" => ProxyProtocol::Https,
+            "socks5" => ProxyProtocol::Socks5,
+            "socks5h" => ProxyProtocol::Socks5h,
+            other => {
+                return Err(format!(
+                    "Unsupported proxy protocol '{other}' (expected http, https, or socks5)"
+                ));
+            }
+        };
+        let host = parsed
+            .host_str()
+            .map(|h| h.trim().to_string())
+            .filter(|h| !h.is_empty())
+            .ok_or_else(|| format!("Proxy URL '{trimmed}' is missing a host"))?;
+        let port = parsed
+            .port()
+            .or_else(|| match protocol {
+                ProxyProtocol::Http => Some(8080),
+                ProxyProtocol::Https => Some(8443),
+                ProxyProtocol::Socks5 | ProxyProtocol::Socks5h => Some(1080),
+            })
+            .unwrap_or(8080);
+        Ok((protocol, host, port))
+    }
+
+    /// Resolve the custom proxy endpoint for a given target URL (`http://` vs `https://`),
+    /// returning `None` if disabled or no proxy is configured for that scheme.
+    pub fn custom_proxy_for_target(&self, target_url: &str) -> Option<ProxyConfig> {
+        if !self.enabled {
+            return None;
+        }
+        let scheme = url::Url::parse(target_url)
+            .map(|u| u.scheme().to_ascii_lowercase())
+            .unwrap_or_else(|_| "http".to_string());
+        let is_https = matches!(scheme.as_str(), "https" | "wss");
+        let raw_url = if is_https {
+            self.https_proxy.trim()
+        } else {
+            self.http_proxy.trim()
+        };
+
+        if !raw_url.is_empty() {
+            let (protocol, host, port) = Self::parse_proxy_url(raw_url).ok()?;
+            return Some(ProxyConfig {
+                mode: ProxyMode::Custom,
+                enabled: true,
+                http_proxy: self.http_proxy.clone(),
+                https_proxy: self.https_proxy.clone(),
+                protocol,
+                host,
+                port,
+                auth_enabled: self.auth_enabled,
+                username: self.username.clone(),
+                password: self.password.clone(),
+                bypass_list: self.bypass_list.clone(),
+            });
+        }
+
+        // Legacy fallback when only `host`/`port`/`protocol` were set
+        if self.http_proxy.trim().is_empty()
+            && self.https_proxy.trim().is_empty()
+            && !self.host.trim().is_empty()
+        {
+            return Some(self.clone());
+        }
+
+        None
+    }
+
     pub fn effective_url(&self) -> Option<String> {
         let host = self.host.trim();
         if !self.enabled || host.is_empty() {
@@ -353,12 +483,19 @@ impl ProxyConfig {
             Some(p) => format!("{host}:{p}"),
             None => host.clone(),
         };
+        let host_known_port = parsed
+            .port_or_known_default()
+            .map(|p| format!("{host}:{p}"));
         for raw in &self.bypass_list {
             let pat = raw.trim().to_ascii_lowercase();
             if pat.is_empty() {
                 continue;
             }
-            if pat == "*" || pat == host || pat == host_port {
+            if pat == "*"
+                || pat == host
+                || pat == host_port
+                || host_known_port.as_deref() == Some(pat.as_str())
+            {
                 return true;
             }
             if let Some(suffix) = pat.strip_prefix("*.") {

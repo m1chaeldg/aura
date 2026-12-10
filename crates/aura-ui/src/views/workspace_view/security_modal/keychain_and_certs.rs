@@ -9,7 +9,7 @@ use gpui_kit::component::{h_flex, v_flex, Sizable};
 
 impl AuraWorkspaceView {
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn render_keychain_section(
+    pub(in crate::views::workspace_view) fn render_keychain_section(
         &self,
         border: Hsla,
         _muted: Hsla,
@@ -176,7 +176,7 @@ impl AuraWorkspaceView {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn render_mtls_certs_section(
+    pub(in crate::views::workspace_view) fn render_mtls_certs_section(
         &self,
         border: Hsla,
         muted: Hsla,

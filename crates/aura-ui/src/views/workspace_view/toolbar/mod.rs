@@ -135,23 +135,36 @@ impl AuraWorkspaceView {
                             })),
                     )
                     .child(self.render_git_toolbar_button(cx))
-                    .when(self.state.global_proxy.enabled, |el| {
-                        el.child(
-                            Button::new("active-proxy-pill")
-                                .label(format!(
-                                    "Proxy: {}",
-                                    self.state.global_proxy.protocol.as_str()
-                                ))
-                                .xsmall()
-                                .primary()
-                                .rounded(ButtonRounded::Medium)
-                                .tooltip("Global proxy is active — click to configure")
-                                .on_click(cx.listener(|this, _, _window, cx| {
-                                    this.state.is_proxy_modal_open = true;
-                                    cx.notify();
-                                })),
-                        )
-                    })
+                    .when(
+                        (self.state.global_proxy.mode == aura_core::model::ProxyMode::Custom
+                            && self.state.global_proxy.enabled)
+                            || self.state.global_proxy.mode == aura_core::model::ProxyMode::NoProxy,
+                        |el| {
+                            let label = if self.state.global_proxy.mode
+                                == aura_core::model::ProxyMode::NoProxy
+                            {
+                                "Proxy: Off"
+                            } else {
+                                "Proxy: Custom"
+                            };
+                            el.child(
+                                Button::new("active-proxy-pill")
+                                    .label(label)
+                                    .xsmall()
+                                    .primary()
+                                    .rounded(ButtonRounded::Medium)
+                                    .tooltip("Global proxy mode — click to configure in Settings")
+                                    .on_click(cx.listener(|this, _, _window, cx| {
+                                        this.state.settings_category =
+                                            crate::app_state::SettingsCategory::Proxy;
+                                        this.state.settings_search_query.clear();
+                                        this.state.refresh_detected_system_proxy();
+                                        this.state.is_settings_modal_open = true;
+                                        cx.notify();
+                                    })),
+                            )
+                        },
+                    )
                     .when(self.state.capture_proxy_handle.is_some(), |el| {
                         let cap_count = self.state.interceptor_manager.list_captures().len();
                         el.child(

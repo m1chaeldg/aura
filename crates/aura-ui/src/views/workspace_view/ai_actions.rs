@@ -31,7 +31,8 @@ impl AuraWorkspaceView {
                 self.state.is_ai_drawer_open = false;
             }
             AiAssistantAction::OpenSettings => {
-                self.state.settings_tab_ai = true;
+                self.state.settings_category = crate::app_state::SettingsCategory::Ai;
+                self.state.settings_search_query.clear();
                 self.state.is_settings_modal_open = true;
             }
             AiAssistantAction::RunDiscovery => {
