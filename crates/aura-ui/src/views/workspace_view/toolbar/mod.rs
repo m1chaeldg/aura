@@ -9,8 +9,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::sidebar::SidebarToggleButton;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::toolbar::{Toolbar, ToolbarGroup};
-use gpui_kit::component::{h_flex, ActiveTheme as _, Side, Sizable};
+use gpui_kit::component::toolbar::ToolbarGroup;
+use gpui_kit::component::{h_flex, ActiveTheme as _, Side, Sizable, TitleBar};
 
 impl AuraWorkspaceView {
     pub(super) fn render_top_toolbar(
@@ -21,18 +21,13 @@ impl AuraWorkspaceView {
         let view_entity = cx.entity().clone();
         let is_collapsed = self.state.is_sidebar_collapsed;
 
-        Toolbar::new("workspace-top-toolbar")
-            .small()
-            .w_full()
-            .px_3()
-            .py_1()
+        TitleBar::new()
             .bg(cx.theme().title_bar)
-            .border_b_1()
             .border_color(cx.theme().title_bar_border)
-            .justify_between()
-            .content(
+            .child(
                 h_flex()
                     .gap_2()
+                    .items_center()
                     .child(
                         SidebarToggleButton::new()
                             .side(Side::Left)
@@ -67,9 +62,10 @@ impl AuraWorkspaceView {
                         )
                     }),
             )
-            .content(
+            .child(
                 ToolbarGroup::new("workspace-toolbar-actions")
                     .small()
+                    .pr_2()
                     .child({
                         let preset = self.state.keybinding_preset;
                         let palette_shortcut = if preset

@@ -7,6 +7,7 @@ use aura::logging::init_system_logging;
 use aura::ui::AuraWorkspaceView;
 use gpui::{Bounds, WindowBounds, WindowOptions, px, size};
 use gpui_kit::AppContext as _;
+use gpui_kit::component::TitleBar;
 
 mod cli_load;
 mod cli_mock;
@@ -57,7 +58,8 @@ fn aura_main() -> Result<()> {
                 size(px(1280.0), px(800.0)),
                 cx,
             ))),
-            ..WindowOptions::default()
+            window_min_size: Some(size(px(960.0), px(600.0))),
+            ..TitleBar::window_options()
         };
 
         let _ = gpui_kit::open_window(window_options, cx, |_, cx| cx.new(AuraWorkspaceView::new));
