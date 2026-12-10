@@ -91,7 +91,6 @@ impl AuraWorkspaceView {
                     true
                 } else if selected.is_dir() {
                     self.state.toggle_folder(&selected);
-                    self.state.open_scope_tab(&selected);
                     true
                 } else {
                     false
