@@ -3,6 +3,7 @@ use crate::theme::subtle_surface;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
 
@@ -27,11 +28,14 @@ impl AuraWorkspaceView {
         v_flex()
             .h(px(165.0))
             .min_h(px(120.0))
+            .flex_shrink_0()
+            .overflow_hidden()
             .p_2()
             .gap_1p5()
             .bg(subtle_surface(cx))
             .child(
                 h_flex()
+                    .flex_shrink_0()
                     .justify_between()
                     .items_center()
                     .child(
@@ -57,22 +61,28 @@ impl AuraWorkspaceView {
             )
             .child(
                 h_flex()
+                    .w_full()
                     .flex_1()
                     .min_h_0()
+                    .min_w_0()
+                    .overflow_hidden()
                     .gap_2()
                     .child(
                         v_flex()
                             .id("mock-hits-list")
                             .flex_1()
+                            .h_full()
                             .min_h_0()
-                            .overflow_y_scroll()
+                            .min_w_0()
+                            .overflow_y_scrollbar()
                             .gap_1()
-                            .children(hit_logs.iter().enumerate().rev().take(25).map(
-                                |(idx, log)| {
-                                    let is_sel = self.state.mock.selected_hit_idx == Some(idx);
-                                    h_flex()
-                                        .id(("mock-hit-row", idx))
-                                        .gap_2()
+                            .children(hit_logs.iter().enumerate().rev().map(|(idx, log)| {
+                                let is_sel = self.state.mock.selected_hit_idx == Some(idx);
+                                h_flex()
+                                    .id(("mock-hit-row", idx))
+                                    .w_full()
+                                    .flex_shrink_0()
+                                    .gap_2()
                                         .items_center()
                                         .px_1p5()
                                         .py_0p5()
@@ -113,16 +123,17 @@ impl AuraWorkspaceView {
                                                 .text_color(muted)
                                                 .child(format!("{} ({}ms)", log.status, log.duration_ms)),
                                         )
-                                },
-                            )),
+                            })),
                     )
                     .when_some(selected_hit, |el, hit| {
                         el.child(
                             v_flex()
                                 .id("mock-hit-detail")
                                 .w(px(420.0))
+                                .flex_shrink_0()
+                                .h_full()
                                 .min_h_0()
-                                .overflow_y_scroll()
+                                .overflow_y_scrollbar()
                                 .p_1p5()
                                 .rounded(px(4.0))
                                 .border_1()
