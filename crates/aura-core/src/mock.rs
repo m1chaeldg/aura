@@ -117,6 +117,10 @@ impl ConditionCombinator {
             Self::Any => "ANY (OR)",
         }
     }
+
+    pub fn all() -> &'static [Self] {
+        &[Self::All, Self::Any]
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -267,6 +271,7 @@ pub enum MockResponseMode {
     Template,
     Dataset,
     Script,
+    File,
 }
 
 impl MockResponseMode {
@@ -276,7 +281,18 @@ impl MockResponseMode {
             Self::Template => "Template / Faker",
             Self::Dataset => "User Dataset / CRUD",
             Self::Script => "JS Script (deno_core)",
+            Self::File => "File / Binary",
         }
+    }
+
+    pub fn all() -> &'static [Self] {
+        &[
+            Self::Static,
+            Self::Template,
+            Self::Dataset,
+            Self::Script,
+            Self::File,
+        ]
     }
 }
 
@@ -295,6 +311,8 @@ pub struct MockResponseSpec {
     #[serde(default)]
     pub dataset_name: Option<String>,
     #[serde(default)]
+    pub file_path: Option<String>,
+    #[serde(default)]
     pub delay_ms: Option<u64>,
 }
 
@@ -311,6 +329,7 @@ impl Default for MockResponseSpec {
             body: "{\"ok\": true}".to_string(),
             script: String::new(),
             dataset_name: None,
+            file_path: None,
             delay_ms: None,
         }
     }

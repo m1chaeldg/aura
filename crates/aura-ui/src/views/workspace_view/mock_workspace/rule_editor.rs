@@ -1,15 +1,21 @@
 use super::AuraWorkspaceView;
-use crate::app_state::MockEditorMode;
+use crate::app_state::{MockDropdownKind, MockEditorMode};
 use crate::input_registry::InputKey;
+use crate::services::WorkspaceService;
 use crate::theme::{icon, subtle_surface};
-use aura_core::mock::{ConditionCombinator, MockConditionNode, MockPathMatcher};
+use aura_core::mock::{
+    ConditionCombinator, ConditionTarget, MatchOperator, MockConditionNode, MockPathMatcher,
+    MockResponseMode,
+};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
-use gpui_kit::component::input::Input;
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::input::{Editor, Input};
+use gpui_kit::component::list::ListItem;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable, ThemeStyled as _};
 
 impl AuraWorkspaceView {
     pub(super) fn render_mock_rule_editor(&self, cx: &mut Context<Self>) -> Div {
@@ -57,6 +63,19 @@ impl AuraWorkspaceView {
             MockPathMatcher::Pattern(_) => "Pattern",
             MockPathMatcher::Regex(_) => "Regex",
         };
+        let methods_label = if rule.rule.methods.is_empty()
+            || rule.rule.methods.iter().any(|m| m == "*")
+        {
+            "ANY (*)".to_string()
+        } else {
+            rule.rule.methods.join(", ")
+        };
+        let selected_methods: Vec<String> = rule
+            .rule
+            .methods
+            .iter()
+            .map(|m| m.to_uppercase())
+            .collect();
         let when_group = rule.rule.when.as_ref();
         let combinator = when_group
             .map(|w| w.combinator)
@@ -65,7 +84,9 @@ impl AuraWorkspaceView {
         let conditions = when_group
             .map(|w| w.conditions.as_slice())
             .unwrap_or(&[]);
-        let resp_mode_label = rule.response.mode.label();
+        let resp_mode = rule.response.mode;
+        let resp_mode_label = resp_mode.label();
+        let open_dropdown = self.state.mock.open_dropdown;
         let stop_processing = rule.stop_processing;
         let mut resp_headers: Vec<(String, String)> = rule
             .response
@@ -132,16 +153,22 @@ impl AuraWorkspaceView {
                             .child(
                                 h_flex()
                                     .gap_1p5()
-                                    .child(
-                                        Button::new("mock-when-comb-btn")
-                                            .label(combinator.label())
-                                            .xsmall()
-                                            .outline()
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.state.toggle_mock_when_combinator(idx);
-                                                cx.notify();
-                                            })),
-                                    )
+                                    .child(self.render_single_dropdown(
+                                        "mock-when-comb",
+                                        combinator.label(),
+                                        MockDropdownKind::Combinator,
+                                        open_dropdown == Some(MockDropdownKind::Combinator),
+                                        px(130.0),
+                                        ConditionCombinator::all()
+                                            .iter()
+                                            .map(|&c| (c.label(), c == combinator, c))
+                                            .collect(),
+                                        move |this, c, cx| {
+                                            this.state.set_mock_when_combinator(idx, c);
+                                            cx.notify();
+                                        },
+                                        cx,
+                                    ))
                                     .child(
                                         Button::new("mock-when-neg-btn")
                                             .label(if negate { "NOT: On" } else { "NOT: Off" })
@@ -168,20 +195,42 @@ impl AuraWorkspaceView {
                         h_flex()
                             .gap_2()
                             .items_center()
-                            .child(div().w(px(95.0)).when_some(
-                                self.inputs.get_input(&InputKey::MockRuleMethods),
-                                |d, inp| d.child(Input::new(inp).xsmall().w_full()),
+                            .child(self.render_methods_dropdown(
+                                idx,
+                                &methods_label,
+                                &selected_methods,
+                                open_dropdown == Some(MockDropdownKind::Methods),
+                                cx,
                             ))
-                            .child(
-                                Button::new("mock-path-type-btn")
-                                    .label(path_type_label)
-                                    .xsmall()
-                                    .outline()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.state.cycle_mock_rule_path_type(idx);
-                                        cx.notify();
-                                    })),
-                            )
+                            .child(self.render_single_dropdown(
+                                "mock-path-type",
+                                path_type_label,
+                                MockDropdownKind::PathType,
+                                open_dropdown == Some(MockDropdownKind::PathType),
+                                px(120.0),
+                                vec![
+                                    (
+                                        "Exact",
+                                        matches!(rule.rule.path, MockPathMatcher::Exact(_)),
+                                        "exact",
+                                    ),
+                                    (
+                                        "Pattern",
+                                        matches!(rule.rule.path, MockPathMatcher::Pattern(_)),
+                                        "pattern",
+                                    ),
+                                    (
+                                        "Regex",
+                                        matches!(rule.rule.path, MockPathMatcher::Regex(_)),
+                                        "regex",
+                                    ),
+                                ],
+                                move |this, kind, cx| {
+                                    this.state.set_mock_rule_path_type(idx, kind);
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
                             .child(div().flex_1().when_some(
                                 self.inputs.get_input(&InputKey::MockRulePath),
                                 |d, inp| d.child(Input::new(inp).xsmall().w_full()),
@@ -191,36 +240,50 @@ impl AuraWorkspaceView {
                         let MockConditionNode::Leaf(cond) = node else {
                             return None;
                         };
+                        let tgt_kind = MockDropdownKind::ConditionTarget(c_idx);
+                        let op_kind = MockDropdownKind::ConditionOperator(c_idx);
                         Some(
                             h_flex()
                                 .gap_1p5()
                                 .items_center()
-                                .child(
-                                    Button::new(("mock-cond-tgt", c_idx))
-                                        .label(cond.target.label())
-                                        .xsmall()
-                                        .outline()
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.state.cycle_mock_condition_target(idx, c_idx);
-                                            cx.notify();
-                                        })),
-                                )
+                                .child(self.render_single_dropdown(
+                                    ElementId::NamedInteger("mock-cond-tgt".into(), c_idx as u64),
+                                    cond.target.label(),
+                                    tgt_kind,
+                                    open_dropdown == Some(tgt_kind),
+                                    px(150.0),
+                                    ConditionTarget::all()
+                                        .iter()
+                                        .map(|&t| (t.label(), t == cond.target, t))
+                                        .collect(),
+                                    move |this, target, cx| {
+                                        this.state.set_mock_condition_target(idx, c_idx, target);
+                                        cx.notify();
+                                    },
+                                    cx,
+                                ))
                                 .when(cond.target.needs_property(), |el| {
                                     el.child(div().w(px(140.0)).when_some(
                                         self.inputs.get_input(&InputKey::MockCondProperty(c_idx)),
                                         |d, inp| d.child(Input::new(inp).xsmall().w_full()),
                                     ))
                                 })
-                                .child(
-                                    Button::new(("mock-cond-op", c_idx))
-                                        .label(cond.operator.label())
-                                        .xsmall()
-                                        .outline()
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.state.cycle_mock_condition_operator(idx, c_idx);
-                                            cx.notify();
-                                        })),
-                                )
+                                .child(self.render_single_dropdown(
+                                    ElementId::NamedInteger("mock-cond-op".into(), c_idx as u64),
+                                    cond.operator.label(),
+                                    op_kind,
+                                    open_dropdown == Some(op_kind),
+                                    px(150.0),
+                                    MatchOperator::all()
+                                        .iter()
+                                        .map(|&op| (op.label(), op == cond.operator, op))
+                                        .collect(),
+                                    move |this, op, cx| {
+                                        this.state.set_mock_condition_operator(idx, c_idx, op);
+                                        cx.notify();
+                                    },
+                                    cx,
+                                ))
                                 .when(cond.operator.needs_value(), |el| {
                                     el.child(div().flex_1().when_some(
                                         self.inputs.get_input(&InputKey::MockCondValue(c_idx)),
@@ -262,16 +325,22 @@ impl AuraWorkspaceView {
                                     .text_color(fg)
                                     .child("THEN (Response)"),
                             )
-                            .child(
-                                Button::new("mock-resp-mode-btn")
-                                    .label(resp_mode_label)
-                                    .xsmall()
-                                    .outline()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.state.cycle_mock_rule_response_mode(idx);
-                                        cx.notify();
-                                    })),
-                            )
+                            .child(self.render_single_dropdown(
+                                "mock-resp-mode",
+                                resp_mode_label,
+                                MockDropdownKind::ResponseMode,
+                                open_dropdown == Some(MockDropdownKind::ResponseMode),
+                                px(190.0),
+                                MockResponseMode::all()
+                                    .iter()
+                                    .map(|&m| (m.label(), m == resp_mode, m))
+                                    .collect(),
+                                move |this, mode, cx| {
+                                    this.state.set_mock_rule_response_mode(idx, mode);
+                                    cx.notify();
+                                },
+                                cx,
+                            ))
                             .child(div().w(px(68.0)).when_some(
                                 self.inputs.get_input(&InputKey::MockRuleStatus),
                                 |d, inp| d.child(Input::new(inp).xsmall().w_full()),
@@ -327,10 +396,13 @@ impl AuraWorkspaceView {
                             }),
                         ))
                     })
-                    .child(div().flex_1().min_h(px(140.0)).when_some(
-                        self.inputs.get_input(&InputKey::MockRuleBody),
-                        |d, inp| d.child(Input::new(inp).small().h_full().w_full()),
-                    )),
+                    .child(if resp_mode == MockResponseMode::File {
+                        self.render_mock_file_response_panel(idx, cx)
+                            .into_any_element()
+                    } else {
+                        self.render_mock_code_body_panel(idx, resp_mode, cx)
+                            .into_any_element()
+                    }),
             )
             .into_any_element()
     }
@@ -422,5 +494,305 @@ impl AuraWorkspaceView {
                 self.inputs.get_input(&InputKey::MockTomlCode),
                 |d, inp| d.child(Input::new(inp).small().h_full().w_full()),
             ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_single_dropdown<T: Copy + 'static>(
+        &self,
+        id: impl Into<ElementId>,
+        label: &str,
+        kind: MockDropdownKind,
+        is_open: bool,
+        menu_width: Pixels,
+        options: Vec<(&'static str, bool, T)>,
+        on_select: impl Fn(&mut Self, T, &mut Context<Self>) + 'static + Copy,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let base_id = id.into();
+        let primary_accent = cx.theme().primary;
+        let popover_fg = cx.theme().popover_foreground;
+        let normal = cx.theme().foreground;
+        let radius = cx.theme().radius;
+
+        div()
+            .relative()
+            .child(
+                Button::new(base_id.clone())
+                    .label(label.to_string())
+                    .dropdown_caret(true)
+                    .xsmall()
+                    .outline()
+                    .rounded(ButtonRounded::Small)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.state.toggle_mock_dropdown(kind);
+                        cx.notify();
+                    })),
+            )
+            .when(is_open, |el| {
+                let menu = div()
+                    .id(ElementId::Name(format!("{base_id:?}-menu").into()))
+                    .popover_style(cx)
+                    .absolute()
+                    .top_full()
+                    .left_0()
+                    .mt_1()
+                    .w(menu_width)
+                    .max_h(px(240.0))
+                    .overflow_y_scroll()
+                    .p_1()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        this.state.close_mock_dropdown();
+                        cx.notify();
+                    }))
+                    .children(options.into_iter().enumerate().map(|(opt_idx, (opt_label, is_sel, val))| {
+                        ListItem::new(ElementId::NamedInteger(
+                            format!("{base_id:?}-opt").into(),
+                            opt_idx as u64,
+                        ))
+                        .selected(is_sel)
+                        .px_2()
+                        .py_1()
+                        .rounded(radius)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            on_select(this, val, cx);
+                        }))
+                        .child(
+                            h_flex()
+                                .justify_between()
+                                .w_full()
+                                .text_xs()
+                                .child(
+                                    div()
+                                        .text_color(if is_sel { popover_fg } else { normal })
+                                        .child(opt_label),
+                                )
+                                .when(is_sel, |d| {
+                                    d.child(
+                                        icon(IconName::Check).xsmall().text_color(primary_accent),
+                                    )
+                                }),
+                        )
+                    }));
+                el.child(deferred(menu).with_priority(10))
+            })
+    }
+
+    fn render_methods_dropdown(
+        &self,
+        rule_idx: usize,
+        label: &str,
+        selected_methods: &[String],
+        is_open: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        const METHODS: [&str; 8] = ["*", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+        let is_any = selected_methods.is_empty() || selected_methods.iter().any(|m| m == "*");
+        let normal = cx.theme().foreground;
+        let radius = cx.theme().radius;
+
+        div()
+            .relative()
+            .child(
+                Button::new("mock-methods-dropdown-btn")
+                    .label(label.to_string())
+                    .dropdown_caret(true)
+                    .xsmall()
+                    .outline()
+                    .rounded(ButtonRounded::Small)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.state.toggle_mock_dropdown(MockDropdownKind::Methods);
+                        cx.notify();
+                    })),
+            )
+            .when(is_open, |el| {
+                let menu = div()
+                    .id("mock-methods-dropdown-menu")
+                    .popover_style(cx)
+                    .absolute()
+                    .top_full()
+                    .left_0()
+                    .mt_1()
+                    .w(px(150.0))
+                    .p_1()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        this.state.close_mock_dropdown();
+                        cx.notify();
+                    }))
+                    .children(METHODS.iter().enumerate().map(|(m_idx, &method)| {
+                        let checked = if method == "*" {
+                            is_any
+                        } else {
+                            !is_any && selected_methods.iter().any(|m| m == method)
+                        };
+                        let display = if method == "*" { "ANY (*)" } else { method };
+                        ListItem::new(ElementId::NamedInteger(
+                            "mock-method-opt".into(),
+                            m_idx as u64,
+                        ))
+                        .selected(checked)
+                        .px_2()
+                        .py_1()
+                        .rounded(radius)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.state.toggle_mock_rule_method(rule_idx, method);
+                            cx.notify();
+                        }))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .w_full()
+                                .text_xs()
+                                .child(
+                                    Checkbox::new(ElementId::NamedInteger(
+                                        "mock-method-chk".into(),
+                                        m_idx as u64,
+                                    ))
+                                    .checked(checked),
+                                )
+                                .child(div().text_color(normal).child(display)),
+                        )
+                    }));
+                el.child(deferred(menu).with_priority(10))
+            })
+    }
+
+    fn render_mock_code_body_panel(
+        &self,
+        rule_idx: usize,
+        resp_mode: MockResponseMode,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let muted = cx.theme().muted_foreground;
+        let is_script = resp_mode == MockResponseMode::Script;
+        let byte_len = self.state.mock.rule_body.len();
+        let trimmed = self.state.mock.rule_body.trim_start();
+        let looks_like_json = !is_script && (trimmed.starts_with('{') || trimmed.starts_with('['));
+
+        v_flex()
+            .flex_1()
+            .min_h(px(180.0))
+            .gap_1p5()
+            .child(
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(muted)
+                                    .child(if is_script {
+                                        "Response Script (JavaScript)"
+                                    } else {
+                                        "Response Body"
+                                    }),
+                            )
+                            .child(Tag::secondary().xsmall().child(format!("{byte_len} B"))),
+                    )
+                    .when(looks_like_json, |el| {
+                        el.child(
+                            Button::new("mock-body-format-json-btn")
+                                .icon(icon(IconName::Zap))
+                                .label("Format JSON")
+                                .xsmall()
+                                .success()
+                                .rounded(ButtonRounded::Small)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(
+                                        &this.state.mock.rule_body,
+                                    ) {
+                                        if let Ok(pretty) = serde_json::to_string_pretty(&parsed) {
+                                            this.state.mock.rule_body = pretty.clone();
+                                            if let Some(r) =
+                                                this.state.mock.config.routes.get_mut(rule_idx)
+                                            {
+                                                r.response.body = pretty;
+                                                this.state.sync_mock_ui_to_toml();
+                                            }
+                                            cx.notify();
+                                        }
+                                    }
+                                })),
+                        )
+                    }),
+            )
+            .child(div().flex_1().min_h(px(150.0)).when_some(
+                self.inputs.get_editor(&InputKey::MockRuleBody),
+                |d, ed| d.child(Editor::new(ed).size_full().text_xs()),
+            ))
+    }
+
+    fn render_mock_file_response_panel(&self, rule_idx: usize, cx: &mut Context<Self>) -> Div {
+        let border = cx.theme().border;
+        let muted = cx.theme().muted_foreground;
+        let fg = cx.theme().foreground;
+        let radius = cx.theme().radius;
+        let path_str = self.state.mock.rule_file_path.trim().to_string();
+
+        let status_info = if path_str.is_empty() {
+            "Select a binary or static file from disk to serve as the response.".to_string()
+        } else {
+            format!("Configured file: {path_str} (Content-Type auto-detected if not overridden)")
+        };
+
+        v_flex()
+            .gap_2()
+            .p_3()
+            .rounded(radius)
+            .border_1()
+            .border_color(border)
+            .bg(cx.theme().background)
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(fg)
+                    .child("File / Binary Response"),
+            )
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(div().flex_1().when_some(
+                        self.inputs.get_input(&InputKey::MockRuleFilePath),
+                        |d, inp| d.child(Input::new(inp).small().w_full()),
+                    ))
+                    .child(
+                        Button::new("mock-resp-file-browse-btn")
+                            .icon(icon(IconName::Folder))
+                            .label("Browse...")
+                            .small()
+                            .outline()
+                            .rounded(ButtonRounded::Small)
+                            .on_click(cx.listener(move |_this, _, _, cx| {
+                                cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                                    let mut cx = cx.clone();
+                                    async move {
+                                        if let Some(path) = WorkspaceService::pick_any_file().await {
+                                            let path_str = path.to_string_lossy().to_string();
+                                            let _ = this.update(&mut cx, |this, cx| {
+                                                this.state
+                                                    .set_mock_rule_file_path(rule_idx, path_str);
+                                                cx.notify();
+                                            });
+                                        }
+                                    }
+                                })
+                                .detach();
+                            })),
+                    ),
+            )
+            .child(div().text_xs().text_color(muted).child(status_info))
     }
 }

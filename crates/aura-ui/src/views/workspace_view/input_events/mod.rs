@@ -155,6 +155,10 @@ impl AuraWorkspaceView {
                         InputKey::WsMessageInput => {
                             self.state.ws_composer_text = val;
                         }
+                        InputKey::MockRuleBody => {
+                            self.handle_untargeted_input_change(key, val, cx);
+                            return;
+                        }
                         InputKey::GrpcPayload => {
                             if let Some(tab) = self.state.tabs.get_mut(self.state.active_tab_index)
                             {

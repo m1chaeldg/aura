@@ -56,15 +56,6 @@ impl AuraWorkspaceView {
                 Self::handle_input_event,
             );
             inputs.ensure_input(
-                InputKey::MockRuleMethods,
-                &self.state.mock.rule_methods,
-                "GET, POST (or *)",
-                false,
-                window,
-                cx,
-                Self::handle_input_event,
-            );
-            inputs.ensure_input(
                 InputKey::MockRulePath,
                 &self.state.mock.rule_path,
                 "/api/users/:id",
@@ -91,11 +82,54 @@ impl AuraWorkspaceView {
                 cx,
                 Self::handle_input_event,
             );
-            inputs.ensure_input(
+            let mock_body_lang = self
+                .state
+                .mock
+                .selected_rule_idx
+                .and_then(|idx| self.state.mock.config.routes.get(idx))
+                .map(|r| {
+                    if r.response.mode == aura_core::mock::MockResponseMode::Script {
+                        "javascript"
+                    } else {
+                        let ct = r
+                            .response
+                            .headers
+                            .iter()
+                            .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+                            .map(|(_, v)| v.to_ascii_lowercase())
+                            .unwrap_or_default();
+                        if ct.contains("xml") {
+                            "xml"
+                        } else if ct.contains("html") {
+                            "html"
+                        } else if ct.contains("text/plain") {
+                            "text"
+                        } else if ct.contains("json")
+                            || self.state.mock.rule_body.trim_start().starts_with('{')
+                            || self.state.mock.rule_body.trim_start().starts_with('[')
+                        {
+                            "json"
+                        } else {
+                            "json"
+                        }
+                    }
+                })
+                .unwrap_or("json");
+
+            inputs.ensure_editor(
                 InputKey::MockRuleBody,
                 &self.state.mock.rule_body,
                 "Response body / Template / JS script",
-                true,
+                mock_body_lang,
+                window,
+                cx,
+                Self::handle_editor_event,
+            );
+            inputs.ensure_input(
+                InputKey::MockRuleFilePath,
+                &self.state.mock.rule_file_path,
+                "Path to response file (e.g. C:/path/to/sample.png)",
+                false,
                 window,
                 cx,
                 Self::handle_input_event,

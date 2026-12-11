@@ -220,10 +220,11 @@ impl AuraWorkspaceView {
         }
         cx.notify();
 
+        let include_prereleases = self.state.include_prereleases;
         cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
-                let res = UpdateService::check_latest_release().await;
+                let res = UpdateService::check_latest_release(include_prereleases).await;
                 let now_epoch = chrono::Utc::now().timestamp();
                 let _ = this.update(&mut cx, |this, cx| {
                     this.state.update_checking = false;

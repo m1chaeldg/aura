@@ -4,6 +4,7 @@ use crate::services::{UpdateService, CURRENT_VERSION, GITHUB_REPO};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::{Dialog, DialogFooter};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tag::Tag;
@@ -40,7 +41,18 @@ impl AuraWorkspaceView {
                         v_flex()
                             .gap_3()
                             .child(div().text_xs().text_color(fg).child(status_msg))
+                            .child(
+                                Checkbox::new("update-modal-include-prereleases")
+                                    .checked(self.state.include_prereleases)
+                                    .label("Include pre-release builds (alpha, beta, rc)")
+                                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                        this.state.include_prereleases = *checked;
+                                        this.save_preferences_sync();
+                                        cx.notify();
+                                    })),
+                            )
                             .when_some(release.clone(), |el, info| {
+                                let is_pre = info.prerelease;
                                 el.child(
                                     v_flex()
                                         .gap_2()
@@ -58,7 +70,23 @@ impl AuraWorkspaceView {
                                                         .text_color(fg)
                                                         .child(info.name.clone()),
                                                 )
-                                                .child(Tag::success().xsmall().child(info.tag_name)),
+                                                .child(
+                                                    h_flex()
+                                                        .gap_1p5()
+                                                        .items_center()
+                                                        .when(is_pre, |d| {
+                                                            d.child(
+                                                                Tag::warning()
+                                                                    .xsmall()
+                                                                    .child("Pre-release"),
+                                                            )
+                                                        })
+                                                        .child(
+                                                            Tag::success()
+                                                                .xsmall()
+                                                                .child(info.tag_name),
+                                                        ),
+                                                ),
                                         )
                                         .child(
                                             div()

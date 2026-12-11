@@ -112,6 +112,7 @@ async fn test_mock_server_rules_templates_crud_script_and_passthrough() {
             "#
             .to_string(),
             dataset_name: None,
+            file_path: None,
             delay_ms: None,
         },
     };
@@ -324,4 +325,60 @@ async fn test_when_then_cors_health_and_hot_reload() {
     assert_eq!(rel_resp.text().await.unwrap(), "fresh");
 
     handle.stop();
+}
+
+#[tokio::test]
+async fn test_file_binary_response() {
+    let dir = std::env::temp_dir().join(format!("aura-mock-file-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let bin_path = dir.join("sample.png");
+    let raw_bytes: Vec<u8> = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF];
+    std::fs::write(&bin_path, &raw_bytes).unwrap();
+
+    let mut cfg = MockServerConfigFile {
+        port: 0,
+        ..Default::default()
+    };
+
+    let mut bin_rule = MockRouteRule::simple("GET", "/assets/sample.png", 200, "");
+    bin_rule.response.mode = MockResponseMode::File;
+    bin_rule.response.file_path = Some(bin_path.to_string_lossy().to_string());
+    cfg.routes.push(bin_rule);
+
+    let mut missing_rule = MockRouteRule::simple("GET", "/assets/missing.bin", 200, "");
+    missing_rule.response.mode = MockResponseMode::File;
+    missing_rule.response.file_path =
+        Some(dir.join("does-not-exist.bin").to_string_lossy().to_string());
+    cfg.routes.push(missing_rule);
+
+    let handle = MockServer::from_config(cfg).start().await.unwrap();
+    let base = format!("http://{}", handle.listen_addr);
+    let client = reqwest::Client::new();
+
+    let resp = client
+        .get(format!("{base}/assets/sample.png"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert_eq!(
+        resp.headers()
+            .get("content-type")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "image/png"
+    );
+    let body_bytes = resp.bytes().await.unwrap();
+    assert_eq!(body_bytes.as_ref(), raw_bytes.as_slice());
+
+    let err_resp = client
+        .get(format!("{base}/assets/missing.bin"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(err_resp.status(), 500);
+
+    handle.stop();
+    let _ = std::fs::remove_dir_all(&dir);
 }

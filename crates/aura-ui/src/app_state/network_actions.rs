@@ -410,6 +410,7 @@ impl AuraAppState {
     pub fn select_mock_rule(&mut self, idx: Option<usize>) {
         let valid = idx.filter(|&i| i < self.mock.config.routes.len());
         self.mock.selected_rule_idx = valid;
+        self.mock.open_dropdown = None;
         if let Some(i) = valid {
             let r = &self.mock.config.routes[i];
             self.mock.rule_name = r.name.clone();
@@ -431,6 +432,7 @@ impl AuraAppState {
             } else {
                 r.response.body.clone()
             };
+            self.mock.rule_file_path = r.response.file_path.clone().unwrap_or_default();
         } else {
             self.mock.rule_name.clear();
             self.mock.rule_methods.clear();
@@ -438,6 +440,7 @@ impl AuraAppState {
             self.mock.rule_status.clear();
             self.mock.rule_delay_ms.clear();
             self.mock.rule_body.clear();
+            self.mock.rule_file_path.clear();
         }
     }
 
@@ -525,6 +528,129 @@ impl AuraAppState {
         }
     }
 
+    pub fn toggle_mock_dropdown(&mut self, kind: super::domain_states::MockDropdownKind) {
+        if self.mock.open_dropdown == Some(kind) {
+            self.mock.open_dropdown = None;
+        } else {
+            self.mock.open_dropdown = Some(kind);
+        }
+    }
+
+    pub fn close_mock_dropdown(&mut self) {
+        self.mock.open_dropdown = None;
+    }
+
+    pub fn toggle_mock_rule_method(&mut self, idx: usize, method: &str) {
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            let upper = method.to_uppercase();
+            if upper == "*" {
+                r.rule.methods.clear();
+            } else {
+                r.rule.methods.retain(|m| m != "*");
+                if let Some(pos) = r.rule.methods.iter().position(|m| m.eq_ignore_ascii_case(&upper)) {
+                    r.rule.methods.remove(pos);
+                } else {
+                    r.rule.methods.push(upper);
+                }
+            }
+            self.mock.rule_methods = if r.rule.methods.is_empty() {
+                "*".to_string()
+            } else {
+                r.rule.methods.join(", ")
+            };
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn set_mock_rule_path_type(&mut self, idx: usize, kind: &str) {
+        use aura_core::mock::MockPathMatcher;
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            let cur = r.rule.path.display_value().to_string();
+            r.rule.path = match kind {
+                "pattern" => MockPathMatcher::Pattern(cur),
+                "regex" => MockPathMatcher::Regex(cur),
+                _ => MockPathMatcher::Exact(cur),
+            };
+            self.mock.open_dropdown = None;
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn set_mock_rule_response_mode(
+        &mut self,
+        idx: usize,
+        mode: aura_core::mock::MockResponseMode,
+    ) {
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            r.response.mode = mode;
+            self.select_mock_rule(Some(idx));
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn set_mock_rule_file_path(&mut self, idx: usize, path: String) {
+        self.mock.rule_file_path = path.clone();
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            let trimmed = path.trim().to_string();
+            r.response.file_path = if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed)
+            };
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn set_mock_when_combinator(
+        &mut self,
+        idx: usize,
+        combinator: aura_core::mock::ConditionCombinator,
+    ) {
+        use aura_core::mock::MockConditionGroup;
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            let when = r.rule.when.get_or_insert_with(MockConditionGroup::default);
+            when.combinator = combinator;
+            self.mock.open_dropdown = None;
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn set_mock_condition_target(
+        &mut self,
+        idx: usize,
+        cond_idx: usize,
+        target: aura_core::mock::ConditionTarget,
+    ) {
+        use aura_core::mock::MockConditionNode;
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            if let Some(when) = &mut r.rule.when {
+                if let Some(MockConditionNode::Leaf(cond)) = when.conditions.get_mut(cond_idx) {
+                    cond.target = target;
+                    self.mock.open_dropdown = None;
+                    self.sync_mock_ui_to_toml();
+                }
+            }
+        }
+    }
+
+    pub fn set_mock_condition_operator(
+        &mut self,
+        idx: usize,
+        cond_idx: usize,
+        operator: aura_core::mock::MatchOperator,
+    ) {
+        use aura_core::mock::MockConditionNode;
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            if let Some(when) = &mut r.rule.when {
+                if let Some(MockConditionNode::Leaf(cond)) = when.conditions.get_mut(cond_idx) {
+                    cond.operator = operator;
+                    self.mock.open_dropdown = None;
+                    self.sync_mock_ui_to_toml();
+                }
+            }
+        }
+    }
+
     pub fn cycle_mock_rule_path_type(&mut self, idx: usize) {
         use aura_core::mock::MockPathMatcher;
         if let Some(r) = self.mock.config.routes.get_mut(idx) {
@@ -545,7 +671,8 @@ impl AuraAppState {
                 MockResponseMode::Static => MockResponseMode::Template,
                 MockResponseMode::Template => MockResponseMode::Dataset,
                 MockResponseMode::Dataset => MockResponseMode::Script,
-                MockResponseMode::Script => MockResponseMode::Static,
+                MockResponseMode::Script => MockResponseMode::File,
+                MockResponseMode::File => MockResponseMode::Static,
             };
             self.select_mock_rule(Some(idx));
             self.sync_mock_ui_to_toml();

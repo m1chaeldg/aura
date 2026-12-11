@@ -52,6 +52,8 @@ pub struct AuraPreferences {
     #[serde(default)]
     pub update_check_frequency: UpdateCheckFrequency,
     #[serde(default)]
+    pub include_prereleases: bool,
+    #[serde(default)]
     pub last_update_check_epoch: Option<i64>,
     #[serde(default)]
     pub ai: AiPreferences,
@@ -210,6 +212,7 @@ impl Default for AuraPreferences {
             global_proxy: aura_core::model::ProxyConfig::default(),
             cookie_jar: aura_core::cookies::CookieJar::default(),
             update_check_frequency: UpdateCheckFrequency::default(),
+            include_prereleases: false,
             last_update_check_epoch: None,
             ai: AiPreferences::default(),
             default_request_settings: aura_core::model::GlobalRequestSettings::default(),

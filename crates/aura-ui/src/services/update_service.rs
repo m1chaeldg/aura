@@ -16,6 +16,7 @@ pub struct ReleaseInfo {
     pub body: String,
     pub html_url: String,
     pub published_at: String,
+    pub prerelease: bool,
     pub asset_name: Option<String>,
     pub asset_download_url: Option<String>,
 }
@@ -36,6 +37,10 @@ struct GitHubReleaseDto {
     html_url: String,
     #[serde(default)]
     published_at: Option<String>,
+    #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
+    draft: bool,
     #[serde(default)]
     assets: Vec<GitHubAssetDto>,
 }
@@ -67,7 +72,7 @@ impl UpdateService {
         }
     }
 
-    /// Parses a version string like `v0.2.1` or `0.2.1` into `(major, minor, patch)`.
+    /// Parses a version string like `v0.2.1` or `0.2.1-beta.1` into `(major, minor, patch)`.
     pub fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
         let trimmed = raw.trim().trim_start_matches('v').trim_start_matches('V');
         let core = trimmed.split('-').next()?.split('+').next()?;
@@ -78,11 +83,55 @@ impl UpdateService {
         Some((major, minor, patch))
     }
 
-    pub fn is_newer_version(candidate: &str, current: &str) -> bool {
-        match (Self::parse_semver(candidate), Self::parse_semver(current)) {
-            (Some(cand), Some(curr)) => cand > curr,
-            _ => false,
+    fn parse_semver_full(raw: &str) -> Option<((u64, u64, u64), Option<Vec<String>>)> {
+        let trimmed = raw.trim().trim_start_matches('v').trim_start_matches('V');
+        let no_build = trimmed.split('+').next()?;
+        let (core, pre) = match no_build.split_once('-') {
+            Some((c, p)) if !p.is_empty() => (
+                c,
+                Some(p.split('.').map(|s| s.to_string()).collect::<Vec<_>>()),
+            ),
+            _ => (no_build, None),
+        };
+        let core_tuple = Self::parse_semver(core)?;
+        Some((core_tuple, pre))
+    }
+
+    fn compare_pre_ids(a: &[String], b: &[String]) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        for (ia, ib) in a.iter().zip(b.iter()) {
+            let ord = match (ia.parse::<u64>(), ib.parse::<u64>()) {
+                (Ok(na), Ok(nb)) => na.cmp(&nb),
+                (Ok(_), Err(_)) => Ordering::Less,
+                (Err(_), Ok(_)) => Ordering::Greater,
+                (Err(_), Err(_)) => ia.cmp(ib),
+            };
+            if ord != Ordering::Equal {
+                return ord;
+            }
         }
+        a.len().cmp(&b.len())
+    }
+
+    pub fn compare_semver(a: &str, b: &str) -> Option<std::cmp::Ordering> {
+        use std::cmp::Ordering;
+        let ((ma, mia, pa), pre_a) = Self::parse_semver_full(a)?;
+        let ((mb, mib, pb), pre_b) = Self::parse_semver_full(b)?;
+        let core_ord = (ma, mia, pa).cmp(&(mb, mib, pb));
+        if core_ord != Ordering::Equal {
+            return Some(core_ord);
+        }
+        Some(match (pre_a, pre_b) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) => Ordering::Greater,
+            (Some(_), None) => Ordering::Less,
+            (Some(pa_ids), Some(pb_ids)) => Self::compare_pre_ids(&pa_ids, &pb_ids),
+        })
+    }
+
+    pub fn is_newer_version(candidate: &str, current: &str) -> bool {
+        Self::compare_semver(candidate, current)
+            .is_some_and(|ord| ord == std::cmp::Ordering::Greater)
     }
 
     /// Expected release asset filename for the current OS & architecture.
@@ -101,31 +150,68 @@ impl UpdateService {
     }
 
     /// Queries GitHub Releases API for the latest release of `m1chaeldg/aura`.
-    pub async fn check_latest_release() -> Result<UpdateCheckOutcome> {
-        let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest");
+    pub async fn check_latest_release(include_prereleases: bool) -> Result<UpdateCheckOutcome> {
         let client = reqwest::Client::builder()
             .user_agent(format!("aura-rest-client/{CURRENT_VERSION}"))
             .timeout(std::time::Duration::from_secs(15))
             .build()
             .context("Failed to initialize HTTP client for update check")?;
 
-        let resp = client
-            .get(&url)
-            .header("Accept", "application/vnd.github+json")
-            .send()
-            .await
-            .context("Failed to reach GitHub Releases API")?;
+        let dto: GitHubReleaseDto = if include_prereleases {
+            let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=20");
+            let resp = client
+                .get(&url)
+                .header("Accept", "application/vnd.github+json")
+                .send()
+                .await
+                .context("Failed to reach GitHub Releases API")?;
 
-        if !resp.status().is_success() {
-            let status = resp.status();
-            let text = resp.text().await.unwrap_or_default();
-            anyhow::bail!("GitHub Releases API returned {status}: {text}");
-        }
+            if !resp.status().is_success() {
+                let status = resp.status();
+                let text = resp.text().await.unwrap_or_default();
+                anyhow::bail!("GitHub Releases API returned {status}: {text}");
+            }
 
-        let dto: GitHubReleaseDto = resp
-            .json()
-            .await
-            .context("Failed to parse GitHub Release JSON")?;
+            let releases: Vec<GitHubReleaseDto> = resp
+                .json()
+                .await
+                .context("Failed to parse GitHub Releases JSON")?;
+
+            let best = releases
+                .into_iter()
+                .filter(|r| !r.draft)
+                .max_by(|a, b| {
+                    Self::compare_semver(&a.tag_name, &b.tag_name)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+
+            match best {
+                Some(r) => r,
+                None => {
+                    return Ok(UpdateCheckOutcome::UpToDate {
+                        current_version: CURRENT_VERSION.to_string(),
+                    });
+                }
+            }
+        } else {
+            let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest");
+            let resp = client
+                .get(&url)
+                .header("Accept", "application/vnd.github+json")
+                .send()
+                .await
+                .context("Failed to reach GitHub Releases API")?;
+
+            if !resp.status().is_success() {
+                let status = resp.status();
+                let text = resp.text().await.unwrap_or_default();
+                anyhow::bail!("GitHub Releases API returned {status}: {text}");
+            }
+
+            resp.json()
+                .await
+                .context("Failed to parse GitHub Release JSON")?
+        };
 
         let version = dto
             .tag_name
@@ -165,6 +251,7 @@ impl UpdateService {
             body: dto.body.unwrap_or_default(),
             html_url: dto.html_url,
             published_at: dto.published_at.unwrap_or_default(),
+            prerelease: dto.prerelease,
             asset_name: matched_asset.map(|a| a.name.clone()),
             asset_download_url: matched_asset.map(|a| a.browser_download_url.clone()),
         }))
@@ -333,6 +420,11 @@ mod tests {
         assert!(UpdateService::is_newer_version("v0.1.1", "0.1.0"));
         assert!(!UpdateService::is_newer_version("v0.1.0", "0.1.0"));
         assert!(!UpdateService::is_newer_version("0.0.9", "0.1.0"));
+        assert!(UpdateService::is_newer_version("0.3.0-alpha.1", "0.2.9"));
+        assert!(UpdateService::is_newer_version("0.3.0-beta.2", "0.3.0-beta.1"));
+        assert!(UpdateService::is_newer_version("0.3.0-rc.1", "0.3.0-beta.9"));
+        assert!(UpdateService::is_newer_version("0.3.0", "0.3.0-rc.1"));
+        assert!(!UpdateService::is_newer_version("0.3.0-rc.1", "0.3.0"));
     }
 
     #[test]

@@ -317,6 +317,13 @@ impl AuraWorkspaceView {
                     }
                 }
             }
+            InputKey::MockRuleFilePath => {
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    self.state.set_mock_rule_file_path(idx, val);
+                } else {
+                    self.state.mock.rule_file_path = val;
+                }
+            }
             InputKey::MockRuleHeaderKey => {
                 self.state.mock.rule_header_key = val;
             }

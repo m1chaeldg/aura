@@ -621,6 +621,7 @@ dependencies = [
  "aura-core",
  "aura-scripting",
  "chrono",
+ "mime_guess",
  "parking_lot",
  "reqwest",
  "serde",

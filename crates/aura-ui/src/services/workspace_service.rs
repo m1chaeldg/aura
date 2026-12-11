@@ -77,6 +77,12 @@ impl WorkspaceService {
         handle.map(|h| h.path().to_path_buf())
     }
 
+    /// Native file picker dialog for any file (e.g. mock binary/file responses).
+    pub async fn pick_any_file() -> Option<PathBuf> {
+        let handle = rfd::AsyncFileDialog::new().pick_file().await;
+        handle.map(|h| h.path().to_path_buf())
+    }
+
     /// Native save-file picker dialog for exporting load test telemetry / HTML reports.
     pub async fn pick_save_report_file(default_name: &str, ext: &str) -> Option<PathBuf> {
         let handle = rfd::AsyncFileDialog::new()

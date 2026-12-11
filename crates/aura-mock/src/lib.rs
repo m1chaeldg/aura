@@ -379,7 +379,17 @@ impl MockServer {
 struct RenderedHttpResponse {
     status: u16,
     headers: HashMap<String, String>,
-    body: String,
+    body: Vec<u8>,
+}
+
+impl RenderedHttpResponse {
+    fn text(status: u16, headers: HashMap<String, String>, body: impl Into<String>) -> Self {
+        Self {
+            status,
+            headers,
+            body: body.into().into_bytes(),
+        }
+    }
 }
 
 async fn handle_connection(
@@ -463,11 +473,7 @@ async fn handle_connection(
     } else if cors_enabled && req.method == "OPTIONS" {
         (
             Some("CORS Preflight".to_string()),
-            RenderedHttpResponse {
-                status: 204,
-                headers: HashMap::new(),
-                body: String::new(),
-            },
+            RenderedHttpResponse::text(204, HashMap::new(), String::new()),
         )
     } else {
         let policy = state.unmatched.read().clone();
@@ -505,7 +511,7 @@ async fn handle_connection(
             duration_ms,
             request_headers: req.headers.clone(),
             request_body_preview: preview_text(&req.body, 4096),
-            response_body_preview: preview_text(&resp.body, 4096),
+            response_body_preview: preview_bytes(&resp.body, 4096),
         });
         if logs.len() > MAX_HIT_LOGS {
             let overflow = logs.len() - MAX_HIT_LOGS;
@@ -513,13 +519,14 @@ async fn handle_connection(
         }
     }
 
-    write_http_response(
-        &mut stream,
-        resp.status,
-        &resp.headers,
-        resp.body.as_bytes(),
-    )
-    .await
+    write_http_response(&mut stream, resp.status, &resp.headers, &resp.body).await
+}
+
+fn preview_bytes(bytes: &[u8], max_bytes: usize) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(s) => preview_text(s, max_bytes),
+        Err(_) => format!("<binary {} bytes>", bytes.len()),
+    }
 }
 
 fn preview_text(s: &str, max_bytes: usize) -> String {
@@ -558,11 +565,11 @@ async fn execute_matched_response(
         .and_then(|name| state.datasets.read().get(name).cloned());
 
     match spec.mode {
-        MockResponseMode::Static => RenderedHttpResponse {
-            status: spec.status,
-            headers: ensure_content_type(spec.headers.clone(), &spec.body),
-            body: spec.body.clone(),
-        },
+        MockResponseMode::Static => RenderedHttpResponse::text(
+            spec.status,
+            ensure_content_type(spec.headers.clone(), &spec.body),
+            spec.body.clone(),
+        ),
         MockResponseMode::Template => {
             let row = dataset_opt.as_ref().and_then(|ds| ds.next_row_map());
             let body =
@@ -574,11 +581,7 @@ async fn execute_matched_response(
                     render_mock_template(v, req, path_params, row.as_ref(), &HashMap::new()),
                 );
             }
-            RenderedHttpResponse {
-                status: spec.status,
-                headers: ensure_content_type(headers, &body),
-                body,
-            }
+            RenderedHttpResponse::text(spec.status, ensure_content_type(headers, &body), body)
         }
         MockResponseMode::Dataset => {
             execute_dataset_response(spec, req, path_params, dataset_opt.as_deref())
@@ -586,6 +589,50 @@ async fn execute_matched_response(
         MockResponseMode::Script => {
             execute_script_response(spec, req, path_params, dataset_opt.as_deref()).await
         }
+        MockResponseMode::File => execute_file_response(spec).await,
+    }
+}
+
+async fn execute_file_response(spec: &MockResponseSpec) -> RenderedHttpResponse {
+    let Some(path) = spec
+        .file_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    else {
+        return RenderedHttpResponse::text(
+            500,
+            json_headers(),
+            serde_json::json!({ "error": "No response file path configured" }).to_string(),
+        );
+    };
+
+    match tokio::fs::read(path).await {
+        Ok(bytes) => {
+            let mut headers = spec.headers.clone();
+            let has_ct = headers
+                .keys()
+                .any(|k| k.eq_ignore_ascii_case("content-type"));
+            if !has_ct {
+                let mime = mime_guess::from_path(path)
+                    .first_or_octet_stream()
+                    .to_string();
+                headers.insert("Content-Type".to_string(), mime);
+            }
+            RenderedHttpResponse {
+                status: spec.status,
+                headers,
+                body: bytes,
+            }
+        }
+        Err(e) => RenderedHttpResponse::text(
+            500,
+            json_headers(),
+            serde_json::json!({
+                "error": format!("Failed to read response file '{path}': {e}")
+            })
+            .to_string(),
+        ),
     }
 }
 
@@ -601,11 +648,7 @@ fn execute_dataset_response(
             "dataset": spec.dataset_name
         })
         .to_string();
-        return RenderedHttpResponse {
-            status: 500,
-            headers: json_headers(),
-            body,
-        };
+        return RenderedHttpResponse::text(500, json_headers(), body);
     };
 
     if ds.stateful_crud {
@@ -618,67 +661,63 @@ fn execute_dataset_response(
             "GET" => {
                 if let Some(id) = id_opt {
                     if let Some(item) = ds.find_by_id(id) {
-                        return RenderedHttpResponse {
-                            status: 200,
-                            headers: json_headers(),
-                            body: serde_json::to_string_pretty(&item).unwrap_or_default(),
-                        };
+                        return RenderedHttpResponse::text(
+                            200,
+                            json_headers(),
+                            serde_json::to_string_pretty(&item).unwrap_or_default(),
+                        );
                     }
-                    return RenderedHttpResponse {
-                        status: 404,
-                        headers: json_headers(),
-                        body: serde_json::json!({"error": "Not found", "id": id}).to_string(),
-                    };
+                    return RenderedHttpResponse::text(
+                        404,
+                        json_headers(),
+                        serde_json::json!({"error": "Not found", "id": id}).to_string(),
+                    );
                 }
-                return RenderedHttpResponse {
-                    status: 200,
-                    headers: json_headers(),
-                    body: ds.all_rows_json(),
-                };
+                return RenderedHttpResponse::text(200, json_headers(), ds.all_rows_json());
             }
             "POST" => {
                 let parsed: serde_json::Value = serde_json::from_str(&req.body)
                     .unwrap_or_else(|_| serde_json::json!({ "raw": req.body }));
                 let created = ds.insert_row(parsed);
-                return RenderedHttpResponse {
-                    status: 201,
-                    headers: json_headers(),
-                    body: serde_json::to_string_pretty(&created).unwrap_or_default(),
-                };
+                return RenderedHttpResponse::text(
+                    201,
+                    json_headers(),
+                    serde_json::to_string_pretty(&created).unwrap_or_default(),
+                );
             }
             "PUT" | "PATCH" => {
                 if let Some(id) = id_opt {
                     let parsed: serde_json::Value =
                         serde_json::from_str(&req.body).unwrap_or_else(|_| serde_json::json!({}));
                     if let Some(updated) = ds.update_by_id(id, parsed) {
-                        return RenderedHttpResponse {
-                            status: 200,
-                            headers: json_headers(),
-                            body: serde_json::to_string_pretty(&updated).unwrap_or_default(),
-                        };
+                        return RenderedHttpResponse::text(
+                            200,
+                            json_headers(),
+                            serde_json::to_string_pretty(&updated).unwrap_or_default(),
+                        );
                     }
                 }
-                return RenderedHttpResponse {
-                    status: 404,
-                    headers: json_headers(),
-                    body: serde_json::json!({"error": "Not found"}).to_string(),
-                };
+                return RenderedHttpResponse::text(
+                    404,
+                    json_headers(),
+                    serde_json::json!({"error": "Not found"}).to_string(),
+                );
             }
             "DELETE" => {
                 if let Some(id) = id_opt {
                     if ds.delete_by_id(id) {
-                        return RenderedHttpResponse {
-                            status: 200,
-                            headers: json_headers(),
-                            body: serde_json::json!({"deleted": true, "id": id}).to_string(),
-                        };
+                        return RenderedHttpResponse::text(
+                            200,
+                            json_headers(),
+                            serde_json::json!({"deleted": true, "id": id}).to_string(),
+                        );
                     }
                 }
-                return RenderedHttpResponse {
-                    status: 404,
-                    headers: json_headers(),
-                    body: serde_json::json!({"error": "Not found"}).to_string(),
-                };
+                return RenderedHttpResponse::text(
+                    404,
+                    json_headers(),
+                    serde_json::json!({"error": "Not found"}).to_string(),
+                );
             }
             _ => {}
         }
@@ -691,11 +730,11 @@ fn execute_dataset_response(
     } else {
         render_mock_template(&spec.body, req, path_params, row.as_ref(), &HashMap::new())
     };
-    RenderedHttpResponse {
-        status: spec.status,
-        headers: ensure_content_type(spec.headers.clone(), &body),
+    RenderedHttpResponse::text(
+        spec.status,
+        ensure_content_type(spec.headers.clone(), &body),
         body,
-    }
+    )
 }
 
 async fn execute_script_response(
@@ -764,27 +803,26 @@ async fn execute_script_response(
             Some(other) => serde_json::to_string(other).unwrap_or_default(),
             None => String::new(),
         };
-        Ok(RenderedHttpResponse {
+        Ok(RenderedHttpResponse::text(
             status,
-            headers: ensure_content_type(headers, &body),
+            ensure_content_type(headers, &body),
             body,
-        })
+        ))
     })
     .await;
 
     match res {
         Ok(Ok(rendered)) => rendered,
-        Ok(Err(e)) => RenderedHttpResponse {
-            status: 500,
-            headers: json_headers(),
-            body: serde_json::json!({ "error": format!("Mock script error: {e}") }).to_string(),
-        },
-        Err(e) => RenderedHttpResponse {
-            status: 500,
-            headers: json_headers(),
-            body: serde_json::json!({ "error": format!("Mock script join error: {e}") })
-                .to_string(),
-        },
+        Ok(Err(e)) => RenderedHttpResponse::text(
+            500,
+            json_headers(),
+            serde_json::json!({ "error": format!("Mock script error: {e}") }).to_string(),
+        ),
+        Err(e) => RenderedHttpResponse::text(
+            500,
+            json_headers(),
+            serde_json::json!({ "error": format!("Mock script join error: {e}") }).to_string(),
+        ),
     }
 }
 
@@ -794,21 +832,21 @@ async fn handle_unmatched(
     client: &reqwest::Client,
 ) -> RenderedHttpResponse {
     match policy {
-        MockUnmatchedPolicy::NotFound => RenderedHttpResponse {
-            status: 404,
-            headers: json_headers(),
-            body: serde_json::json!({
+        MockUnmatchedPolicy::NotFound => RenderedHttpResponse::text(
+            404,
+            json_headers(),
+            serde_json::json!({
                 "error": "No mock route matched",
                 "method": req.method,
                 "path": req.raw_path
             })
             .to_string(),
-        },
-        MockUnmatchedPolicy::StaticOk => RenderedHttpResponse {
-            status: 200,
-            headers: json_headers(),
-            body: "{\"mock\": true, \"status\": \"ok\"}".to_string(),
-        },
+        ),
+        MockUnmatchedPolicy::StaticOk => RenderedHttpResponse::text(
+            200,
+            json_headers(),
+            "{\"mock\": true, \"status\": \"ok\"}",
+        ),
         MockUnmatchedPolicy::ProxyPassthrough { target_base_url } => {
             let base = target_base_url.trim_end_matches('/');
             let url = format!("{base}{}", req.raw_path);
@@ -835,21 +873,21 @@ async fn handle_unmatched(
                         }
                     }
                     let body = up.text().await.unwrap_or_default();
-                    RenderedHttpResponse {
+                    RenderedHttpResponse::text(
                         status,
-                        headers: ensure_content_type(headers, &body),
+                        ensure_content_type(headers, &body),
                         body,
-                    }
+                    )
                 }
-                Err(e) => RenderedHttpResponse {
-                    status: 502,
-                    headers: json_headers(),
-                    body: serde_json::json!({
+                Err(e) => RenderedHttpResponse::text(
+                    502,
+                    json_headers(),
+                    serde_json::json!({
                         "error": format!("Proxy passthrough failed: {e}"),
                         "target": url
                     })
                     .to_string(),
-                },
+                ),
             }
         }
     }

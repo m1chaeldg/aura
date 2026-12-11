@@ -263,6 +263,22 @@ impl AuraWorkspaceView {
                 )
                 .child(row)
                 .child(
+                    h_flex()
+                        .pt_1()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            Checkbox::new("settings-include-prereleases")
+                                .checked(self.state.include_prereleases)
+                                .label("Include pre-release builds (alpha, beta, rc)")
+                                .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                    this.state.include_prereleases = *checked;
+                                    this.save_preferences_sync();
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
                     h_flex().pt_1().child(
                         Button::new("settings-check-updates-now")
                             .icon(icon(IconName::RefreshCw))

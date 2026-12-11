@@ -87,6 +87,7 @@ impl AuraWorkspaceView {
         view.state.global_proxy = prefs.global_proxy.clone();
         view.state.cookie_jar = prefs.cookie_jar.clone();
         view.state.update_check_frequency = prefs.update_check_frequency;
+        view.state.include_prereleases = prefs.include_prereleases;
         view.state.last_update_check_epoch = prefs.last_update_check_epoch;
         view.state.ai_prefs = prefs.ai.clone();
         view.state.global_request_settings = prefs.default_request_settings.clone();
@@ -282,6 +283,7 @@ impl AuraWorkspaceView {
         prefs.global_proxy = self.state.global_proxy.clone();
         prefs.cookie_jar = self.state.cookie_jar.clone();
         prefs.update_check_frequency = self.state.update_check_frequency;
+        prefs.include_prereleases = self.state.include_prereleases;
         prefs.last_update_check_epoch = self.state.last_update_check_epoch;
         prefs.default_request_settings = self.state.global_request_settings.clone();
         prefs.keybinding_preset = self.state.keybinding_preset;

@@ -34,6 +34,16 @@ impl MockEditorMode {
 }
 
 /// State for the Local & Production Mock Server workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MockDropdownKind {
+    Methods,
+    PathType,
+    Combinator,
+    ResponseMode,
+    ConditionTarget(usize),
+    ConditionOperator(usize),
+}
+
 #[derive(Debug, Clone)]
 pub struct MockServerState {
     pub is_open: bool,
@@ -57,9 +67,11 @@ pub struct MockServerState {
     pub rule_status: String,
     pub rule_delay_ms: String,
     pub rule_body: String,
+    pub rule_file_path: String,
     pub rule_header_key: String,
     pub rule_header_val: String,
     pub draft_dataset_path: String,
+    pub open_dropdown: Option<MockDropdownKind>,
 }
 
 impl Default for MockServerState {
@@ -87,9 +99,11 @@ impl Default for MockServerState {
             rule_status: "200".to_string(),
             rule_delay_ms: String::new(),
             rule_body: String::new(),
+            rule_file_path: String::new(),
             rule_header_key: String::new(),
             rule_header_val: String::new(),
             draft_dataset_path: String::new(),
+            open_dropdown: None,
         }
     }
 }

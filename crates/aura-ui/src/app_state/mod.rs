@@ -245,6 +245,8 @@ pub struct AuraAppState {
     #[serde(default)]
     pub update_check_frequency: UpdateCheckFrequency,
     #[serde(default)]
+    pub include_prereleases: bool,
+    #[serde(default)]
     pub last_update_check_epoch: Option<i64>,
     #[serde(skip)]
     pub update_checking: bool,
@@ -576,6 +578,7 @@ impl Default for AuraAppState {
             is_help_modal_open: false,
             is_update_modal_open: false,
             update_check_frequency: UpdateCheckFrequency::default(),
+            include_prereleases: false,
             last_update_check_epoch: None,
             update_checking: false,
             update_installing: false,
