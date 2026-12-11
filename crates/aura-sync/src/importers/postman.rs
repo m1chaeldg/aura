@@ -136,16 +136,34 @@ fn parse_postman_collection_value(root: &Value) -> Result<Collection> {
         folders: Vec::new(),
     };
 
+    let mut root_pre = String::new();
+    let mut root_test = String::new();
+    if let Some(events) = root.get("event").and_then(|e| e.as_array()) {
+        collect_postman_events(events, &mut root_pre, &mut root_test);
+    }
+
     if let Some(items) = root["item"].as_array() {
         for item in items {
-            process_item(item, &mut collection.requests, &mut collection.folders);
+            process_item(
+                item,
+                &mut collection.requests,
+                &mut collection.folders,
+                &root_pre,
+                &root_test,
+            );
         }
     }
 
     Ok(collection)
 }
 
-fn process_item(item: &Value, requests: &mut Vec<AuraRequest>, folders: &mut Vec<Folder>) {
+fn process_item(
+    item: &Value,
+    requests: &mut Vec<AuraRequest>,
+    folders: &mut Vec<Folder>,
+    inherited_pre: &str,
+    inherited_test: &str,
+) {
     let name = item["name"].as_str().unwrap_or("Untitled").to_string();
 
     // Check if it's a folder (contains "item" array)
@@ -154,6 +172,12 @@ fn process_item(item: &Value, requests: &mut Vec<AuraRequest>, folders: &mut Vec
             .get("auth")
             .map(parse_postman_auth)
             .unwrap_or(AuthConfig::Inherit);
+
+        let mut folder_pre = inherited_pre.to_string();
+        let mut folder_test = inherited_test.to_string();
+        if let Some(events) = item.get("event").and_then(|e| e.as_array()) {
+            collect_postman_events(events, &mut folder_pre, &mut folder_test);
+        }
 
         let mut folder = Folder {
             id: uuid::Uuid::new_v4().to_string(),
@@ -164,13 +188,25 @@ fn process_item(item: &Value, requests: &mut Vec<AuraRequest>, folders: &mut Vec
         };
 
         for sub in sub_items {
-            process_item(sub, &mut folder.requests, &mut folder.subfolders);
+            process_item(
+                sub,
+                &mut folder.requests,
+                &mut folder.subfolders,
+                &folder_pre,
+                &folder_test,
+            );
         }
 
         folders.push(folder);
     } else if let Some(req_val) = item.get("request") {
         // It's a request item
         if let Some(mut req) = parse_postman_request(&name, req_val) {
+            if !inherited_pre.is_empty() {
+                req.scripts.pre_request = inherited_pre.to_string();
+            }
+            if !inherited_test.is_empty() {
+                req.scripts.tests = inherited_test.to_string();
+            }
             // Item-level events (prerequest, test)
             if let Some(events) = item.get("event").and_then(|e| e.as_array()) {
                 apply_postman_events(&mut req, events);
@@ -181,6 +217,9 @@ fn process_item(item: &Value, requests: &mut Vec<AuraRequest>, folders: &mut Vec
 }
 
 fn parse_postman_request(name: &str, req_val: &Value) -> Option<AuraRequest> {
+    if let Some(raw_url) = req_val.as_str() {
+        return Some(AuraRequest::new(name, HttpMethod::GET, raw_url));
+    }
     let method_str = req_val["method"].as_str().unwrap_or("GET");
     let method = match method_str.to_uppercase().as_str() {
         "POST" => HttpMethod::POST,
@@ -399,6 +438,13 @@ fn reconstruct_postman_url(url_obj: &Value) -> String {
     if host.is_empty() {
         return String::new();
     }
+    let port = url_obj["port"]
+        .as_str()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| format!(":{p}"))
+        .or_else(|| url_obj["port"].as_u64().map(|p| format!(":{p}")))
+        .unwrap_or_default();
     let path = url_obj["path"]
         .as_array()
         .map(|arr| {
@@ -409,14 +455,35 @@ fn reconstruct_postman_url(url_obj: &Value) -> String {
         })
         .or_else(|| url_obj["path"].as_str().map(String::from))
         .unwrap_or_default();
-    if path.is_empty() {
-        format!("{protocol}://{host}")
+    let mut base = if path.is_empty() {
+        format!("{protocol}://{host}{port}")
     } else {
-        format!("{protocol}://{host}/{}", path.trim_start_matches('/'))
+        format!("{protocol}://{host}{port}/{}", path.trim_start_matches('/'))
+    };
+    if let Some(query_arr) = url_obj["query"].as_array() {
+        let pairs: Vec<String> = query_arr
+            .iter()
+            .filter(|q| !q["disabled"].as_bool().unwrap_or(false))
+            .filter_map(|q| {
+                q["key"].as_str().map(|k| {
+                    let v = q["value"].as_str().unwrap_or("");
+                    if v.is_empty() {
+                        k.to_string()
+                    } else {
+                        format!("{k}={v}")
+                    }
+                })
+            })
+            .collect();
+        if !pairs.is_empty() {
+            base.push('?');
+            base.push_str(&pairs.join("&"));
+        }
     }
+    base
 }
 
-fn apply_postman_events(req: &mut AuraRequest, events: &[Value]) {
+fn collect_postman_events(events: &[Value], pre_out: &mut String, test_out: &mut String) {
     for ev in events {
         let listen = ev["listen"].as_str().unwrap_or("");
         let code = ev["script"]["exec"]
@@ -436,20 +503,24 @@ fn apply_postman_events(req: &mut AuraRequest, events: &[Value]) {
         }
         match listen {
             "prerequest" => {
-                if !req.scripts.pre_request.is_empty() {
-                    req.scripts.pre_request.push('\n');
+                if !pre_out.is_empty() {
+                    pre_out.push('\n');
                 }
-                req.scripts.pre_request.push_str(&code);
+                pre_out.push_str(&code);
             }
             "test" => {
-                if !req.scripts.tests.is_empty() {
-                    req.scripts.tests.push('\n');
+                if !test_out.is_empty() {
+                    test_out.push('\n');
                 }
-                req.scripts.tests.push_str(&code);
+                test_out.push_str(&code);
             }
             _ => {}
         }
     }
+}
+
+fn apply_postman_events(req: &mut AuraRequest, events: &[Value]) {
+    collect_postman_events(events, &mut req.scripts.pre_request, &mut req.scripts.tests);
 }
 
 /// Postman auth arrays are `[{"key": "...", "value": "..."}]` (v2.1) or `{"key": "val"}` (v2.0).

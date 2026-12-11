@@ -109,11 +109,14 @@ impl AuraWorkspaceView {
                 crate::app_state::ImportFormatTab::Postman => {
                     "Paste Postman Collection/Environment JSON or choose a .json file"
                 }
+                crate::app_state::ImportFormatTab::Insomnia => {
+                    "Paste Insomnia v4/v5 JSON or YAML export, or choose a file"
+                }
                 crate::app_state::ImportFormatTab::Bruno => {
                     "Paste Bruno JSON or .bru request, or choose a Bruno folder / file"
                 }
                 crate::app_state::ImportFormatTab::Auto => {
-                    "Paste cURL, Postman JSON, Bruno JSON/.bru, or choose a folder/file"
+                    "Paste cURL, Postman JSON, Insomnia JSON/YAML, Bruno JSON/.bru, or choose a folder/file"
                 }
             };
             inputs.ensure_editor(

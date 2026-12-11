@@ -1,4 +1,4 @@
-//! Unified Bruno, Postman, and cURL import state and workspace persistence helpers.
+//! Unified Bruno, Postman, Insomnia, and cURL import state and workspace persistence helpers.
 
 use super::AuraAppState;
 use aura_core::model::{AuraRequest, Collection, EnvironmentProfile, Folder};
@@ -11,6 +11,7 @@ pub enum ImportFormatTab {
     Auto,
     Bruno,
     Postman,
+    Insomnia,
     Curl,
 }
 
@@ -20,6 +21,7 @@ impl ImportFormatTab {
             Self::Auto => "Auto-Detect",
             Self::Bruno => "Bruno",
             Self::Postman => "Postman",
+            Self::Insomnia => "Insomnia",
             Self::Curl => "cURL",
         }
     }
@@ -93,7 +95,9 @@ impl AuraAppState {
     ) -> anyhow::Result<ImportPreparedBundle> {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
-            anyhow::bail!("Paste a cURL command, Postman JSON, or Bruno JSON/file first");
+            anyhow::bail!(
+                "Paste a cURL command, Postman JSON, Insomnia JSON/YAML, or Bruno JSON/file first"
+            );
         }
 
         match format {
@@ -111,6 +115,15 @@ impl AuraAppState {
                 Ok(ImportPreparedBundle {
                     source_label: "Postman".to_string(),
                     collection: res.collection,
+                    environments: res.environments,
+                    single_request: None,
+                })
+            }
+            ImportFormatTab::Insomnia => {
+                let res = aura_sync::importers::import_insomnia_with_envs(trimmed)?;
+                Ok(ImportPreparedBundle {
+                    source_label: "Insomnia".to_string(),
+                    collection: Some(res.collection),
                     environments: res.environments,
                     single_request: None,
                 })
@@ -149,6 +162,16 @@ impl AuraAppState {
                 if trimmed.starts_with('{') {
                     let val: serde_json::Value = serde_json::from_str(trimmed)
                         .map_err(|e| anyhow::anyhow!("Invalid JSON: {e}"))?;
+                    // Insomnia JSON has `resources` array or `__export_format`
+                    if aura_sync::importers::is_insomnia_document(trimmed) {
+                        let res = aura_sync::importers::import_insomnia_with_envs(trimmed)?;
+                        return Ok(ImportPreparedBundle {
+                            source_label: "Insomnia".to_string(),
+                            collection: Some(res.collection),
+                            environments: res.environments,
+                            single_request: None,
+                        });
+                    }
                     // Bruno JSON has `items` array (Postman uses `item`)
                     if val.get("items").and_then(|v| v.as_array()).is_some() {
                         let res = aura_sync::importers::import_bruno_json(trimmed)?;
@@ -163,6 +186,15 @@ impl AuraAppState {
                     return Ok(ImportPreparedBundle {
                         source_label: "Postman".to_string(),
                         collection: res.collection,
+                        environments: res.environments,
+                        single_request: None,
+                    });
+                }
+                if aura_sync::importers::is_insomnia_document(trimmed) {
+                    let res = aura_sync::importers::import_insomnia_with_envs(trimmed)?;
+                    return Ok(ImportPreparedBundle {
+                        source_label: "Insomnia".to_string(),
+                        collection: Some(res.collection),
                         environments: res.environments,
                         single_request: None,
                     });

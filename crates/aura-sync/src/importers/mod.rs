@@ -17,7 +17,9 @@ pub use bruno_yaml::{
     parse_bruno_yaml_request, BrunoYamlDocument,
 };
 pub use curl::parse_curl_command;
-pub use insomnia::import_insomnia;
+pub use insomnia::{
+    import_insomnia, import_insomnia_with_envs, is_insomnia_document, InsomniaImportResult,
+};
 pub use openapi::import_openapi;
 pub use postman::{
     import_postman_collection, import_postman_collection_with_envs, import_postman_environment,

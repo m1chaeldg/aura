@@ -151,7 +151,7 @@ impl AuraWorkspaceView {
             el.child(
                 Dialog::new(cx)
                     .w(px(660.0))
-                    .title("Import Bruno, Postman, or cURL")
+                    .title("Import Bruno, Postman, Insomnia, or cURL")
                     .on_close(move |_, _window, app| {
                         view_close.update(app, |this, cx| {
                             this.state.close_import_dialog();
@@ -175,6 +175,7 @@ impl AuraWorkspaceView {
                                                     crate::app_state::ImportFormatTab::Auto,
                                                     crate::app_state::ImportFormatTab::Bruno,
                                                     crate::app_state::ImportFormatTab::Postman,
+                                                    crate::app_state::ImportFormatTab::Insomnia,
                                                     crate::app_state::ImportFormatTab::Curl,
                                                 ]
                                                 .into_iter()
@@ -229,7 +230,7 @@ impl AuraWorkspaceView {
                                 div()
                                     .text_xs()
                                     .text_color(muted_color)
-                                    .child("Paste a cURL command, Postman Collection/Environment JSON, Bruno JSON, or .bru request (or pick a Bruno collection folder above):"),
+                                    .child("Paste a cURL command, Postman Collection/Environment JSON, Insomnia v4/v5 JSON/YAML, Bruno JSON, or .bru request (or pick a Bruno collection folder above):"),
                             )
                             .child(if let Some(editor) = self.inputs.get_editor(&InputKey::ImportText) {
                                 div()
