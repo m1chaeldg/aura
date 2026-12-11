@@ -390,8 +390,22 @@ impl InputRegistry {
 
     /// Updates the live request variables, query parameters, and headers used by
     /// editor autocomplete providers.
-    pub fn set_editor_context(&self, data: EditorContextData) {
+    pub fn set_editor_context(&self, mut data: EditorContextData) {
+        let prev = self.editor_context.borrow();
+        if data.mock_route_params.is_empty() {
+            data.mock_route_params = prev.mock_route_params.clone();
+        }
+        if data.mock_dataset_fields.is_empty() {
+            data.mock_dataset_fields = prev.mock_dataset_fields.clone();
+        }
+        drop(prev);
         *self.editor_context.borrow_mut() = data;
+    }
+
+    pub fn update_mock_editor_context(&self, route_params: Vec<String>, dataset_fields: Vec<String>) {
+        let mut ctx = self.editor_context.borrow_mut();
+        ctx.mock_route_params = route_params;
+        ctx.mock_dataset_fields = dataset_fields;
     }
 
     /// Updates the live cascading `{{...}}` template context used for color coding and tooltips.
@@ -537,8 +551,15 @@ impl InputRegistry {
             let entity = entity.clone();
             if self.editor_configs.get(&key) != Some(&desired_cfg) {
                 let lang_owned = language.to_string();
+                let new_completion_lang = completion_language_for_key(&key, language);
+                let editor_context = Rc::clone(&self.editor_context);
                 entity.update(cx, |state, cx| {
                     state.set_highlighter(&lang_owned, cx);
+                    if let Some(comp_lang) = new_completion_lang {
+                        state.lsp_mut().completion_provider = Some(Rc::new(
+                            AuraCompletionProvider::new(comp_lang, editor_context),
+                        ));
+                    }
                 });
                 self.editor_configs.insert(key.clone(), desired_cfg);
             }
@@ -561,19 +582,7 @@ impl InputRegistry {
         let placeholder_owned = placeholder.to_string();
         let value_owned = value.to_string();
         let language_owned = language.to_string();
-        let completion_lang = match &key {
-            InputKey::PreRequestScript => Some(CompletionLanguage::JavaScript {
-                include_response: false,
-            }),
-            InputKey::PostResponseScript | InputKey::TestScript => {
-                Some(CompletionLanguage::JavaScript {
-                    include_response: true,
-                })
-            }
-            InputKey::SpecText => Some(CompletionLanguage::TomlSpec),
-            InputKey::GraphQLQuery => Some(CompletionLanguage::GraphQL),
-            _ => None,
-        };
+        let completion_lang = completion_language_for_key(&key, language);
         let editor_context = Rc::clone(&self.editor_context);
         let tpl_hover_ctx = Rc::clone(&self.template_context);
         let entity = cx.new(|cx| {
@@ -736,5 +745,28 @@ impl InputRegistry {
                 state.focus(window, cx);
             });
         }
+    }
+}
+
+fn completion_language_for_key(key: &InputKey, language: &str) -> Option<CompletionLanguage> {
+    match key {
+        InputKey::PreRequestScript => Some(CompletionLanguage::JavaScript {
+            include_response: false,
+        }),
+        InputKey::PostResponseScript | InputKey::TestScript => {
+            Some(CompletionLanguage::JavaScript {
+                include_response: true,
+            })
+        }
+        InputKey::SpecText => Some(CompletionLanguage::TomlSpec),
+        InputKey::GraphQLQuery => Some(CompletionLanguage::GraphQL),
+        InputKey::MockRuleBody => {
+            if language == "javascript" {
+                Some(CompletionLanguage::MockScript)
+            } else {
+                Some(CompletionLanguage::MockTemplate)
+            }
+        }
+        _ => None,
     }
 }

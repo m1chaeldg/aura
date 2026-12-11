@@ -74,6 +74,9 @@ pub struct MockServerState {
     pub rule_header_val: String,
     pub draft_dataset_path: String,
     pub open_dropdown: Option<MockDropdownKind>,
+    pub show_reference: bool,
+    pub reference_category: Option<String>,
+    pub dataset_preview_cache: std::collections::HashMap<String, (String, aura_mock::DatasetPreview)>,
 }
 
 impl Default for MockServerState {
@@ -108,6 +111,9 @@ impl Default for MockServerState {
             rule_header_val: String::new(),
             draft_dataset_path: String::new(),
             open_dropdown: None,
+            show_reference: false,
+            reference_category: None,
+            dataset_preview_cache: std::collections::HashMap::new(),
         }
     }
 }

@@ -18,6 +18,8 @@ pub enum CompletionLanguage {
     JavaScript { include_response: bool },
     TomlSpec,
     GraphQL,
+    MockTemplate,
+    MockScript,
 }
 
 /// Live request/tab context fed into `AuraCompletionProvider` so autocomplete
@@ -28,6 +30,28 @@ pub struct EditorContextData {
     pub query_params: Vec<(String, String, bool)>,
     pub headers: Vec<(String, String, bool)>,
     pub graphql_schema: Option<aura_core::graphql::GraphQLSchema>,
+    pub mock_route_params: Vec<String>,
+    pub mock_dataset_fields: Vec<String>,
+}
+
+/// Extracts `:param` and `{param}` route parameter names from a mock rule path.
+pub fn extract_mock_route_params(path: &str) -> Vec<String> {
+    let mut params = Vec::new();
+    for segment in path.split('/') {
+        let trimmed = segment.trim();
+        let name = if let Some(rest) = trimmed.strip_prefix(':') {
+            rest
+        } else if trimmed.starts_with('{') && trimmed.ends_with('}') && trimmed.len() > 2 {
+            &trimmed[1..trimmed.len() - 1]
+        } else {
+            continue;
+        };
+        let clean = name.trim();
+        if !clean.is_empty() && !params.iter().any(|p| p == clean) {
+            params.push(clean.to_string());
+        }
+    }
+    params
 }
 
 /// Static documentation entry used for both autocomplete and the Reference panel.
@@ -477,7 +501,338 @@ pub const SPEC_REFERENCE_ENTRIES: &[ReferenceEntry] = &[
     },
 ];
 
-/// LSP `CompletionProvider` backing Aura's JavaScript and `.aura` Spec editors.
+pub const MOCK_TEMPLATE_REFERENCE_ENTRIES: &[ReferenceEntry] = &[
+    // Dynamic & IDs
+    ReferenceEntry {
+        category: "Dynamic & IDs",
+        label: "{{$uuid}}",
+        detail: "UUID v4",
+        insert_text: "{{$uuid}}",
+        description: "Generates a random UUID v4 string.",
+    },
+    ReferenceEntry {
+        category: "Dynamic & IDs",
+        label: "{{$timestamp}}",
+        detail: "Unix seconds",
+        insert_text: "{{$timestamp}}",
+        description: "Current UTC Unix timestamp in seconds.",
+    },
+    ReferenceEntry {
+        category: "Dynamic & IDs",
+        label: "{{$isoTimestamp}}",
+        detail: "RFC-3339 ISO8601",
+        insert_text: "{{$isoTimestamp}}",
+        description: "Current UTC timestamp in ISO-8601 format.",
+    },
+    ReferenceEntry {
+        category: "Dynamic & IDs",
+        label: "{{$randomInt}}",
+        detail: "0..9999",
+        insert_text: "{{$randomInt}}",
+        description: "Random integer between 0 and 9999.",
+    },
+    ReferenceEntry {
+        category: "Dynamic & IDs",
+        label: "{{$randomFloat}}",
+        detail: "0.00..100.00",
+        insert_text: "{{$randomFloat}}",
+        description: "Random floating-point number with two decimal places.",
+    },
+    ReferenceEntry {
+        category: "Dynamic & IDs",
+        label: "{{$randomBool}}",
+        detail: "true | false",
+        insert_text: "{{$randomBool}}",
+        description: "Random boolean string ('true' or 'false').",
+    },
+    ReferenceEntry {
+        category: "Dynamic & IDs",
+        label: "{{$faker.string.alphanumeric}}",
+        detail: "8-char alphanumeric",
+        insert_text: "{{$faker.string.alphanumeric}}",
+        description: "Random 8-character lowercase alphanumeric string.",
+    },
+    // Faker — Person
+    ReferenceEntry {
+        category: "Faker — Person",
+        label: "{{$faker.person.firstName}}",
+        detail: "First name",
+        insert_text: "{{$faker.person.firstName}}",
+        description: "Random first name (alias: {{$randomFirstName}}).",
+    },
+    ReferenceEntry {
+        category: "Faker — Person",
+        label: "{{$faker.person.lastName}}",
+        detail: "Last name",
+        insert_text: "{{$faker.person.lastName}}",
+        description: "Random last name (alias: {{$randomLastName}}).",
+    },
+    ReferenceEntry {
+        category: "Faker — Person",
+        label: "{{$faker.person.fullName}}",
+        detail: "Full name",
+        insert_text: "{{$faker.person.fullName}}",
+        description: "Random full name (alias: {{$randomFullName}}).",
+    },
+    ReferenceEntry {
+        category: "Faker — Person",
+        label: "{{$faker.person.jobTitle}}",
+        detail: "Job title",
+        insert_text: "{{$faker.person.jobTitle}}",
+        description: "Random job title (alias: {{$randomJobTitle}}).",
+    },
+    // Faker — Internet & Geo
+    ReferenceEntry {
+        category: "Faker — Internet & Geo",
+        label: "{{$faker.internet.email}}",
+        detail: "Email address",
+        insert_text: "{{$faker.internet.email}}",
+        description: "Random synthetic email address.",
+    },
+    ReferenceEntry {
+        category: "Faker — Internet & Geo",
+        label: "{{$faker.internet.userName}}",
+        detail: "Username",
+        insert_text: "{{$faker.internet.userName}}",
+        description: "Random username string.",
+    },
+    ReferenceEntry {
+        category: "Faker — Internet & Geo",
+        label: "{{$faker.internet.url}}",
+        detail: "HTTPS URL",
+        insert_text: "{{$faker.internet.url}}",
+        description: "Random synthetic HTTPS API URL.",
+    },
+    ReferenceEntry {
+        category: "Faker — Internet & Geo",
+        label: "{{$faker.internet.ip}}",
+        detail: "IPv4 address",
+        insert_text: "{{$faker.internet.ip}}",
+        description: "Random IPv4 address.",
+    },
+    ReferenceEntry {
+        category: "Faker — Internet & Geo",
+        label: "{{$faker.internet.color}}",
+        detail: "Hex color",
+        insert_text: "{{$faker.internet.color}}",
+        description: "Random 6-digit hex color code.",
+    },
+    ReferenceEntry {
+        category: "Faker — Internet & Geo",
+        label: "{{$faker.location.city}}",
+        detail: "City",
+        insert_text: "{{$faker.location.city}}",
+        description: "Random city name.",
+    },
+    ReferenceEntry {
+        category: "Faker — Internet & Geo",
+        label: "{{$faker.location.country}}",
+        detail: "Country",
+        insert_text: "{{$faker.location.country}}",
+        description: "Random country name.",
+    },
+    ReferenceEntry {
+        category: "Faker — Internet & Geo",
+        label: "{{$faker.location.streetAddress}}",
+        detail: "Street address",
+        insert_text: "{{$faker.location.streetAddress}}",
+        description: "Random street number and street name.",
+    },
+    // Faker — Commerce & Text
+    ReferenceEntry {
+        category: "Faker — Commerce & Text",
+        label: "{{$faker.company.name}}",
+        detail: "Company",
+        insert_text: "{{$faker.company.name}}",
+        description: "Random company name.",
+    },
+    ReferenceEntry {
+        category: "Faker — Commerce & Text",
+        label: "{{$faker.commerce.price}}",
+        detail: "Price (e.g. 42.99)",
+        insert_text: "{{$faker.commerce.price}}",
+        description: "Random decimal price between 5.10 and 499.99.",
+    },
+    ReferenceEntry {
+        category: "Faker — Commerce & Text",
+        label: "{{$faker.commerce.productName}}",
+        detail: "Product name",
+        insert_text: "{{$faker.commerce.productName}}",
+        description: "Random two-word product name.",
+    },
+    ReferenceEntry {
+        category: "Faker — Commerce & Text",
+        label: "{{$faker.lorem.word}}",
+        detail: "Single word",
+        insert_text: "{{$faker.lorem.word}}",
+        description: "Random technical word.",
+    },
+    ReferenceEntry {
+        category: "Faker — Commerce & Text",
+        label: "{{$faker.lorem.words}}",
+        detail: "Three words",
+        insert_text: "{{$faker.lorem.words}}",
+        description: "Three random words.",
+    },
+    ReferenceEntry {
+        category: "Faker — Commerce & Text",
+        label: "{{$faker.lorem.sentence}}",
+        detail: "Sentence",
+        insert_text: "{{$faker.lorem.sentence}}",
+        description: "Random four-word sentence.",
+    },
+    // Mock Request Context
+    ReferenceEntry {
+        category: "Request Context",
+        label: "{{req.method}}",
+        detail: "HTTP method",
+        insert_text: "{{req.method}}",
+        description: "Incoming request HTTP method (GET, POST, etc.).",
+    },
+    ReferenceEntry {
+        category: "Request Context",
+        label: "{{req.path}}",
+        detail: "Normalized path",
+        insert_text: "{{req.path}}",
+        description: "Incoming request path without query string.",
+    },
+    ReferenceEntry {
+        category: "Request Context",
+        label: "{{req.raw_path}}",
+        detail: "Path + query",
+        insert_text: "{{req.raw_path}}",
+        description: "Full raw request path including query string.",
+    },
+    ReferenceEntry {
+        category: "Request Context",
+        label: "{{req.body}}",
+        detail: "Raw body",
+        insert_text: "{{req.body}}",
+        description: "Incoming request body as a string.",
+    },
+    ReferenceEntry {
+        category: "Request Context",
+        label: "{{req.params.id}}",
+        detail: "Route param",
+        insert_text: "{{req.params.id}}",
+        description: "Value of a matched `:param` or `{param}` segment.",
+    },
+    ReferenceEntry {
+        category: "Request Context",
+        label: "{{req.query.page}}",
+        detail: "Query param",
+        insert_text: "{{req.query.page}}",
+        description: "Value of a URL query parameter (replace `page` with your key).",
+    },
+    ReferenceEntry {
+        category: "Request Context",
+        label: "{{req.headers.authorization}}",
+        detail: "Request header",
+        insert_text: "{{req.headers.authorization}}",
+        description: "Lowercase incoming request header value.",
+    },
+];
+
+pub const MOCK_SCRIPT_REFERENCE_ENTRIES: &[ReferenceEntry] = &[
+    // Mock Request Object
+    ReferenceEntry {
+        category: "Mock Request (req)",
+        label: "req.method",
+        detail: "string",
+        insert_text: "req.method",
+        description: "Incoming HTTP method (e.g. 'GET', 'POST').",
+    },
+    ReferenceEntry {
+        category: "Mock Request (req)",
+        label: "req.path",
+        detail: "string",
+        insert_text: "req.path",
+        description: "Normalized request path without query string.",
+    },
+    ReferenceEntry {
+        category: "Mock Request (req)",
+        label: "req.rawPath",
+        detail: "string",
+        insert_text: "req.rawPath",
+        description: "Raw request path including query string.",
+    },
+    ReferenceEntry {
+        category: "Mock Request (req)",
+        label: "req.params",
+        detail: "Record<string, string>",
+        insert_text: "req.params",
+        description: "Matched route parameters from `:param` or `{param}` segments.",
+    },
+    ReferenceEntry {
+        category: "Mock Request (req)",
+        label: "req.query",
+        detail: "Record<string, string>",
+        insert_text: "req.query",
+        description: "Parsed URL query parameters.",
+    },
+    ReferenceEntry {
+        category: "Mock Request (req)",
+        label: "req.headers",
+        detail: "Record<string, string>",
+        insert_text: "req.headers",
+        description: "Incoming request headers (lowercase keys).",
+    },
+    ReferenceEntry {
+        category: "Mock Request (req)",
+        label: "req.body",
+        detail: "string",
+        insert_text: "req.body",
+        description: "Raw incoming request body string.",
+    },
+    ReferenceEntry {
+        category: "Mock Request (req)",
+        label: "req.json()",
+        detail: "() => any",
+        insert_text: "req.json()",
+        description: "Parses `req.body` as JSON (defaults to `{}` when empty).",
+    },
+    // Mock Response & Dataset
+    ReferenceEntry {
+        category: "Response & Dataset",
+        label: "respond",
+        detail: "(res: { status?, headers?, body? }) => void",
+        insert_text: "respond({\n  status: 200,\n  headers: { \"Content-Type\": \"application/json\" },\n  body: { ok: true }\n});\n",
+        description: "Sets the HTTP response status, headers, and body (string or JSON value).",
+    },
+    ReferenceEntry {
+        category: "Response & Dataset",
+        label: "return { status, body }",
+        detail: "Direct return object",
+        insert_text: "return {\n  status: 200,\n  body: { ok: true, id: req.params.id }\n};\n",
+        description: "Returning `{ status, headers, body }` directly also sends the response.",
+    },
+    ReferenceEntry {
+        category: "Response & Dataset",
+        label: "dataset",
+        detail: "Array<Record<string, any>>",
+        insert_text: "dataset",
+        description: "Rows from the attached User Dataset (empty array `[]` if none attached).",
+    },
+];
+
+pub const MOCK_SCRIPT_STARTER_SNIPPET: &str = r#"const payload = req.json();
+const id = req.params.id ?? null;
+
+return {
+  status: 200,
+  headers: { "Content-Type": "application/json" },
+  body: {
+    method: req.method,
+    path: req.path,
+    id,
+    query: req.query,
+    payload,
+    datasetCount: dataset.length,
+  },
+};
+"#;
+
+/// LSP `CompletionProvider` backing Aura's JavaScript, Mock, GraphQL, and `.aura` Spec editors.
 pub struct AuraCompletionProvider {
     language: CompletionLanguage,
     context: Rc<RefCell<EditorContextData>>,
@@ -654,6 +1009,142 @@ pub fn collect_completion_items(
                         &format!("Variable = {val}"),
                         &token,
                         "Template variable from active request/workspace.",
+                        CompletionItemKind::VARIABLE,
+                    ));
+                }
+            }
+        }
+        CompletionLanguage::MockTemplate => {
+            let tpl_needle = needle.trim_start_matches('{');
+            let should_suggest = needle.contains("{{") || needle.starts_with('$') || needle.is_empty();
+            if should_suggest {
+                for param in &ctx.mock_route_params {
+                    let token = format!("{{{{req.params.{param}}}}}");
+                    if matches_prefix(&token, param, tpl_needle) || matches_prefix(&token, param, &needle) {
+                        items.push(make_item(
+                            &token,
+                            "Route param from rule path",
+                            &token,
+                            "Value of matched route parameter.",
+                            CompletionItemKind::FIELD,
+                        ));
+                    }
+                }
+                for field in &ctx.mock_dataset_fields {
+                    let token = format!("{{{{data.{field}}}}}");
+                    if matches_prefix(&token, field, tpl_needle) || matches_prefix(&token, field, &needle) {
+                        items.push(make_item(
+                            &token,
+                            "Active dataset column",
+                            &token,
+                            "Field from the current row of the attached User Dataset.",
+                            CompletionItemKind::FIELD,
+                        ));
+                    }
+                }
+                for entry in MOCK_TEMPLATE_REFERENCE_ENTRIES {
+                    if matches_prefix(entry.label, entry.insert_text, tpl_needle)
+                        || matches_prefix(entry.label, entry.insert_text, &needle)
+                    {
+                        items.push(make_item(
+                            entry.label,
+                            entry.detail,
+                            entry.insert_text,
+                            entry.description,
+                            if entry.label.contains("$faker") || entry.label.contains("$random") {
+                                CompletionItemKind::FUNCTION
+                            } else {
+                                CompletionItemKind::VARIABLE
+                            },
+                        ));
+                    }
+                }
+                for (key, val, enabled) in &ctx.variables {
+                    if !enabled || key.trim().is_empty() {
+                        continue;
+                    }
+                    let token = format!("{{{{{key}}}}}");
+                    if matches_prefix(&token, key, tpl_needle) || matches_prefix(&token, key, &needle) {
+                        items.push(make_item(
+                            &token,
+                            &format!("Variable = {val}"),
+                            &token,
+                            "Template variable from active request/workspace.",
+                            CompletionItemKind::VARIABLE,
+                        ));
+                    }
+                }
+            }
+        }
+        CompletionLanguage::MockScript => {
+            for param in &ctx.mock_route_params {
+                let expr = format!("req.params.{param}");
+                if matches_prefix(&expr, param, &needle) {
+                    items.push(make_item(
+                        &expr,
+                        "Route param (string | undefined)",
+                        &expr,
+                        "Matched route parameter from the rule path.",
+                        CompletionItemKind::FIELD,
+                    ));
+                }
+            }
+            for field in &ctx.mock_dataset_fields {
+                let expr = format!("dataset[0].{field}");
+                if matches_prefix(&expr, field, &needle) {
+                    items.push(make_item(
+                        &expr,
+                        "Dataset field",
+                        &format!("row.{field}"),
+                        "Column from the attached User Dataset.",
+                        CompletionItemKind::FIELD,
+                    ));
+                }
+            }
+            for entry in MOCK_SCRIPT_REFERENCE_ENTRIES {
+                if matches_prefix(entry.label, entry.insert_text, &needle) {
+                    items.push(make_item(
+                        entry.label,
+                        entry.detail,
+                        entry.insert_text,
+                        entry.description,
+                        if entry.insert_text.contains('(') {
+                            CompletionItemKind::FUNCTION
+                        } else {
+                            CompletionItemKind::PROPERTY
+                        },
+                    ));
+                }
+            }
+            for entry in JS_REFERENCE_ENTRIES {
+                if entry.category == "Response Object" {
+                    continue;
+                }
+                if matches_prefix(entry.label, entry.insert_text, &needle) {
+                    items.push(make_item(
+                        entry.label,
+                        entry.detail,
+                        entry.insert_text,
+                        entry.description,
+                        if entry.insert_text.contains('(') {
+                            CompletionItemKind::FUNCTION
+                        } else {
+                            CompletionItemKind::PROPERTY
+                        },
+                    ));
+                }
+            }
+            for (key, val, enabled) in &ctx.variables {
+                if !enabled || key.trim().is_empty() {
+                    continue;
+                }
+                let label = format!("aura.variables.get(\"{key}\")");
+                if matches_prefix(&label, key, &needle) {
+                    items.push(make_item(
+                        &label,
+                        &format!("Variable = {val}"),
+                        &label,
+                        "Active Aura variable in current scope.",
                         CompletionItemKind::VARIABLE,
                     ));
                 }

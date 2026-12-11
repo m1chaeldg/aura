@@ -654,6 +654,37 @@ impl AuraAppState {
         }
     }
 
+    pub fn insert_mock_body_snippet(&mut self, idx: usize, snippet: &str) {
+        if self.mock.rule_body.is_empty() {
+            self.mock.rule_body = snippet.to_string();
+        } else {
+            if !self.mock.rule_body.ends_with('\n') && !self.mock.rule_body.ends_with(' ') {
+                self.mock.rule_body.push(' ');
+            }
+            self.mock.rule_body.push_str(snippet);
+        }
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            if r.response.mode == aura_core::mock::MockResponseMode::Script {
+                r.response.script = self.mock.rule_body.clone();
+            } else {
+                r.response.body = self.mock.rule_body.clone();
+            }
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn replace_mock_body(&mut self, idx: usize, body: String) {
+        self.mock.rule_body = body.clone();
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            if r.response.mode == aura_core::mock::MockResponseMode::Script {
+                r.response.script = body;
+            } else {
+                r.response.body = body;
+            }
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
     pub fn set_mock_rule_dataset_file_path(&mut self, idx: usize, path: String) {
         use aura_core::mock::{MockDatasetConfig, MockDatasetSource};
         self.mock.draft_dataset_path = path.clone();

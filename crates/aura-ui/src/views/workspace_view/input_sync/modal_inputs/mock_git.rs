@@ -116,6 +116,60 @@ impl AuraWorkspaceView {
                 })
                 .unwrap_or("json");
 
+            let mock_route_params =
+                crate::editor_support::extract_mock_route_params(&self.state.mock.rule_path);
+            let active_ds_name = self.state.mock.rule_dataset_name.trim().to_string();
+            let mut mock_dataset_fields = Vec::new();
+            if !active_ds_name.is_empty() {
+                if let Some(ds_cfg) = self
+                    .state
+                    .mock
+                    .config
+                    .datasets
+                    .iter()
+                    .find(|d| d.name == active_ds_name)
+                {
+                    match &ds_cfg.source {
+                        aura_core::mock::MockDatasetSource::InlineJson { rows, .. } => {
+                            mock_dataset_fields = aura_mock::preview_dataset_rows(rows).columns;
+                        }
+                        aura_core::mock::MockDatasetSource::File { path, .. } => {
+                            let cached = self
+                                .state
+                                .mock
+                                .dataset_preview_cache
+                                .get(&active_ds_name)
+                                .filter(|(cached_path, _)| cached_path == path);
+                            if let Some((_, preview)) = cached {
+                                mock_dataset_fields = preview.columns.clone();
+                            } else if !path.trim().is_empty() {
+                                let ds_name_owned = active_ds_name.clone();
+                                let path_owned = path.clone();
+                                cx.spawn(async move |this, cx| {
+                                    let path_bg = path_owned.clone();
+                                    let preview = cx
+                                        .background_executor()
+                                        .spawn(async move {
+                                            aura_mock::preview_dataset_file(&path_bg)
+                                                .unwrap_or_default()
+                                        })
+                                        .await;
+                                    let _ = this.update(cx, |this, cx| {
+                                        this.state.mock.dataset_preview_cache.insert(
+                                            ds_name_owned,
+                                            (path_owned, preview),
+                                        );
+                                        cx.notify();
+                                    });
+                                })
+                                .detach();
+                            }
+                        }
+                    }
+                }
+            }
+            inputs.update_mock_editor_context(mock_route_params, mock_dataset_fields);
+
             inputs.ensure_editor(
                 InputKey::MockRuleBody,
                 &self.state.mock.rule_body,

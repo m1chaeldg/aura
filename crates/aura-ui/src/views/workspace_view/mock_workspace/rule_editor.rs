@@ -681,9 +681,19 @@ impl AuraWorkspaceView {
     ) -> Div {
         let muted = cx.theme().muted_foreground;
         let is_script = resp_mode == MockResponseMode::Script;
+        let show_reference = self.state.mock.show_reference;
         let byte_len = self.state.mock.rule_body.len();
         let trimmed = self.state.mock.rule_body.trim_start();
         let looks_like_json = !is_script && (trimmed.starts_with('{') || trimmed.starts_with('['));
+        let active_ds_name = self.state.mock.rule_dataset_name.trim().to_string();
+        let dataset_names: Vec<String> = self
+            .state
+            .mock
+            .config
+            .datasets
+            .iter()
+            .map(|d| d.name.clone())
+            .collect();
 
         v_flex()
             .flex_1()
@@ -710,33 +720,124 @@ impl AuraWorkspaceView {
                             )
                             .child(Tag::secondary().xsmall().child(format!("{byte_len} B"))),
                     )
-                    .when(looks_like_json, |el| {
-                        el.child(
-                            Button::new("mock-body-format-json-btn")
-                                .icon(icon(IconName::Zap))
-                                .label("Format JSON")
-                                .xsmall()
-                                .success()
-                                .rounded(ButtonRounded::Small)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(
-                                        &this.state.mock.rule_body,
-                                    ) {
-                                        if let Ok(pretty) = serde_json::to_string_pretty(&parsed) {
-                                            this.state.mock.rule_body = pretty.clone();
-                                            if let Some(r) =
-                                                this.state.mock.config.routes.get_mut(rule_idx)
-                                            {
-                                                r.response.body = pretty;
-                                                this.state.sync_mock_ui_to_toml();
-                                            }
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .items_center()
+                            .when(is_script, |el| {
+                                el.child(
+                                    Button::new("mock-script-starter-btn")
+                                        .icon(icon(IconName::Code))
+                                        .label("Starter Script")
+                                        .xsmall()
+                                        .outline()
+                                        .rounded(ButtonRounded::Small)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.state.replace_mock_body(
+                                                rule_idx,
+                                                crate::editor_support::MOCK_SCRIPT_STARTER_SNIPPET
+                                                    .to_string(),
+                                            );
                                             cx.notify();
-                                        }
-                                    }
+                                        })),
+                                )
+                            })
+                            .when(looks_like_json, |el| {
+                                el.child(
+                                    Button::new("mock-body-format-json-btn")
+                                        .icon(icon(IconName::Zap))
+                                        .label("Format JSON")
+                                        .xsmall()
+                                        .success()
+                                        .rounded(ButtonRounded::Small)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if let Ok(parsed) =
+                                                serde_json::from_str::<serde_json::Value>(
+                                                    &this.state.mock.rule_body,
+                                                )
+                                            {
+                                                if let Ok(pretty) =
+                                                    serde_json::to_string_pretty(&parsed)
+                                                {
+                                                    this.state.mock.rule_body = pretty.clone();
+                                                    if let Some(r) = this
+                                                        .state
+                                                        .mock
+                                                        .config
+                                                        .routes
+                                                        .get_mut(rule_idx)
+                                                    {
+                                                        r.response.body = pretty;
+                                                        this.state.sync_mock_ui_to_toml();
+                                                    }
+                                                    cx.notify();
+                                                }
+                                            }
+                                        })),
+                                )
+                            })
+                            .child(
+                                Button::new("mock-body-reference-toggle-btn")
+                                    .icon(icon(IconName::BookOpen))
+                                    .label(if show_reference {
+                                        "Hide Reference"
+                                    } else {
+                                        "Reference"
+                                    })
+                                    .xsmall()
+                                    .rounded(ButtonRounded::Small)
+                                    .when(show_reference, |b| b.primary())
+                                    .when(!show_reference, |b| b.outline())
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.state.mock.show_reference =
+                                            !this.state.mock.show_reference;
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+            )
+            .when(is_script && !dataset_names.is_empty(), |el| {
+                el.child(
+                    h_flex()
+                        .flex_wrap()
+                        .gap_1p5()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child("Dataset (const dataset):"),
+                        )
+                        .child(
+                            Button::new("mock-script-ds-none")
+                                .label("None")
+                                .xsmall()
+                                .rounded(ButtonRounded::Small)
+                                .when(active_ds_name.is_empty(), |b| b.primary())
+                                .when(!active_ds_name.is_empty(), |b| b.outline())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.state
+                                        .set_mock_rule_dataset_name(rule_idx, String::new());
+                                    cx.notify();
                                 })),
                         )
-                    }),
-            )
+                        .children(dataset_names.into_iter().enumerate().map(|(i, name)| {
+                            let is_active = name == active_ds_name;
+                            let name_click = name.clone();
+                            Button::new(ElementId::NamedInteger("mock-script-ds".into(), i as u64))
+                                .label(name)
+                                .xsmall()
+                                .rounded(ButtonRounded::Small)
+                                .when(is_active, |b| b.primary())
+                                .when(!is_active, |b| b.outline())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.state
+                                        .set_mock_rule_dataset_name(rule_idx, name_click.clone());
+                                    cx.notify();
+                                }))
+                        })),
+                )
+            })
             .child(
                 div()
                     .flex_1()
@@ -748,6 +849,9 @@ impl AuraWorkspaceView {
                         |d, ed| d.child(Editor::new(ed).size_full().text_xs()),
                     ),
             )
+            .when(show_reference, |el| {
+                el.child(self.render_mock_reference_panel(rule_idx, resp_mode, cx))
+            })
     }
 
     fn render_mock_file_response_panel(&self, rule_idx: usize, cx: &mut Context<Self>) -> Div {

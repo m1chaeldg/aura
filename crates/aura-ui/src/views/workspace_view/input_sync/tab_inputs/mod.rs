@@ -33,6 +33,7 @@ impl AuraWorkspaceView {
                 .map(|h| (h.key.clone(), h.value.clone(), h.enabled))
                 .collect(),
             graphql_schema: self.state.graphql_schemas.get(&tab.id).cloned(),
+            ..Default::default()
         });
 
         for (idx, a) in tab.request.scripts.assertions.iter().enumerate() {

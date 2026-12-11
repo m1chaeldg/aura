@@ -196,6 +196,43 @@ fn load_dataset_file(path: &str) -> Result<Vec<serde_json::Value>> {
     Ok(rows)
 }
 
+/// Summary of a loaded user dataset for UI previews and template/script autocomplete.
+#[derive(Debug, Clone, Default)]
+pub struct DatasetPreview {
+    pub row_count: usize,
+    pub columns: Vec<String>,
+    pub sample_row_json: Option<String>,
+}
+
+/// Extracts row count, sorted column names, and a compact sample row JSON from in-memory rows.
+pub fn preview_dataset_rows(rows: &[serde_json::Value]) -> DatasetPreview {
+    let mut columns = Vec::new();
+    for row in rows.iter().take(16) {
+        if let Some(obj) = row.as_object() {
+            for k in obj.keys() {
+                if !columns.iter().any(|c| c == k) {
+                    columns.push(k.clone());
+                }
+            }
+        }
+    }
+    columns.sort();
+    let sample_row_json = rows
+        .first()
+        .and_then(|r| serde_json::to_string(r).ok());
+    DatasetPreview {
+        row_count: rows.len(),
+        columns,
+        sample_row_json,
+    }
+}
+
+/// Loads a dataset file from disk and builds a `DatasetPreview`.
+pub fn preview_dataset_file(path: &str) -> Result<DatasetPreview> {
+    let rows = load_dataset_file(path)?;
+    Ok(preview_dataset_rows(&rows))
+}
+
 struct MockRuntimeState {
     routes: RwLock<Vec<MockRouteRule>>,
     datasets: RwLock<HashMap<String, Arc<RuntimeDataset>>>,

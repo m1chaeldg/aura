@@ -1,4 +1,5 @@
 mod inspector;
+mod reference_panel;
 mod rule_editor;
 mod rules_list;
 mod toolbar;
