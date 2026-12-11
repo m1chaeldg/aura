@@ -135,6 +135,24 @@ impl AuraWorkspaceView {
                 Self::handle_input_event,
             );
             inputs.ensure_input(
+                InputKey::MockRuleDatasetName,
+                &self.state.mock.rule_dataset_name,
+                "Dataset name (e.g. users)",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::MockRuleDatasetIdField,
+                &self.state.mock.rule_dataset_id_field,
+                "id",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
                 InputKey::MockRuleHeaderKey,
                 &self.state.mock.rule_header_key,
                 "Header name",

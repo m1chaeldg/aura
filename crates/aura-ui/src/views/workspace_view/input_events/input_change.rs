@@ -324,6 +324,20 @@ impl AuraWorkspaceView {
                     self.state.mock.rule_file_path = val;
                 }
             }
+            InputKey::MockRuleDatasetName => {
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    self.state.set_mock_rule_dataset_name(idx, val);
+                } else {
+                    self.state.mock.rule_dataset_name = val;
+                }
+            }
+            InputKey::MockRuleDatasetIdField => {
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    self.state.set_mock_dataset_id_field(idx, val);
+                } else {
+                    self.state.mock.rule_dataset_id_field = val;
+                }
+            }
             InputKey::MockRuleHeaderKey => {
                 self.state.mock.rule_header_key = val;
             }
@@ -362,7 +376,11 @@ impl AuraWorkspaceView {
                 self.state.sync_mock_toml_to_ui(val);
             }
             InputKey::MockDraftDatasetPath => {
-                self.state.mock.draft_dataset_path = val;
+                if let Some(idx) = self.state.mock.selected_rule_idx {
+                    self.state.set_mock_rule_dataset_file_path(idx, val);
+                } else {
+                    self.state.mock.draft_dataset_path = val;
+                }
             }
             InputKey::GitCommitMessage => {
                 self.state.git.commit_message = val;

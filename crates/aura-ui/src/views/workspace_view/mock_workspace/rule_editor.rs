@@ -399,6 +399,9 @@ impl AuraWorkspaceView {
                     .child(if resp_mode == MockResponseMode::File {
                         self.render_mock_file_response_panel(idx, cx)
                             .into_any_element()
+                    } else if resp_mode == MockResponseMode::Dataset {
+                        self.render_mock_dataset_response_panel(idx, cx)
+                            .into_any_element()
                     } else {
                         self.render_mock_code_body_panel(idx, resp_mode, cx)
                             .into_any_element()
@@ -808,5 +811,191 @@ impl AuraWorkspaceView {
                     ),
             )
             .child(div().text_xs().text_color(muted).child(status_info))
+    }
+
+    fn render_mock_dataset_response_panel(&self, rule_idx: usize, cx: &mut Context<Self>) -> Div {
+        let border = cx.theme().border;
+        let muted = cx.theme().muted_foreground;
+        let fg = cx.theme().foreground;
+        let radius = cx.theme().radius;
+
+        let active_name = self.state.mock.rule_dataset_name.trim().to_string();
+        let active_ds = self
+            .state
+            .mock
+            .config
+            .datasets
+            .iter()
+            .find(|d| d.name == active_name);
+
+        let (stateful_crud, is_inline, inline_count) = match active_ds.map(|d| &d.source) {
+            Some(aura_core::mock::MockDatasetSource::File { stateful_crud, .. }) => {
+                (*stateful_crud, false, 0)
+            }
+            Some(aura_core::mock::MockDatasetSource::InlineJson {
+                rows,
+                stateful_crud,
+                ..
+            }) => (*stateful_crud, true, rows.len()),
+            None => (true, false, 0),
+        };
+
+        let dataset_names: Vec<String> = self
+            .state
+            .mock
+            .config
+            .datasets
+            .iter()
+            .map(|d| d.name.clone())
+            .collect();
+
+        let status_info = if active_name.is_empty() {
+            "Enter a dataset name and pick a JSON, CSV, or NDJSON file (or select an existing dataset)."
+                .to_string()
+        } else if is_inline {
+            format!(
+                "Using inline JSON dataset '{active_name}' ({inline_count} rows) from .toml. {}",
+                if stateful_crud {
+                    "Stateful CRUD enabled (GET/POST/PUT/PATCH/DELETE in memory)."
+                } else {
+                    "Read-only row cycling (uses optional template body below if non-empty)."
+                }
+            )
+        } else if active_ds.is_none() {
+            format!(
+                "Dataset '{active_name}' is not defined yet—browse for a JSON/CSV/NDJSON file below to create it."
+            )
+        } else if stateful_crud {
+            format!(
+                "Dataset '{active_name}': Stateful CRUD enabled (GET list/:id, POST 201, PUT/PATCH, DELETE in memory)."
+            )
+        } else {
+            format!(
+                "Dataset '{active_name}': Read-only row cycling (returns row JSON or renders optional template body below)."
+            )
+        };
+
+        v_flex()
+            .flex_1()
+            .min_h(px(180.0))
+            .gap_2()
+            .child(
+                v_flex()
+                    .gap_2()
+                    .p_3()
+                    .rounded(radius)
+                    .border_1()
+                    .border_color(border)
+                    .bg(cx.theme().background)
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .items_center()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(fg)
+                                    .child("User Dataset / CRUD"),
+                            )
+                            .when(!dataset_names.is_empty(), |el| {
+                                el.child(h_flex().gap_1().flex_wrap().children(
+                                    dataset_names.into_iter().enumerate().map(|(i, name)| {
+                                        let is_sel = name == active_name;
+                                        let name_click = name.clone();
+                                        let btn = Button::new(("mock-ds-pick", i))
+                                            .label(name)
+                                            .xsmall()
+                                            .rounded(ButtonRounded::Small)
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.state
+                                                    .set_mock_rule_dataset_name(rule_idx, name_click.clone());
+                                                cx.notify();
+                                            }));
+                                        if is_sel {
+                                            btn.primary()
+                                        } else {
+                                            btn.outline()
+                                        }
+                                    }),
+                                ))
+                            }),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child(div().flex_1().when_some(
+                                self.inputs.get_input(&InputKey::MockRuleDatasetName),
+                                |d, inp| d.child(Input::new(inp).small().w_full()),
+                            ))
+                            .child(div().w(px(90.0)).when_some(
+                                self.inputs.get_input(&InputKey::MockRuleDatasetIdField),
+                                |d, inp| d.child(Input::new(inp).small().w_full()),
+                            ))
+                            .child(
+                                Button::new("mock-ds-crud-btn")
+                                    .label(if stateful_crud {
+                                        "Stateful CRUD: On"
+                                    } else {
+                                        "Stateful CRUD: Off"
+                                    })
+                                    .xsmall()
+                                    .outline()
+                                    .rounded(ButtonRounded::Small)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.state.toggle_mock_dataset_stateful_crud(rule_idx);
+                                        cx.notify();
+                                    })),
+                            ),
+                    )
+                    .when(!is_inline, |el| {
+                        el.child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(div().flex_1().when_some(
+                                    self.inputs.get_input(&InputKey::MockDraftDatasetPath),
+                                    |d, inp| d.child(Input::new(inp).small().w_full()),
+                                ))
+                                .child(
+                                    Button::new("mock-ds-file-browse-btn")
+                                        .icon(icon(IconName::Folder))
+                                        .label("Browse...")
+                                        .small()
+                                        .outline()
+                                        .rounded(ButtonRounded::Small)
+                                        .on_click(cx.listener(move |_this, _, _, cx| {
+                                            cx.spawn(
+                                                move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                                                    let mut cx = cx.clone();
+                                                    async move {
+                                                        if let Some(path) =
+                                                            WorkspaceService::pick_any_file().await
+                                                        {
+                                                            let path_str =
+                                                                path.to_string_lossy().to_string();
+                                                            let _ = this.update(&mut cx, |this, cx| {
+                                                                this.state
+                                                                    .set_mock_rule_dataset_file_path(
+                                                                        rule_idx,
+                                                                        path_str,
+                                                                    );
+                                                                cx.notify();
+                                                            });
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                            .detach();
+                                        })),
+                                ),
+                        )
+                    })
+                    .child(div().text_xs().text_color(muted).child(status_info)),
+            )
+            .when(!stateful_crud, |el| {
+                el.child(self.render_mock_code_body_panel(rule_idx, MockResponseMode::Dataset, cx))
+            })
     }
 }

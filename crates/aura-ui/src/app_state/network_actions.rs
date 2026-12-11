@@ -433,6 +433,23 @@ impl AuraAppState {
                 r.response.body.clone()
             };
             self.mock.rule_file_path = r.response.file_path.clone().unwrap_or_default();
+            let ds_name = r.response.dataset_name.clone().unwrap_or_default();
+            self.mock.rule_dataset_name = ds_name.clone();
+            if let Some(ds) = self.mock.config.datasets.iter().find(|d| d.name == ds_name) {
+                match &ds.source {
+                    aura_core::mock::MockDatasetSource::File { path, id_field, .. } => {
+                        self.mock.draft_dataset_path = path.clone();
+                        self.mock.rule_dataset_id_field = id_field.clone();
+                    }
+                    aura_core::mock::MockDatasetSource::InlineJson { id_field, .. } => {
+                        self.mock.draft_dataset_path.clear();
+                        self.mock.rule_dataset_id_field = id_field.clone();
+                    }
+                }
+            } else {
+                self.mock.draft_dataset_path.clear();
+                self.mock.rule_dataset_id_field = "id".to_string();
+            }
         } else {
             self.mock.rule_name.clear();
             self.mock.rule_methods.clear();
@@ -441,6 +458,9 @@ impl AuraAppState {
             self.mock.rule_delay_ms.clear();
             self.mock.rule_body.clear();
             self.mock.rule_file_path.clear();
+            self.mock.rule_dataset_name.clear();
+            self.mock.draft_dataset_path.clear();
+            self.mock.rule_dataset_id_field = "id".to_string();
         }
     }
 
@@ -598,6 +618,127 @@ impl AuraAppState {
                 Some(trimmed)
             };
             self.sync_mock_ui_to_toml();
+        }
+    }
+
+    fn ensure_mock_route_dataset_name(&mut self, idx: usize) -> Option<String> {
+        let route = self.mock.config.routes.get_mut(idx)?;
+        let existing = route
+            .response
+            .dataset_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        if let Some(name) = existing {
+            self.mock.rule_dataset_name = name.clone();
+            return Some(name);
+        }
+        let fallback = format!("dataset_{}", idx + 1);
+        route.response.dataset_name = Some(fallback.clone());
+        self.mock.rule_dataset_name = fallback.clone();
+        Some(fallback)
+    }
+
+    pub fn set_mock_rule_dataset_name(&mut self, idx: usize, name: String) {
+        self.mock.rule_dataset_name = name.clone();
+        if let Some(r) = self.mock.config.routes.get_mut(idx) {
+            let trimmed = name.trim().to_string();
+            r.response.dataset_name = if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed)
+            };
+            self.select_mock_rule(Some(idx));
+            self.sync_mock_ui_to_toml();
+        }
+    }
+
+    pub fn set_mock_rule_dataset_file_path(&mut self, idx: usize, path: String) {
+        use aura_core::mock::{MockDatasetConfig, MockDatasetSource};
+        self.mock.draft_dataset_path = path.clone();
+        let Some(ds_name) = self.ensure_mock_route_dataset_name(idx) else {
+            return;
+        };
+        let id_field = if self.mock.rule_dataset_id_field.trim().is_empty() {
+            "id".to_string()
+        } else {
+            self.mock.rule_dataset_id_field.trim().to_string()
+        };
+        if let Some(ds) = self.mock.config.datasets.iter_mut().find(|d| d.name == ds_name) {
+            let stateful = match &ds.source {
+                MockDatasetSource::File { stateful_crud, .. }
+                | MockDatasetSource::InlineJson { stateful_crud, .. } => *stateful_crud,
+            };
+            ds.source = MockDatasetSource::File {
+                path,
+                stateful_crud: stateful,
+                id_field,
+            };
+        } else {
+            self.mock.config.datasets.push(MockDatasetConfig {
+                name: ds_name,
+                source: MockDatasetSource::File {
+                    path,
+                    stateful_crud: true,
+                    id_field,
+                },
+            });
+        }
+        self.sync_mock_ui_to_toml();
+    }
+
+    pub fn toggle_mock_dataset_stateful_crud(&mut self, idx: usize) {
+        use aura_core::mock::{MockDatasetConfig, MockDatasetSource};
+        let Some(ds_name) = self.ensure_mock_route_dataset_name(idx) else {
+            return;
+        };
+        if let Some(ds) = self.mock.config.datasets.iter_mut().find(|d| d.name == ds_name) {
+            match &mut ds.source {
+                MockDatasetSource::File { stateful_crud, .. }
+                | MockDatasetSource::InlineJson { stateful_crud, .. } => {
+                    *stateful_crud = !*stateful_crud;
+                }
+            }
+        } else {
+            let id_field = if self.mock.rule_dataset_id_field.trim().is_empty() {
+                "id".to_string()
+            } else {
+                self.mock.rule_dataset_id_field.trim().to_string()
+            };
+            self.mock.config.datasets.push(MockDatasetConfig {
+                name: ds_name,
+                source: MockDatasetSource::File {
+                    path: self.mock.draft_dataset_path.clone(),
+                    stateful_crud: true,
+                    id_field,
+                },
+            });
+        }
+        self.sync_mock_ui_to_toml();
+    }
+
+    pub fn set_mock_dataset_id_field(&mut self, idx: usize, id_field: String) {
+        use aura_core::mock::MockDatasetSource;
+        self.mock.rule_dataset_id_field = id_field.clone();
+        let trimmed = id_field.trim();
+        let effective = if trimmed.is_empty() { "id" } else { trimmed }.to_string();
+        if let Some(ds_name) = self
+            .mock
+            .config
+            .routes
+            .get(idx)
+            .and_then(|r| r.response.dataset_name.clone())
+        {
+            if let Some(ds) = self.mock.config.datasets.iter_mut().find(|d| d.name == ds_name) {
+                match &mut ds.source {
+                    MockDatasetSource::File { id_field, .. }
+                    | MockDatasetSource::InlineJson { id_field, .. } => {
+                        *id_field = effective;
+                    }
+                }
+                self.sync_mock_ui_to_toml();
+            }
         }
     }
 

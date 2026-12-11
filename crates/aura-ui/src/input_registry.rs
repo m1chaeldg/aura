@@ -130,6 +130,8 @@ pub enum InputKey {
     MockRuleDelay,
     MockRuleBody,
     MockRuleFilePath,
+    MockRuleDatasetName,
+    MockRuleDatasetIdField,
     MockRuleHeaderKey,
     MockRuleHeaderVal,
     MockCondProperty(usize),
@@ -293,6 +295,8 @@ impl InputKey {
             | InputKey::MockRuleDelay
             | InputKey::MockRuleBody
             | InputKey::MockRuleFilePath
+            | InputKey::MockRuleDatasetName
+            | InputKey::MockRuleDatasetIdField
             | InputKey::MockRuleHeaderKey
             | InputKey::MockRuleHeaderVal
             | InputKey::MockCondProperty(_)
