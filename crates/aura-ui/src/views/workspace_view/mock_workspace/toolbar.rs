@@ -1,11 +1,10 @@
 use super::AuraWorkspaceView;
 use crate::app_state::MockEditorMode;
 use crate::input_registry::InputKey;
-use crate::theme::{icon, subtle_surface};
+use crate::theme::subtle_surface;
 use aura_core::mock::MockUnmatchedPolicy;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::tag::Tag;
@@ -85,19 +84,7 @@ impl AuraWorkspaceView {
                             .items_center()
                             .child(self.render_mock_mode_btn(MockEditorMode::Visual, cx))
                             .child(self.render_mock_mode_btn(MockEditorMode::Code, cx))
-                            .child(self.render_mock_mode_btn(MockEditorMode::Split, cx))
-                            .child(
-                                Button::new("mock-ws-back-btn")
-                                    .icon(icon(IconName::ArrowLeft))
-                                    .label("Requests")
-                                    .xsmall()
-                                    .outline()
-                                    .rounded(ButtonRounded::Medium)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.state.mock.is_open = false;
-                                        cx.notify();
-                                    })),
-                            ),
+                            .child(self.render_mock_mode_btn(MockEditorMode::Split, cx)),
                     ),
             )
             // Row 2: Profiles, CORS, Unmatched policy, Generate from tabs

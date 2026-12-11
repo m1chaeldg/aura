@@ -817,6 +817,21 @@ impl AuraAppState {
         self.open_request(req);
     }
 
+    /// Opens the singleton Mock Server tab, or focuses it if already open.
+    pub fn open_or_focus_mock_server_tab(&mut self) {
+        if let Some(pos) = self.tabs.iter().position(|t| t.is_mock_server_tab()) {
+            self.select_tab(pos);
+            return;
+        }
+        for tab in &mut self.tabs {
+            tab.is_active = false;
+        }
+        let new_tab = WorkspaceTab::new_mock_server();
+        self.tabs.push(new_tab);
+        self.active_tab_index = self.tabs.len() - 1;
+        self.clear_setting_drafts();
+    }
+
     /// Switch active tab by index
     pub fn select_tab(&mut self, index: usize) {
         if index < self.tabs.len() {
@@ -834,6 +849,9 @@ impl AuraAppState {
                 self.sync_active_collection_for_path(&col_target);
             }
             self.ensure_valid_editor_tab_for_active();
+            if self.tabs[index].is_mock_server_tab() {
+                self.refresh_mock_profiles();
+            }
         }
     }
 

@@ -46,7 +46,6 @@ pub enum MockDropdownKind {
 
 #[derive(Debug, Clone)]
 pub struct MockServerState {
-    pub is_open: bool,
     pub config: aura_core::mock::MockServerConfigFile,
     pub server_handle: Option<aura_mock::MockServerHandle>,
     pub host_port: String,
@@ -84,7 +83,6 @@ impl Default for MockServerState {
         let config = aura_core::mock::MockServerConfigFile::default();
         let toml_text = config.to_toml_pretty().unwrap_or_default();
         Self {
-            is_open: false,
             config,
             server_handle: None,
             host_port: "127.0.0.1:18080".to_string(),

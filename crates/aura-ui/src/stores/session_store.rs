@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use std::path::{Path, PathBuf};
 
-/// Distinguishes regular HTTP/protocol request tabs from Collection/Folder scope configuration tabs.
+/// Distinguishes regular HTTP/protocol request tabs from Collection/Folder scope configuration tabs and the Mock Server tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum TabKind {
     #[default]
@@ -20,6 +20,7 @@ pub enum TabKind {
         path: PathBuf,
         collection_root: PathBuf,
     },
+    MockServer,
 }
 
 /// Represents an open tab in the multi-tab workspace
@@ -74,15 +75,40 @@ impl WorkspaceTab {
         }
     }
 
+    pub fn new_mock_server() -> Self {
+        Self {
+            id: "__mock_server__".to_string(),
+            kind: TabKind::MockServer,
+            title: "Mock Server".to_string(),
+            method: HttpMethod::GET,
+            is_dirty: false,
+            is_active: true,
+            is_pinned: false,
+            request: AuraRequest::new("Mock Server", HttpMethod::GET, ""),
+            response: None,
+            file_path: None,
+            spec_buffer: None,
+            spec_error: None,
+            variable_rows: Vec::new(),
+        }
+    }
+
     pub fn is_scope_tab(&self) -> bool {
-        !matches!(self.kind, TabKind::Request)
+        matches!(
+            self.kind,
+            TabKind::CollectionScope { .. } | TabKind::FolderScope { .. }
+        )
+    }
+
+    pub fn is_mock_server_tab(&self) -> bool {
+        matches!(self.kind, TabKind::MockServer)
     }
 
     pub fn scope_dir(&self) -> Option<&PathBuf> {
         match &self.kind {
             TabKind::CollectionScope { root_path } => Some(root_path),
             TabKind::FolderScope { path, .. } => Some(path),
-            TabKind::Request => None,
+            TabKind::Request | TabKind::MockServer => None,
         }
     }
 
@@ -92,7 +118,7 @@ impl WorkspaceTab {
             TabKind::FolderScope {
                 collection_root, ..
             } => Some(collection_root),
-            TabKind::Request => None,
+            TabKind::Request | TabKind::MockServer => None,
         }
     }
 
@@ -315,7 +341,7 @@ impl SessionStore {
                         *collection_root = new_path.to_path_buf();
                     }
                 }
-                TabKind::Request => {}
+                TabKind::Request | TabKind::MockServer => {}
             }
         }
     }

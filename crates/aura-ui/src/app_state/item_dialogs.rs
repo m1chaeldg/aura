@@ -215,7 +215,7 @@ impl AuraAppState {
                         *collection_root = new_path.to_path_buf();
                     }
                 }
-                crate::stores::TabKind::Request => {}
+                crate::stores::TabKind::Request | crate::stores::TabKind::MockServer => {}
             }
         }
     }

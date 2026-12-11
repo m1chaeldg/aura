@@ -127,3 +127,37 @@ fn test_tab_resolved_disk_path() {
         Some(PathBuf::from("collection/auth"))
     );
 }
+
+#[test]
+fn test_mock_server_tab_singleton_and_close() {
+    use aura_ui::stores::{TabKind, WorkspaceTab};
+
+    let mock_tab = WorkspaceTab::new_mock_server();
+    assert!(mock_tab.is_mock_server_tab());
+    assert!(!mock_tab.is_scope_tab());
+    assert_eq!(mock_tab.kind, TabKind::MockServer);
+    assert_eq!(mock_tab.resolved_disk_path(), None);
+
+    let mut state = AuraAppState::new();
+    state.new_request();
+    let initial_tabs = state.tabs.len();
+    state.open_mock_workspace();
+    assert_eq!(state.tabs.len(), initial_tabs + 1);
+    let mock_idx = state.active_tab_index;
+    assert!(state.tabs[mock_idx].is_mock_server_tab());
+
+    // Switching back to a request tab and re-opening Mock Server focuses the existing tab
+    state.select_tab(0);
+    assert!(!state.active_tab().unwrap().is_mock_server_tab());
+
+    state.open_mock_workspace();
+    assert_eq!(state.tabs.len(), initial_tabs + 1);
+    assert_eq!(state.active_tab_index, mock_idx);
+    assert!(state.active_tab().unwrap().is_mock_server_tab());
+
+    // Closing the Mock Server tab leaves existing request tabs intact
+    let mock_id = state.tabs[mock_idx].id.clone();
+    state.close_tab(&mock_id);
+    assert_eq!(state.tabs.len(), initial_tabs);
+    assert!(state.tabs.iter().all(|t| !t.is_mock_server_tab()));
+}

@@ -9,7 +9,7 @@ impl AuraWorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.state.mock.is_open {
+        if self.state.active_tab().is_some_and(|t| t.is_mock_server_tab()) {
             inputs.ensure_input(
                 InputKey::MockHostPort,
                 &self.state.mock.host_port,

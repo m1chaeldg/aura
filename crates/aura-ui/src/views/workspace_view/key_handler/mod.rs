@@ -211,7 +211,6 @@ impl AuraWorkspaceView {
             || self.state.is_interceptor_modal_open
             || self.state.is_security_vault_modal_open
             || self.state.is_load_tester_modal_open
-            || self.state.mock.is_open
             || self.state.git.is_open
     }
 

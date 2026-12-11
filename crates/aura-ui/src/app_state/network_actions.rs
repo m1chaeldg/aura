@@ -254,7 +254,7 @@ impl AuraAppState {
     }
 
     pub fn open_mock_workspace(&mut self) {
-        self.mock.is_open = true;
+        self.open_or_focus_mock_server_tab();
         self.refresh_mock_profiles();
         if self.mock.config.routes.is_empty() {
             let profile = self.mock.active_profile.clone();

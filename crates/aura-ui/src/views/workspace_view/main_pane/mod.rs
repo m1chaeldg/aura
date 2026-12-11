@@ -23,9 +23,7 @@ impl AuraWorkspaceView {
         is_in_flight: bool,
         cx: &mut Context<Self>,
     ) -> ResizablePanel {
-        resizable_panel().child(if self.state.mock.is_open {
-            self.render_mock_workspace(cx)
-        } else {
+        resizable_panel().child(
             div()
                 .flex()
                 .flex_col()
@@ -60,7 +58,9 @@ impl AuraWorkspaceView {
                     el.child(Self::render_empty_tabs_state(cx))
                 })
                 .when_some(active_tab, |el, tab| {
-                    if tab.is_scope_tab() {
+                    if tab.is_mock_server_tab() {
+                        el.child(self.render_mock_workspace(cx))
+                    } else if tab.is_scope_tab() {
                         el.child(self.render_scope_header_bar(tab, cx)).child(
                             self.render_scope_editor_only(
                                 tab,
@@ -80,8 +80,8 @@ impl AuraWorkspaceView {
                                 cx,
                             ))
                     }
-                })
-        })
+                }),
+        )
     }
 
     fn render_empty_tabs_state(cx: &mut Context<Self>) -> impl IntoElement {

@@ -54,6 +54,9 @@ impl TabBarView {
                 crate::stores::TabKind::FolderScope { .. } => {
                     Tag::warning().outline().xsmall().child("DIR")
                 }
+                crate::stores::TabKind::MockServer => {
+                    Tag::info().outline().xsmall().child("MOCK")
+                }
                 crate::stores::TabKind::Request => Tag::new()
                     .with_variant(tag_variant)
                     .outline()
@@ -62,7 +65,9 @@ impl TabBarView {
             };
 
             let mut suffix_area = h_flex().gap_1();
-            if tab.is_dirty {
+            if tab.is_mock_server_tab() && state.mock.server_handle.is_some() {
+                suffix_area = suffix_area.child(Badge::new().dot().color(cx.theme().success));
+            } else if tab.is_dirty {
                 suffix_area = suffix_area.child(Badge::new().dot().color(cx.theme().warning));
             }
             if tab.is_pinned {
