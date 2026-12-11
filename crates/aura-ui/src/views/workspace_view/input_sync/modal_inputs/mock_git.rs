@@ -152,14 +152,14 @@ impl AuraWorkspaceView {
                 cx,
                 Self::handle_input_event,
             );
-            inputs.ensure_input(
+            inputs.ensure_editor(
                 InputKey::MockTomlCode,
                 &self.state.mock.toml_text,
                 "# Mock Server TOML config",
-                true,
+                "toml",
                 window,
                 cx,
-                Self::handle_input_event,
+                Self::handle_editor_event,
             );
             inputs.ensure_input(
                 InputKey::MockDraftDatasetPath,

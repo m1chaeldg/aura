@@ -490,10 +490,17 @@ impl AuraWorkspaceView {
                             ),
                     ),
             )
-            .child(div().flex_1().min_h_0().when_some(
-                self.inputs.get_input(&InputKey::MockTomlCode),
-                |d, inp| d.child(Input::new(inp).small().h_full().w_full()),
-            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_hidden()
+                    .when_some(
+                        self.inputs.get_editor(&InputKey::MockTomlCode),
+                        |d, ed| d.child(Editor::new(ed).size_full().text_xs()),
+                    ),
+            )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -727,10 +734,17 @@ impl AuraWorkspaceView {
                         )
                     }),
             )
-            .child(div().flex_1().min_h(px(150.0)).when_some(
-                self.inputs.get_editor(&InputKey::MockRuleBody),
-                |d, ed| d.child(Editor::new(ed).size_full().text_xs()),
-            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(150.0))
+                    .w_full()
+                    .overflow_hidden()
+                    .when_some(
+                        self.inputs.get_editor(&InputKey::MockRuleBody),
+                        |d, ed| d.child(Editor::new(ed).size_full().text_xs()),
+                    ),
+            )
     }
 
     fn render_mock_file_response_panel(&self, rule_idx: usize, cx: &mut Context<Self>) -> Div {

@@ -155,7 +155,7 @@ impl AuraWorkspaceView {
                         InputKey::WsMessageInput => {
                             self.state.ws_composer_text = val;
                         }
-                        InputKey::MockRuleBody => {
+                        InputKey::MockRuleBody | InputKey::MockTomlCode => {
                             self.handle_untargeted_input_change(key, val, cx);
                             return;
                         }

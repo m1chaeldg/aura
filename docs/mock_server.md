@@ -41,15 +41,63 @@ Rules are evaluated **top-to-bottom** (ordered by `priority` descending, then li
 - **Operators**: `equals`, `not equals`, `contains`, `not contains`, `starts with`, `ends with`, `matches regex`, `exists`, `does not exist`, `>`, `>=`, `<`, `<=`.
 
 ### `THEN` (Response & Flow Control)
-- **Modes**:
-  - `Static`: Fixed status, headers, and body.
-  - `Template / Faker`: Dynamic variables (`{{req.params.id}}`, `{{req.query.*}}`, `{{req.headers.*}}`, `{{data.*}}`, `{{$uuid}}`, `{{$faker.*}}`).
-  - `User Dataset / CRUD`: Stateful in-memory CRUD backed by JSON/CSV/NDJSON files.
-  - `JS Script (deno_core)`: Sandboxed JavaScript handler inspecting `req` and returning `{ status, headers, body }`.
 - **Delay (`delay_ms`)**: Simulate network latency per rule.
 - **Stop Processing More Rules (`stop_processing`)**:
   - `true` (default): Return this response immediately and stop evaluating further rules.
   - `false` (fallthrough): Apply this rule's delay and response headers (like middleware), then continue to subsequent rules.
+
+#### Response Modes Comparison
+
+| Mode | TOML `mode` | Dynamic? | Stateful? | Best For |
+| :--- | :--- | :--- | :--- | :--- |
+| **Static** | `"static"` | No | No | Fixed JSON/text payloads, error responses, middleware headers |
+| **Template / Faker** | `"template"` | Yes | No | Request-echoing payloads, random IDs/dates/fake user data, rotating dataset rows |
+| **User Dataset / CRUD** | `"dataset"` | Yes | Yes (in-memory) | Stateful REST resources (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`) backed by JSON/CSV/NDJSON |
+| **JS Script (deno_core)** | `"script"` | Full JS logic | Read-only dataset access | Conditional responses, validation, custom status/headers, computed payloads |
+| **File / Binary** | `"file"` | No (reads file) | No | Serving images, PDFs, ZIPs, or large static files from disk |
+
+1. **`Static` (`mode = "static"`)**
+   - Returns the exact `status`, `headers`, and `body` verbatim without any variable substitution or script execution.
+   - Fastest mode; ideal for fixed error payloads (`401`, `404`), health checks, or fallthrough header-injection rules.
+
+2. **`Template / Faker` (`mode = "template"`)**
+   - Renders `{{...}}` placeholders in both **headers** and **body** on every request:
+     - Request context: `{{req.method}}`, `{{req.path}}`, `{{req.body}}`, `{{req.params.<name>}}`, `{{req.query.<name>}}`, `{{req.headers.<lowercase-name>}}`.
+     - Built-in generators: `{{$uuid}}`, `{{$isoTimestamp}}`, `{{$faker.*}}` (e.g. `{{$faker.internet.email}}`).
+     - Optional dataset row: if `dataset_name` is set, `{{data.<column>}}` pulls the next row from that dataset.
+
+3. **`User Dataset / CRUD` (`mode = "dataset"`)**
+   - Connects the route to a named dataset (`dataset_name`) loaded from a JSON array, CSV, or NDJSON file (configured under `[[datasets]]`).
+   - When `stateful_crud = true` on the dataset, the mock server automatically handles REST CRUD in memory:
+     - `GET /items` → `200` with all rows as a JSON array.
+     - `GET /items/:id` → `200` with matching row (by `id_field` or `:id`), or `404`.
+     - `POST /items` → parses JSON body, inserts row into memory, returns `201`.
+     - `PUT` / `PATCH /items/:id` → updates matching row in memory, returns `200` or `404`.
+     - `DELETE /items/:id` → deletes matching row in memory, returns `200` or `404`.
+   - When `stateful_crud = false` (or for other methods), it picks the next row and either returns it as JSON (if `body` is empty) or renders `body` as a `Template` with `{{data.*}}`.
+
+4. **`JS Script (deno_core)` (`mode = "script"`)**
+   - Executes sandboxed JavaScript in `deno_core` (V8) using the `script` field instead of `body`.
+   - Pre-injected globals:
+     - `req`: `{ method, path, rawPath, params, query, headers, body, json() }`
+     - `dataset`: array of rows if `dataset_name` is configured (empty array otherwise).
+     - `respond({ status, headers, body })` (or simply `return { status, headers, body }` from the script).
+   - Example:
+     ```javascript
+     const payload = req.json();
+     if (!payload.email) {
+       return { status: 400, body: { error: "email is required" } };
+     }
+     return {
+       status: 201,
+       headers: { "X-Created-By": "aura-mock" },
+       body: { id: "usr_1", email: payload.email }
+     };
+     ```
+
+5. **`File / Binary` (`mode = "file"`)**
+   - Reads `file_path` from disk and streams the raw bytes as the response body.
+   - Automatically detects `Content-Type` from the file extension unless you explicitly set a `Content-Type` header.
 
 ---
 
