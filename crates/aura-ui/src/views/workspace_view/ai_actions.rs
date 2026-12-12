@@ -235,18 +235,18 @@ impl AuraWorkspaceView {
                         if let Some(root) = self
                             .state
                             .workspace_store
-                            .root_path
+                            .workspace_root
                             .clone()
                             .or_else(|| {
                                 self.state
                                     .workspace_store
-                                    .collections
+                                    .linked_collections
                                     .first()
                                     .map(|c| c.root_path.clone())
                             })
                         {
-                            let res = aura_sync::git_stage(&root, &[".".to_string()])
-                                .and_then(|_| aura_sync::git_commit(&root, message))
+                            let res = aura_sync::git_stage(&root, None)
+                                .and_then(|_| aura_sync::git_commit(&root, message, true))
                                 .and_then(|_| {
                                     if *push {
                                         aura_sync::git_push(&root)

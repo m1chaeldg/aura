@@ -53,7 +53,7 @@ pub struct AiContextSnapshot {
 }
 
 /// Structured action proposed by an AI agent to modify Aura state or run a command.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum AuraAgentAction {
     UpdateMethodUrl {
@@ -356,10 +356,10 @@ impl AuraAgentAction {
             Self::UpsertMockRule { rule } => format!(
                 "{} {:?} {} -> HTTP {} ({}ms)",
                 rule.name,
-                rule.request.methods,
-                rule.request.path.display_value(),
+                rule.rule.methods,
+                rule.rule.path.display_value(),
                 rule.response.status,
-                rule.response.delay_ms
+                rule.response.delay_ms.unwrap_or(0)
             ),
             Self::DeleteMockRule { name_or_index } => name_or_index.clone(),
             Self::StartMockServer {

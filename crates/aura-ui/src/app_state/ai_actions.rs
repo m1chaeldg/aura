@@ -6,8 +6,7 @@ use aura_core::assertions::parse_assertion_kv;
 use aura_core::extractors::parse_extractor_kv;
 use aura_core::mock::MockServerConfigFile;
 use aura_core::model::{
-    AuraRequest, BodyType, EnvironmentProfile, EnvironmentVariable, HeaderItem, HttpMethod,
-    ParamItem, PathParamItem,
+    AuraRequest, BodyType, EnvironmentProfile, HeaderItem, HttpMethod, ParamItem, VariableItem,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -136,7 +135,7 @@ impl AuraAppState {
     pub fn build_ai_read_only_context(&self) -> AiReadOnlyContext {
         let collection_roots = self
             .workspace_store
-            .collections
+            .linked_collections
             .iter()
             .map(|c| (c.name.clone(), c.root_path.clone()))
             .collect();
@@ -175,7 +174,7 @@ impl AuraAppState {
         let snap = self.build_ai_context_snapshot();
 
         AiReadOnlyContext {
-            workspace_root: self.workspace_store.root_path.clone(),
+            workspace_root: self.workspace_store.workspace_root.clone(),
             collection_roots,
             open_tabs,
             active_tab_index: self.active_tab_index,
@@ -189,7 +188,7 @@ impl AuraAppState {
             mock_running: self.mock.server_handle.is_some(),
             mock_host_port: self.mock.host_port.clone(),
             mock_hits,
-            cookies: self.cookie_jar.entries.clone(),
+            cookies: self.cookie_jar.cookies.clone(),
             load_profiles,
             available_commands: snap.available_commands,
             redact_secrets: self.ai_prefs.redact_secrets,
@@ -313,11 +312,7 @@ impl AuraAppState {
                     .ok_or_else(|| "No active request tab".to_string())?;
                 tab.request.path_params = path_params
                     .iter()
-                    .map(|p| PathParamItem {
-                        key: p.key.clone(),
-                        value: p.value.clone(),
-                        description: None,
-                    })
+                    .map(|p| ParamItem::new(p.key.clone(), p.value.clone()))
                     .collect();
                 tab.spec_buffer = Some(aura_parser::request_to_spec(&tab.request));
                 tab.spec_error = None;
@@ -347,7 +342,7 @@ impl AuraAppState {
                     })?;
                     parsed.push(rule);
                 }
-                tab.request.assertions = parsed;
+                tab.request.scripts.assertions = parsed;
                 tab.spec_buffer = Some(aura_parser::request_to_spec(&tab.request));
                 tab.spec_error = None;
                 tab.is_dirty = true;
@@ -410,7 +405,7 @@ impl AuraAppState {
                 }
                 for a in assertions {
                     if let Some(rule) = parse_assertion_kv(&a.key, &a.value) {
-                        req.assertions.push(rule);
+                        req.scripts.assertions.push(rule);
                     }
                 }
                 for e in extractors {
@@ -460,8 +455,19 @@ impl AuraAppState {
                 }
                 if let Some(p) = path {
                     let target = self.resolve_ai_target_path(p)?;
-                    self.open_file_in_tab(&target)
-                        .map_err(|e| format!("Failed opening {}: {e}", target.display()))?;
+                    if let Some(pos) = self
+                        .tabs
+                        .iter()
+                        .position(|t| t.file_path.as_deref() == Some(target.as_path()))
+                    {
+                        self.select_tab(pos);
+                        return Ok(None);
+                    }
+                    let raw = std::fs::read_to_string(&target)
+                        .map_err(|e| format!("Failed reading {}: {e}", target.display()))?;
+                    let req = aura_parser::parse_request(&raw)
+                        .map_err(|e| format!("Failed parsing {}: {e}", target.display()))?;
+                    self.open_parsed_request_in_tab(target, req);
                     return Ok(None);
                 }
                 Err("Specify tab_index or path".to_string())
@@ -499,7 +505,7 @@ impl AuraAppState {
                         existing.is_secret = v.is_secret;
                         existing.enabled = v.enabled;
                     } else {
-                        env.variables.push(EnvironmentVariable {
+                        env.variables.push(VariableItem {
                             key: v.key.clone(),
                             value: v.value.clone(),
                             is_secret: v.is_secret,
@@ -507,11 +513,12 @@ impl AuraAppState {
                         });
                     }
                 }
-                aura_sync::save_environment_to_dir(
-                    path.parent().unwrap_or_else(|| std::path::Path::new(".")),
-                    env,
-                )
-                .map_err(|e| format!("Failed saving environment: {e}"))?;
+                let ws_root = path
+                    .parent()
+                    .and_then(|p| p.parent())
+                    .unwrap_or_else(|| std::path::Path::new("."));
+                aura_sync::save_environment_to_dir(ws_root, env, None)
+                    .map_err(|e| format!("Failed saving environment: {e}"))?;
                 Ok(None)
             }
             AuraAgentAction::WriteEnvironmentToml { name, toml } => {
@@ -520,20 +527,19 @@ impl AuraAppState {
                 if parsed.name.trim().is_empty() {
                     parsed.name = name.clone();
                 }
-                let env_dir = self
+                let ws_root = self
                     .environments
                     .first()
-                    .and_then(|(p, _)| p.parent().map(PathBuf::from))
+                    .and_then(|(p, _)| p.parent().and_then(|d| d.parent()).map(PathBuf::from))
                     .or_else(|| {
                         self.workspace_store
-                            .collections
+                            .linked_collections
                             .first()
-                            .map(|c| aura_sync::environments_dir(&c.root_path))
+                            .map(|c| c.root_path.clone())
                     })
+                    .or_else(|| self.workspace_store.workspace_root.clone())
                     .ok_or_else(|| "No workspace/collection open to save environment".to_string())?;
-                std::fs::create_dir_all(&env_dir)
-                    .map_err(|e| format!("Failed creating environment dir: {e}"))?;
-                let saved_path = aura_sync::save_environment_to_dir(&env_dir, &parsed)
+                let saved_path = aura_sync::save_environment_to_dir(&ws_root, &parsed, None)
                     .map_err(|e| format!("Failed saving environment TOML: {e}"))?;
                 if let Some(pos) = self
                     .environments
@@ -607,7 +613,7 @@ impl AuraAppState {
                         self.mock.available_profiles.push(prof_name.clone());
                     }
                 }
-                if let Some(col) = self.workspace_store.collections.first() {
+                if let Some(col) = self.workspace_store.linked_collections.first() {
                     let mocks_dir = col.root_path.join("mocks");
                     std::fs::create_dir_all(&mocks_dir)
                         .map_err(|e| format!("Failed creating mocks dir: {e}"))?;
@@ -674,8 +680,12 @@ impl AuraAppState {
                     name: name.clone(),
                     value: value.clone(),
                     expires: None,
+                    max_age: None,
                     http_only: false,
                     secure: false,
+                    same_site: None,
+                    host_only: false,
+                    expires_at: None,
                 };
                 self.cookie_jar.set_cookie(entry, chrono::Utc::now());
                 Ok(None)
@@ -702,12 +712,12 @@ impl AuraAppState {
         if p.is_absolute() {
             let in_ws = self
                 .workspace_store
-                .root_path
+                .workspace_root
                 .as_ref()
                 .is_some_and(|r| p.starts_with(r));
             let in_col = self
                 .workspace_store
-                .collections
+                .linked_collections
                 .iter()
                 .any(|c| p.starts_with(&c.root_path));
             if in_ws || in_col {
@@ -715,10 +725,10 @@ impl AuraAppState {
             }
             return Err("Path must be inside an open workspace or collection".to_string());
         }
-        if let Some(col) = self.workspace_store.collections.first() {
+        if let Some(col) = self.workspace_store.linked_collections.first() {
             return Ok(col.root_path.join(p));
         }
-        if let Some(ws) = &self.workspace_store.root_path {
+        if let Some(ws) = &self.workspace_store.workspace_root {
             return Ok(ws.join(p));
         }
         Err("No open workspace or collection to resolve relative path".to_string())

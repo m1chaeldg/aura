@@ -472,26 +472,26 @@ fn tool_list_mock_rules(ctx: &AiReadOnlyContext) -> (String, AiToolTraceEntry) {
         ctx.mock_host_port,
         ctx.mock_active_profile,
         ctx.mock_available_profiles.join(", "),
-        ctx.mock_config.unmatched_policy,
+        ctx.mock_config.unmatched,
         ctx.mock_config.routes.len()
     );
 
     for (idx, r) in ctx.mock_config.routes.iter().enumerate() {
-        let methods = if r.request.methods.is_empty() {
+        let methods = if r.rule.methods.is_empty() {
             "ANY".to_string()
         } else {
-            r.request.methods.join(",")
+            r.rule.methods.join(",")
         };
         out.push_str(&format!(
             "- [{}] {} {} `{}` -> HTTP {} (enabled: {}, mode: {:?}, delay: {}ms)\n",
             idx,
             r.name,
             methods,
-            r.request.path.display_value(),
+            r.rule.path.display_value(),
             r.response.status,
             r.enabled,
             r.response.mode,
-            r.response.delay_ms
+            r.response.delay_ms.unwrap_or(0)
         ));
     }
 
@@ -576,7 +576,7 @@ fn tool_get_mock_logs(ctx: &AiReadOnlyContext) -> (String, AiToolTraceEntry) {
             hit.method,
             hit.path,
             hit.status,
-            hit.matched_route_name,
+            hit.matched_route,
             hit.duration_ms
         ));
     }
@@ -611,7 +611,7 @@ fn tool_validate_aura_spec(args: &serde_json::Value) -> (String, AiToolTraceEntr
                 req.name,
                 req.headers.len(),
                 req.params.len(),
-                req.assertions.len(),
+                req.scripts.assertions.len(),
                 req.extractors.len()
             ),
             AiToolTraceEntry {
@@ -743,12 +743,12 @@ fn tool_generate_codegen(
                 } else {
                     v.value.clone()
                 };
-                tpl_ctx.set(v.key.clone(), val);
+                tpl_ctx.environment_vars.insert(v.key.clone(), val);
             }
         }
     }
 
-    let snippet = generate_snippet(req, &tpl_ctx, lang);
+    let snippet = generate_snippet(req, Some(&tpl_ctx), lang);
     (
         format!("### Codegen ({})\n```\n{}\n```", lang.label(), snippet),
         AiToolTraceEntry {
@@ -810,16 +810,21 @@ fn tool_get_git_status(ctx: &AiReadOnlyContext) -> (String, AiToolTraceEntry) {
     };
     match aura_sync::git_status(root) {
         Ok(snap) => {
+            let total_changes = snap.staged.len() + snap.unstaged.len();
             let mut out = format!(
-                "### Git Status (branch: `{}`)\n- Clean: {}\n- Entries ({}):\n",
+                "### Git Status (branch: `{}`)\n- Clean: {}\n- Staged: {}, Unstaged: {}\n",
                 snap.branch,
-                snap.entries.is_empty(),
-                snap.entries.len()
+                total_changes == 0,
+                snap.staged.len(),
+                snap.unstaged.len()
             );
-            for e in snap.entries.iter().take(50) {
-                out.push_str(&format!("  - [{:?}] {}\n", e.status, e.path));
+            for e in snap.staged.iter().take(25) {
+                out.push_str(&format!("  - [staged {:?}] {}\n", e.kind, e.path));
             }
-            let summary = format!("Git status on '{}' ({} changes)", snap.branch, snap.entries.len());
+            for e in snap.unstaged.iter().take(25) {
+                out.push_str(&format!("  - [unstaged {:?}] {}\n", e.kind, e.path));
+            }
+            let summary = format!("Git status on '{}' ({total_changes} changes)", snap.branch);
             (
                 out,
                 AiToolTraceEntry {
