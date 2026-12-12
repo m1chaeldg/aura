@@ -312,3 +312,62 @@ fn test_load_ancestor_scopes_walks_nested_folders() {
     let scopes_for_col = load_ancestor_scopes(&col_root, &col_root);
     assert!(scopes_for_col.is_empty());
 }
+
+#[test]
+fn test_reconcile_filters_mocks_and_non_request_files_keeps_requests_and_empty_folders() {
+    let tmp = tempdir().expect("tempdir");
+    let root = tmp.path();
+
+    // Create mocks/ dir with a mock profile
+    fs::create_dir_all(root.join("mocks")).unwrap();
+    fs::write(
+        root.join("mocks").join("default.toml"),
+        "version = 1\nhost = \"127.0.0.1\"\nport = 18080\n\n[[routes]]\nmethod = \"GET\"\npath = \"/ping\"\nstatus = 200\n",
+    )
+    .unwrap();
+
+    // Place a mock TOML directly in the collection root and inside a regular folder
+    fs::write(
+        root.join("stray_mock.toml"),
+        "version = 1\nport = 18080\n[[routes]]\nmethod = \"GET\"\npath = \"/health\"\nstatus = 200\n",
+    )
+    .unwrap();
+
+    // Place non-request files (.md, .json, unknown .toml)
+    fs::write(root.join("README.md"), "# API Docs").unwrap();
+    fs::write(root.join("extra.json"), "{}").unwrap();
+    fs::write(root.join("notes.toml"), "title = \"Notes\"\n").unwrap();
+
+    // Place valid .aura and .toml request files
+    fs::write(root.join("Health.aura"), "version = \"1.0\"\nname = \"Health\"\n").unwrap();
+    fs::write(
+        root.join("GetUsers.toml"),
+        "name = \"Get Users\"\nmethod = \"GET\"\nurl = \"https://api.example.com/users\"\n",
+    )
+    .unwrap();
+
+    // Empty user folder should still be preserved
+    fs::create_dir_all(root.join("EmptyFolder")).unwrap();
+
+    // Existing metadata with stale mock entry should be pruned on reconcile
+    let stale_existing = WorkspaceMetadata {
+        version: 1,
+        name: "Test".to_string(),
+        order: vec![WorkspaceOrderItem::Request {
+            name: "stray_mock.toml".to_string(),
+        }],
+    };
+
+    let meta = WorkspaceMetadata::reconcile_with_disk(root, Some(stale_existing))
+        .expect("reconcile");
+
+    let names: Vec<&str> = meta.order.iter().map(|i| i.name()).collect();
+    assert!(names.contains(&"Health.aura"));
+    assert!(names.contains(&"GetUsers.toml"));
+    assert!(names.contains(&"EmptyFolder"));
+    assert!(!names.contains(&"mocks"));
+    assert!(!names.contains(&"stray_mock.toml"));
+    assert!(!names.contains(&"README.md"));
+    assert!(!names.contains(&"extra.json"));
+    assert!(!names.contains(&"notes.toml"));
+}

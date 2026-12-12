@@ -203,11 +203,13 @@ impl WorkspaceMetadata {
 }
 
 /// Returns true if a directory name should be excluded from workspace request trees
-/// (dot-folders, build/dependency caches, or the `<workspace>/environment` folder).
+/// (dot-folders, build/dependency caches, or `<workspace>/environment` / `<workspace>/mocks` folders).
 pub fn is_ignored_workspace_dir(name: &str) -> bool {
     name.starts_with('.')
         || name.eq_ignore_ascii_case("environment")
         || name.eq_ignore_ascii_case("environments")
+        || name.eq_ignore_ascii_case("mock")
+        || name.eq_ignore_ascii_case("mocks")
         || name == "node_modules"
         || name == "target"
 }
@@ -241,7 +243,7 @@ fn reconcile_directory(
 
         if path.is_dir() {
             discovered_folders.push((file_name, path));
-        } else if path.is_file() {
+        } else if path.is_file() && crate::is_request_file(&path) {
             discovered_requests.push(file_name);
         }
     }

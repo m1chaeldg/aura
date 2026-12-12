@@ -332,7 +332,7 @@ fn collect_from_order_items(
             WorkspaceOrderItem::Request { name } => {
                 let candidate = parent_dir.join(name);
                 if candidate.is_file()
-                    && is_request_file(&candidate)
+                    && crate::is_request_file(&candidate)
                     && seen.insert(candidate.clone())
                 {
                     out.push(candidate);
@@ -358,18 +358,11 @@ fn collect_remaining_files(
             if !is_ignored_workspace_dir(name) && name != "target" {
                 collect_remaining_files(&path, out, seen)?;
             }
-        } else if is_request_file(&path) && seen.insert(path.clone()) {
+        } else if crate::is_request_file(&path) && seen.insert(path.clone()) {
             out.push(path);
         }
     }
     Ok(())
-}
-
-fn is_request_file(path: &Path) -> bool {
-    matches!(
-        path.extension().and_then(|s| s.to_str()),
-        Some("aura") | Some("toml")
-    )
 }
 
 #[cfg(test)]

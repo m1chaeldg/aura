@@ -577,14 +577,24 @@ pub(super) fn build_tree_from_metadata(
             }
             WorkspaceOrderItem::Request { name } => {
                 let req_path = dir.join(name);
-                let method = if let Ok(content) = std::fs::read_to_string(&req_path) {
-                    if let Ok(r) = aura_parser::parse_request(&content) {
-                        r.method
-                    } else if let Ok(req) = aura_sync::toml_to_request(&content, None) {
-                        req.method
-                    } else {
-                        HttpMethod::GET
-                    }
+                let ext = req_path.extension().and_then(|s| s.to_str());
+                let is_aura = ext.is_some_and(|e| e.eq_ignore_ascii_case("aura"));
+                let is_toml = ext.is_some_and(|e| e.eq_ignore_ascii_case("toml"));
+                if !is_aura && !is_toml {
+                    continue;
+                }
+                let Ok(content) = std::fs::read_to_string(&req_path) else {
+                    continue;
+                };
+                if is_toml
+                    && aura_sync::classify_toml_str(&content) != aura_sync::TomlFileKind::Request
+                {
+                    continue;
+                }
+                let method = if let Ok(r) = aura_parser::parse_request(&content) {
+                    r.method
+                } else if let Ok(req) = aura_sync::toml_to_request(&content, None) {
+                    req.method
                 } else {
                     HttpMethod::GET
                 };

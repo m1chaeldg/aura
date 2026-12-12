@@ -6,6 +6,121 @@ use anyhow::{Context, Result};
 use aura_core::model::{AuraRequest, BodyType, HeaderItem, HttpMethod, ParamItem, ScriptConfig};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::Path;
+
+/// Classification of a `.toml` file's domain role inside an Aura workspace/collection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TomlFileKind {
+    /// A request definition (`TomlRequestSchema`: `name`, `method`, `url`).
+    Request,
+    /// A mock server configuration (`MockServerConfigFile`: `routes`, `datasets`, `unmatched`, etc.).
+    Mock,
+    /// A collection or folder settings file (`settings.toml` / `[settings]`).
+    Settings,
+    /// An environment profile (`TomlEnvironmentSchema` / `[variables]`).
+    Environment,
+    /// Any other, unknown, or malformed TOML file.
+    Unknown,
+}
+
+/// Classifies a TOML string by optional explicit `kind`/`type` or by its schema structure.
+pub fn classify_toml_str(toml_str: &str) -> TomlFileKind {
+    let Ok(value) = toml::from_str::<toml::Value>(toml_str) else {
+        return TomlFileKind::Unknown;
+    };
+    let Some(table) = value.as_table() else {
+        return TomlFileKind::Unknown;
+    };
+
+    // 1. Optional explicit discriminator (`kind = "..."` or `type = "..."`) for future-proofing
+    let explicit_kind = table
+        .get("kind")
+        .or_else(|| table.get("type"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_ascii_lowercase());
+    if let Some(kind) = explicit_kind.as_deref() {
+        return match kind {
+            "request" => {
+                if toml::from_str::<TomlRequestSchema>(toml_str)
+                    .is_ok_and(|s| !s.method.trim().is_empty())
+                {
+                    TomlFileKind::Request
+                } else {
+                    TomlFileKind::Unknown
+                }
+            }
+            "mock" | "mock_server" => TomlFileKind::Mock,
+            "settings" | "scope" => TomlFileKind::Settings,
+            "environment" | "env" => TomlFileKind::Environment,
+            _ => TomlFileKind::Unknown,
+        };
+    }
+
+    // 2. Mock server config detection (check mock-specific keys before request parsing)
+    let has_mock_keys = table.contains_key("routes")
+        || table.contains_key("datasets")
+        || table.contains_key("unmatched")
+        || table.contains_key("cors_preflight")
+        || table.contains_key("max_body_bytes")
+        || (table.contains_key("port") && !table.contains_key("url"));
+    if has_mock_keys {
+        return TomlFileKind::Mock;
+    }
+
+    // 3. Request TOML detection (`name`, `method`, `url` required)
+    if let Ok(schema) = toml::from_str::<TomlRequestSchema>(toml_str) {
+        if !schema.method.trim().is_empty() {
+            return TomlFileKind::Request;
+        }
+    }
+
+    // 4. Settings / scope config detection
+    if table.contains_key("settings")
+        || (table.contains_key("auth") && !table.contains_key("url"))
+    {
+        return TomlFileKind::Settings;
+    }
+
+    // 5. Environment profile detection
+    if table.contains_key("variables")
+        && table.contains_key("name")
+        && !table.contains_key("method")
+    {
+        return TomlFileKind::Environment;
+    }
+
+    TomlFileKind::Unknown
+}
+
+/// Reads and classifies a `.toml` file on disk.
+pub fn classify_toml_file(path: &Path) -> TomlFileKind {
+    if path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case("settings.toml"))
+    {
+        return TomlFileKind::Settings;
+    }
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return TomlFileKind::Unknown;
+    };
+    classify_toml_str(&content)
+}
+
+/// Returns `true` if `path` is a request file that should be loaded into collections/sidebars
+/// (`.aura` files or `.toml` files classified as `TomlFileKind::Request`).
+pub fn is_request_file(path: &Path) -> bool {
+    let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    if ext.eq_ignore_ascii_case("aura") {
+        return true;
+    }
+    if ext.eq_ignore_ascii_case("toml") {
+        return classify_toml_file(path) == TomlFileKind::Request;
+    }
+    false
+}
 
 /// Serialized representation of AuraRequest in TOML
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -216,4 +331,68 @@ pub fn toml_to_request(toml_str: &str, existing_id: Option<&str>) -> Result<Aura
     }
 
     Ok(req)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_classify_toml_str_detects_request_mock_settings_env_and_unknown() {
+        let req_toml = r#"
+name = "List Users"
+method = "GET"
+url = "https://api.example.com/users"
+"#;
+        assert_eq!(classify_toml_str(req_toml), TomlFileKind::Request);
+
+        let mock_toml = r#"
+version = 1
+host = "127.0.0.1"
+port = 18080
+
+[[routes]]
+method = "GET"
+path = "/users"
+status = 200
+body = "[]"
+"#;
+        assert_eq!(classify_toml_str(mock_toml), TomlFileKind::Mock);
+
+        let port_only_mock_toml = r#"
+host = "127.0.0.1"
+port = 18080
+"#;
+        assert_eq!(classify_toml_str(port_only_mock_toml), TomlFileKind::Mock);
+
+        let settings_toml = r#"
+[settings]
+timeout_ms = 5000
+"#;
+        assert_eq!(classify_toml_str(settings_toml), TomlFileKind::Settings);
+
+        let env_toml = r#"
+name = "dev"
+[variables]
+base_url = "http://localhost:3000"
+"#;
+        assert_eq!(classify_toml_str(env_toml), TomlFileKind::Environment);
+
+        let explicit_mock = r#"
+kind = "mock"
+name = "Something"
+method = "GET"
+url = "https://example.com"
+"#;
+        assert_eq!(classify_toml_str(explicit_mock), TomlFileKind::Mock);
+
+        let explicit_future = r#"
+kind = "workflow"
+name = "Future Thing"
+"#;
+        assert_eq!(classify_toml_str(explicit_future), TomlFileKind::Unknown);
+
+        assert_eq!(classify_toml_str(""), TomlFileKind::Unknown);
+        assert_eq!(classify_toml_str("not valid = [toml"), TomlFileKind::Unknown);
+    }
 }
