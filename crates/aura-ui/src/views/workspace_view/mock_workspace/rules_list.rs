@@ -1,12 +1,14 @@
 use super::AuraWorkspaceView;
+use crate::app_state::{MockDropdownKind, MockSampleKind};
 use crate::input_registry::InputKey;
 use crate::theme::{method_color, subtle_surface};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::input::Input;
+use gpui_kit::component::list::ListItem;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable};
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Sizable, ThemeStyled as _};
 
 impl AuraWorkspaceView {
     pub(super) fn render_mock_rules_list(&self, cx: &mut Context<Self>) -> Div {
@@ -16,6 +18,9 @@ impl AuraWorkspaceView {
         let selected_idx = self.state.mock.selected_rule_idx;
         let filter = self.state.mock.search_query.trim().to_lowercase();
         let routes = &self.state.mock.config.routes;
+
+        let is_samples_open = self.state.mock.open_dropdown == Some(MockDropdownKind::Samples);
+        let radius = cx.theme().radius;
 
         v_flex()
             .w(px(310.0))
@@ -55,34 +60,128 @@ impl AuraWorkspaceView {
                     .items_center()
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child("Sample:"),
+                            .relative()
+                            .child(
+                                Button::new("mock-samples-dropdown-btn")
+                                    .label("Samples")
+                                    .dropdown_caret(true)
+                                    .xsmall()
+                                    .outline()
+                                    .rounded(ButtonRounded::Small)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.state.toggle_mock_dropdown(MockDropdownKind::Samples);
+                                        cx.notify();
+                                    })),
+                            )
+                            .when(is_samples_open, |el| {
+                                let sample_items: [(&str, &str, MockSampleKind); 9] = [
+                                    (
+                                        "+ Add All Examples",
+                                        "Template, Faker, Datasets, Script & Binary",
+                                        MockSampleKind::AllExamples,
+                                    ),
+                                    (
+                                        "Template (Request Echo)",
+                                        "GET/POST /api/template/:id",
+                                        MockSampleKind::Template,
+                                    ),
+                                    (
+                                        "Faker (Dynamic Data)",
+                                        "GET /api/faker/profile",
+                                        MockSampleKind::Faker,
+                                    ),
+                                    (
+                                        "User Dataset: Stateful CRUD",
+                                        "GET/POST/PUT/DELETE /api/users",
+                                        MockSampleKind::DatasetCrud,
+                                    ),
+                                    (
+                                        "User Dataset: CSV Round-Robin",
+                                        "GET /api/products/next (sample-products.csv)",
+                                        MockSampleKind::DatasetCsv,
+                                    ),
+                                    (
+                                        "JS Script (Conditional Logic)",
+                                        "POST /api/script/orders",
+                                        MockSampleKind::ScriptLogic,
+                                    ),
+                                    (
+                                        "Binary File (PNG)",
+                                        "GET /assets/avatar.png",
+                                        MockSampleKind::BinaryFile,
+                                    ),
+                                    (
+                                        "Postman Echo (JS)",
+                                        "ANY /echo/**",
+                                        MockSampleKind::PostmanEcho,
+                                    ),
+                                    (
+                                        "Standard Echo (JS)",
+                                        "ANY /echo-body/**",
+                                        MockSampleKind::StandardEcho,
+                                    ),
+                                ];
+                                let menu = div()
+                                    .id("mock-samples-dropdown-menu")
+                                    .popover_style(cx)
+                                    .absolute()
+                                    .top_full()
+                                    .left_0()
+                                    .mt_1()
+                                    .w(px(270.0))
+                                    .max_h(px(320.0))
+                                    .overflow_y_scroll()
+                                    .p_1()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                        this.state.close_mock_dropdown();
+                                        cx.notify();
+                                    }))
+                                    .children(sample_items.into_iter().enumerate().map(
+                                        |(opt_idx, (title, subtitle, kind))| {
+                                            ListItem::new(("mock-sample-opt", opt_idx))
+                                                .px_2()
+                                                .py_1()
+                                                .rounded(radius)
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.trigger_mock_sample(kind, cx);
+                                                }))
+                                                .child(
+                                                    v_flex()
+                                                        .gap_0p5()
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .font_weight(if kind == MockSampleKind::AllExamples {
+                                                                    FontWeight::SEMIBOLD
+                                                                } else {
+                                                                    FontWeight::MEDIUM
+                                                                })
+                                                                .text_color(fg)
+                                                                .child(title),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .text_color(muted)
+                                                                .child(subtitle),
+                                                        ),
+                                                )
+                                        },
+                                    ));
+                                el.child(deferred(menu).with_priority(10))
+                            }),
                     )
                     .child(
-                        Button::new("mock-sample-postman-echo-btn")
-                            .label("+ Postman Echo")
+                        Button::new("mock-add-all-examples-btn")
+                            .label("+ All Examples")
                             .xsmall()
                             .outline()
                             .rounded(ButtonRounded::Small)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.state.add_sample_mock_rule(
-                                    aura_core::mock::MockRouteRule::sample_postman_echo(),
-                                );
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("mock-sample-standard-echo-btn")
-                            .label("+ Standard Echo")
-                            .xsmall()
-                            .outline()
-                            .rounded(ButtonRounded::Small)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.state.add_sample_mock_rule(
-                                    aura_core::mock::MockRouteRule::sample_standard_echo(),
-                                );
-                                cx.notify();
+                                this.trigger_mock_sample(MockSampleKind::AllExamples, cx);
                             })),
                     ),
             )
@@ -272,5 +371,60 @@ impl AuraWorkspaceView {
                         )
                     })),
             )
+    }
+
+    fn trigger_mock_sample(&mut self, kind: MockSampleKind, cx: &mut Context<Self>) {
+        let needs_csv = matches!(
+            kind,
+            MockSampleKind::DatasetCsv | MockSampleKind::AllExamples
+        );
+        let needs_png = matches!(
+            kind,
+            MockSampleKind::BinaryFile | MockSampleKind::AllExamples
+        );
+
+        if !needs_csv && !needs_png {
+            self.state.insert_mock_sample(kind);
+            cx.notify();
+            return;
+        }
+
+        let csv_path = self.state.sample_products_csv_path();
+        let png_path = self.state.sample_avatar_png_path();
+        self.state.close_mock_dropdown();
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .spawn(async move {
+                    if needs_csv {
+                        if let Some(parent) = csv_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if !csv_path.exists() {
+                            let _ = std::fs::write(
+                                &csv_path,
+                                aura_core::mock::SAMPLE_PRODUCTS_CSV,
+                            );
+                        }
+                    }
+                    if needs_png {
+                        if let Some(parent) = png_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if !png_path.exists() {
+                            let _ = std::fs::write(&png_path, aura_core::mock::SAMPLE_PNG_BYTES);
+                        }
+                    }
+                })
+                .await;
+
+            this.update(cx, |this, cx| {
+                this.state.insert_mock_sample(kind);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 }

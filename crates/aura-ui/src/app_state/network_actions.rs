@@ -497,6 +497,107 @@ impl AuraAppState {
         self.sync_mock_ui_to_toml();
     }
 
+    fn ensure_mock_dataset(&mut self, dataset: aura_core::mock::MockDatasetConfig) {
+        if self
+            .mock
+            .config
+            .datasets
+            .iter()
+            .all(|d| d.name != dataset.name)
+        {
+            self.mock.config.datasets.push(dataset);
+        }
+    }
+
+    pub fn sample_products_csv_path(&self) -> std::path::PathBuf {
+        self.mock_dir_for_active_collection()
+            .join("sample-products.csv")
+    }
+
+    pub fn sample_avatar_png_path(&self) -> std::path::PathBuf {
+        self.mock_dir_for_active_collection()
+            .join("sample-avatar.png")
+    }
+
+    pub fn insert_mock_sample(&mut self, kind: super::MockSampleKind) {
+        use aura_core::mock::{MockDatasetConfig, MockRouteRule};
+        use super::MockSampleKind;
+
+        let csv_path = self.sample_products_csv_path().to_string_lossy().to_string();
+        let png_path = self.sample_avatar_png_path().to_string_lossy().to_string();
+
+        let first_new_idx = self.mock.config.routes.len();
+        match kind {
+            MockSampleKind::Template => {
+                self.mock.config.routes.push(MockRouteRule::sample_template());
+            }
+            MockSampleKind::Faker => {
+                self.mock.config.routes.push(MockRouteRule::sample_faker());
+            }
+            MockSampleKind::DatasetCrud => {
+                self.ensure_mock_dataset(MockDatasetConfig::sample_users_inline());
+                self.mock
+                    .config
+                    .routes
+                    .push(MockRouteRule::sample_dataset_crud_collection());
+                self.mock
+                    .config
+                    .routes
+                    .push(MockRouteRule::sample_dataset_crud_item());
+            }
+            MockSampleKind::DatasetCsv => {
+                self.ensure_mock_dataset(MockDatasetConfig::sample_products_file(csv_path));
+                self.mock
+                    .config
+                    .routes
+                    .push(MockRouteRule::sample_dataset_file_round_robin());
+            }
+            MockSampleKind::ScriptLogic => {
+                self.mock
+                    .config
+                    .routes
+                    .push(MockRouteRule::sample_script_logic());
+            }
+            MockSampleKind::BinaryFile => {
+                self.mock
+                    .config
+                    .routes
+                    .push(MockRouteRule::sample_binary_file(png_path));
+            }
+            MockSampleKind::PostmanEcho => {
+                self.mock
+                    .config
+                    .routes
+                    .push(MockRouteRule::sample_postman_echo());
+            }
+            MockSampleKind::StandardEcho => {
+                self.mock
+                    .config
+                    .routes
+                    .push(MockRouteRule::sample_standard_echo());
+            }
+            MockSampleKind::AllExamples => {
+                self.ensure_mock_dataset(MockDatasetConfig::sample_users_inline());
+                self.ensure_mock_dataset(MockDatasetConfig::sample_products_file(csv_path));
+                self.mock.config.routes.extend([
+                    MockRouteRule::sample_template(),
+                    MockRouteRule::sample_faker(),
+                    MockRouteRule::sample_dataset_crud_collection(),
+                    MockRouteRule::sample_dataset_crud_item(),
+                    MockRouteRule::sample_dataset_file_round_robin(),
+                    MockRouteRule::sample_script_logic(),
+                    MockRouteRule::sample_binary_file(png_path),
+                ]);
+            }
+        }
+
+        if first_new_idx < self.mock.config.routes.len() {
+            self.select_mock_rule(Some(first_new_idx));
+        }
+        self.mock.open_dropdown = None;
+        self.sync_mock_ui_to_toml();
+    }
+
     pub fn duplicate_mock_rule(&mut self, idx: usize) {
         if let Some(orig) = self.mock.config.routes.get(idx).cloned() {
             let mut copy = orig;

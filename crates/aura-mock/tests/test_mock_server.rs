@@ -440,3 +440,179 @@ async fn test_sample_postman_and_standard_echo_rules() {
 
     handle.stop();
 }
+
+#[tokio::test]
+async fn test_mock_built_in_examples_pack() {
+    use aura_core::mock::{
+        MockDatasetConfig, MockRouteRule, MockServerConfigFile, SAMPLE_PNG_BYTES,
+        SAMPLE_PRODUCTS_CSV,
+    };
+
+    let tmp_dir = std::env::temp_dir().join(format!("aura_mock_examples_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&tmp_dir).unwrap();
+    let csv_path = tmp_dir.join("sample-products.csv");
+    let png_path = tmp_dir.join("sample-avatar.png");
+    std::fs::write(&csv_path, SAMPLE_PRODUCTS_CSV).unwrap();
+    std::fs::write(&png_path, SAMPLE_PNG_BYTES).unwrap();
+
+    let mut cfg = MockServerConfigFile {
+        port: 0,
+        datasets: vec![
+            MockDatasetConfig::sample_users_inline(),
+            MockDatasetConfig::sample_products_file(csv_path.to_string_lossy().to_string()),
+        ],
+        routes: vec![
+            MockRouteRule::sample_template(),
+            MockRouteRule::sample_faker(),
+            MockRouteRule::sample_dataset_crud_collection(),
+            MockRouteRule::sample_dataset_crud_item(),
+            MockRouteRule::sample_dataset_file_round_robin(),
+            MockRouteRule::sample_script_logic(),
+            MockRouteRule::sample_binary_file(png_path.to_string_lossy().to_string()),
+        ],
+        ..Default::default()
+    };
+    cfg.cors_preflight = true;
+
+    let handle = MockServer::from_config(cfg).start().await.unwrap();
+    let base = format!("http://{}", handle.listen_addr);
+    let client = reqwest::Client::new();
+
+    // 1. Template example
+    let tpl_resp = client
+        .post(format!("{base}/api/template/42?filter=active"))
+        .header("User-Agent", "AuraTest/1.0")
+        .body("hello-template")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(tpl_resp.status(), 200);
+    assert_eq!(tpl_resp.headers().get("x-request-method").unwrap(), "POST");
+    let tpl_json: serde_json::Value = tpl_resp.json().await.unwrap();
+    assert_eq!(tpl_json["method"], "POST");
+    assert_eq!(tpl_json["routeParamId"], "42");
+    assert_eq!(tpl_json["queryFilter"], "active");
+    assert_eq!(tpl_json["userAgent"], "AuraTest/1.0");
+    assert_eq!(tpl_json["bodyReceived"], "hello-template");
+
+    // 2. Faker example
+    let faker_json: serde_json::Value = client
+        .get(format!("{base}/api/faker/profile"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(!faker_json["id"].as_str().unwrap().contains("{{$"));
+    assert!(!faker_json["email"].as_str().unwrap().contains("{{$"));
+    assert!(faker_json["email"].as_str().unwrap().contains('@'));
+
+    // 3. User Dataset: Stateful CRUD (InlineJson)
+    let users_list: serde_json::Value = client
+        .get(format!("{base}/api/users"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(users_list.as_array().unwrap().len(), 3);
+
+    let created_resp = client
+        .post(format!("{base}/api/users"))
+        .body(r#"{"id":"4","name":"Dan Lee","email":"dan@example.com","role":"user"}"#)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created_resp.status(), 201);
+
+    let get_4: serde_json::Value = client
+        .get(format!("{base}/api/users/4"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(get_4["name"], "Dan Lee");
+
+    let patch_4 = client
+        .patch(format!("{base}/api/users/4"))
+        .body(r#"{"role":"admin"}"#)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(patch_4.status(), 200);
+    let patch_json: serde_json::Value = patch_4.json().await.unwrap();
+    assert_eq!(patch_json["role"], "admin");
+
+    let del_4 = client
+        .delete(format!("{base}/api/users/4"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(del_4.status(), 200);
+
+    let get_4_after = client
+        .get(format!("{base}/api/users/4"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(get_4_after.status(), 404);
+
+    // 4. User Dataset: CSV Round-Robin
+    let prod_1: serde_json::Value = client
+        .get(format!("{base}/api/products/next"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(prod_1["sku"], "SKU-101");
+    let prod_2: serde_json::Value = client
+        .get(format!("{base}/api/products/next"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(prod_2["sku"], "SKU-102");
+
+    // 5. JS Script (Conditional Logic)
+    let bad_order = client
+        .post(format!("{base}/api/script/orders"))
+        .body(r#"{"item":"","quantity":0}"#)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_order.status(), 422);
+
+    let good_order = client
+        .post(format!("{base}/api/script/orders"))
+        .body(r#"{"item":"Keyboard","quantity":2,"unitPrice":149.0}"#)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(good_order.status(), 201);
+    assert_eq!(good_order.headers().get("x-mock-engine").unwrap(), "deno_core");
+    let order_json: serde_json::Value = good_order.json().await.unwrap();
+    assert_eq!(order_json["subtotal"], 298.0);
+    assert_eq!(order_json["status"], "accepted");
+
+    // 6. Binary File (PNG)
+    let png_resp = client
+        .get(format!("{base}/assets/avatar.png"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(png_resp.status(), 200);
+    assert_eq!(png_resp.headers().get("content-type").unwrap(), "image/png");
+    let bytes = png_resp.bytes().await.unwrap();
+    assert_eq!(bytes.as_ref(), SAMPLE_PNG_BYTES);
+
+    handle.stop();
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

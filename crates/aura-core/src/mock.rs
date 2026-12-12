@@ -507,7 +507,314 @@ respond({
             },
         }
     }
+
+    /// Sample rule demonstrating `Template / Faker` mode for echoing request context
+    /// (`{{req.method}}`, `{{req.path}}`, `{{req.params.*}}`, `{{req.query.*}}`, `{{req.headers.*}}`, `{{req.body}}`).
+    pub fn sample_template() -> Self {
+        let body = serde_json::json!({
+            "message": "Rendered with Template mode",
+            "method": "{{req.method}}",
+            "path": "{{req.path}}",
+            "routeParamId": "{{req.params.id}}",
+            "queryFilter": "{{req.query.filter}}",
+            "userAgent": "{{req.headers.user-agent}}",
+            "bodyReceived": "{{req.body}}"
+        });
+        let body_pretty = serde_json::to_string_pretty(&body).unwrap_or_default();
+
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Sample: Template (Request Echo)".to_string(),
+            enabled: true,
+            priority: 0,
+            stop_processing: true,
+            rule: MockRequestRule {
+                methods: vec!["GET".to_string(), "POST".to_string()],
+                path: MockPathMatcher::Pattern("/api/template/:id".to_string()),
+                when: Some(MockConditionGroup {
+                    combinator: ConditionCombinator::All,
+                    negate: false,
+                    conditions: Vec::new(),
+                }),
+                ..Default::default()
+            },
+            response: MockResponseSpec {
+                mode: MockResponseMode::Template,
+                status: 200,
+                headers: HashMap::from([
+                    ("Content-Type".to_string(), "application/json".to_string()),
+                    ("X-Request-Method".to_string(), "{{req.method}}".to_string()),
+                ]),
+                body: body_pretty,
+                ..Default::default()
+            },
+        }
+    }
+
+    /// Sample rule demonstrating built-in `{{$uuid}}`, `{{$isoTimestamp}}`, and `{{$faker.*}}` generators.
+    pub fn sample_faker() -> Self {
+        let body = serde_json::json!({
+            "id": "{{$uuid}}",
+            "createdAt": "{{$isoTimestamp}}",
+            "firstName": "{{$faker.person.firstName}}",
+            "lastName": "{{$faker.person.lastName}}",
+            "fullName": "{{$faker.person.fullName}}",
+            "email": "{{$faker.internet.email}}",
+            "jobTitle": "{{$faker.person.jobTitle}}",
+            "company": "{{$faker.company.name}}",
+            "city": "{{$faker.location.city}}",
+            "country": "{{$faker.location.country}}",
+            "balance": "{{$faker.commerce.price}}"
+        });
+        let body_pretty = serde_json::to_string_pretty(&body).unwrap_or_default();
+
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Sample: Faker (Dynamic Data)".to_string(),
+            enabled: true,
+            priority: 0,
+            stop_processing: true,
+            rule: MockRequestRule {
+                methods: vec!["GET".to_string()],
+                path: MockPathMatcher::Exact("/api/faker/profile".to_string()),
+                when: Some(MockConditionGroup {
+                    combinator: ConditionCombinator::All,
+                    negate: false,
+                    conditions: Vec::new(),
+                }),
+                ..Default::default()
+            },
+            response: MockResponseSpec {
+                mode: MockResponseMode::Template,
+                status: 200,
+                headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
+                body: body_pretty,
+                ..Default::default()
+            },
+        }
+    }
+
+    /// Sample rule for `GET /api/users` (list all) and `POST /api/users` (insert)
+    /// backed by the stateful `sample_users` inline JSON dataset.
+    pub fn sample_dataset_crud_collection() -> Self {
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Sample: Dataset CRUD (List / Create)".to_string(),
+            enabled: true,
+            priority: 0,
+            stop_processing: true,
+            rule: MockRequestRule {
+                methods: vec!["GET".to_string(), "POST".to_string()],
+                path: MockPathMatcher::Exact("/api/users".to_string()),
+                when: Some(MockConditionGroup {
+                    combinator: ConditionCombinator::All,
+                    negate: false,
+                    conditions: Vec::new(),
+                }),
+                ..Default::default()
+            },
+            response: MockResponseSpec {
+                mode: MockResponseMode::Dataset,
+                status: 200,
+                headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
+                body: String::new(),
+                dataset_name: Some("sample_users".to_string()),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// Sample rule for `GET/PUT/PATCH/DELETE /api/users/:id`
+    /// backed by the stateful `sample_users` inline JSON dataset.
+    pub fn sample_dataset_crud_item() -> Self {
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Sample: Dataset CRUD (Get / Update / Delete)".to_string(),
+            enabled: true,
+            priority: 0,
+            stop_processing: true,
+            rule: MockRequestRule {
+                methods: vec![
+                    "GET".to_string(),
+                    "PUT".to_string(),
+                    "PATCH".to_string(),
+                    "DELETE".to_string(),
+                ],
+                path: MockPathMatcher::Pattern("/api/users/:id".to_string()),
+                when: Some(MockConditionGroup {
+                    combinator: ConditionCombinator::All,
+                    negate: false,
+                    conditions: Vec::new(),
+                }),
+                ..Default::default()
+            },
+            response: MockResponseSpec {
+                mode: MockResponseMode::Dataset,
+                status: 200,
+                headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
+                body: String::new(),
+                dataset_name: Some("sample_users".to_string()),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// Sample rule demonstrating a file-backed CSV dataset (`sample_products`)
+    /// with round-robin `{{data.*}}` row templating.
+    pub fn sample_dataset_file_round_robin() -> Self {
+        let body = serde_json::json!({
+            "sku": "{{data.sku}}",
+            "name": "{{data.name}}",
+            "category": "{{data.category}}",
+            "price": "{{data.price}}",
+            "note": "Each request advances to the next row in sample-products.csv"
+        });
+        let body_pretty = serde_json::to_string_pretty(&body).unwrap_or_default();
+
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Sample: Dataset CSV (Round-Robin)".to_string(),
+            enabled: true,
+            priority: 0,
+            stop_processing: true,
+            rule: MockRequestRule {
+                methods: vec!["GET".to_string()],
+                path: MockPathMatcher::Exact("/api/products/next".to_string()),
+                when: Some(MockConditionGroup {
+                    combinator: ConditionCombinator::All,
+                    negate: false,
+                    conditions: Vec::new(),
+                }),
+                ..Default::default()
+            },
+            response: MockResponseSpec {
+                mode: MockResponseMode::Dataset,
+                status: 200,
+                headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
+                body: body_pretty,
+                dataset_name: Some("sample_products".to_string()),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// Sample rule demonstrating `deno_core` JS scripting with request validation,
+    /// conditional HTTP status codes, and computed response fields.
+    pub fn sample_script_logic() -> Self {
+        let script = r#"let payload = null;
+try {
+  payload = req.json();
+} catch (_) {
+  respond({
+    status: 400,
+    headers: { "Content-Type": "application/json" },
+    body: { error: "Invalid JSON body" }
+  });
+  return;
 }
+
+const qty = Number(payload?.quantity ?? 0);
+const unitPrice = Number(payload?.unitPrice ?? 0);
+
+if (!payload?.item || qty <= 0) {
+  respond({
+    status: 422,
+    headers: { "Content-Type": "application/json" },
+    body: {
+      error: "Validation failed: 'item' is required and 'quantity' must be > 0",
+      received: payload
+    }
+  });
+  return;
+}
+
+const subtotal = +(qty * unitPrice).toFixed(2);
+respond({
+  status: 201,
+  headers: {
+    "Content-Type": "application/json",
+    "X-Mock-Engine": "deno_core"
+  },
+  body: {
+    orderId: "ORD-" + Math.floor(100000 + Math.random() * 900000),
+    item: payload.item,
+    quantity: qty,
+    unitPrice,
+    subtotal,
+    status: "accepted"
+  }
+});"#;
+
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Sample: JS Script (Conditional Logic)".to_string(),
+            enabled: true,
+            priority: 0,
+            stop_processing: true,
+            rule: MockRequestRule {
+                methods: vec!["POST".to_string()],
+                path: MockPathMatcher::Exact("/api/script/orders".to_string()),
+                when: Some(MockConditionGroup {
+                    combinator: ConditionCombinator::All,
+                    negate: false,
+                    conditions: Vec::new(),
+                }),
+                ..Default::default()
+            },
+            response: MockResponseSpec {
+                mode: MockResponseMode::Script,
+                status: 201,
+                headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
+                script: script.to_string(),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// Sample rule demonstrating `File / Binary` mode serving a PNG file from disk.
+    pub fn sample_binary_file(file_path: String) -> Self {
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Sample: Binary File (PNG)".to_string(),
+            enabled: true,
+            priority: 0,
+            stop_processing: true,
+            rule: MockRequestRule {
+                methods: vec!["GET".to_string()],
+                path: MockPathMatcher::Exact("/assets/avatar.png".to_string()),
+                when: Some(MockConditionGroup {
+                    combinator: ConditionCombinator::All,
+                    negate: false,
+                    conditions: Vec::new(),
+                }),
+                ..Default::default()
+            },
+            response: MockResponseSpec {
+                mode: MockResponseMode::File,
+                status: 200,
+                headers: HashMap::new(),
+                body: String::new(),
+                file_path: Some(file_path),
+                ..Default::default()
+            },
+        }
+    }
+}
+
+/// Starter CSV content provisioned for the `sample_products` file-backed dataset example.
+pub const SAMPLE_PRODUCTS_CSV: &str = "sku,name,category,price\n\
+SKU-101,Mechanical Keyboard,Peripherals,149.00\n\
+SKU-102,4K USB-C Monitor,Displays,429.50\n\
+SKU-103,Noise-Canceling Headset,Audio,249.99\n";
+
+/// Minimal valid 1x1 PNG image provisioned for the Binary File mock example.
+pub const SAMPLE_PNG_BYTES: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+    0xDE, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, 0x08, 0xD7, 0x63, 0x60, 0x60, 0xF8, 0x0F,
+    0x00, 0x01, 0x04, 0x01, 0x00, 0x1A, 0x70, 0x0D, 0x44, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E,
+    0x44, 0xAE, 0x42, 0x60, 0x82,
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -536,6 +843,51 @@ fn default_id_field() -> String {
 pub struct MockDatasetConfig {
     pub name: String,
     pub source: MockDatasetSource,
+}
+
+impl MockDatasetConfig {
+    /// Starter inline JSON dataset (`sample_users`) configured for stateful CRUD.
+    pub fn sample_users_inline() -> Self {
+        Self {
+            name: "sample_users".to_string(),
+            source: MockDatasetSource::InlineJson {
+                rows: vec![
+                    serde_json::json!({
+                        "id": "1",
+                        "name": "Alice Chen",
+                        "email": "alice@example.com",
+                        "role": "admin"
+                    }),
+                    serde_json::json!({
+                        "id": "2",
+                        "name": "Bob Patel",
+                        "email": "bob@example.com",
+                        "role": "editor"
+                    }),
+                    serde_json::json!({
+                        "id": "3",
+                        "name": "Carol Diaz",
+                        "email": "carol@example.com",
+                        "role": "viewer"
+                    }),
+                ],
+                stateful_crud: true,
+                id_field: "id".to_string(),
+            },
+        }
+    }
+
+    /// Starter file-backed CSV dataset (`sample_products`) for round-robin `{{data.*}}` templating.
+    pub fn sample_products_file(path: String) -> Self {
+        Self {
+            name: "sample_products".to_string(),
+            source: MockDatasetSource::File {
+                path,
+                stateful_crud: false,
+                id_field: "sku".to_string(),
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

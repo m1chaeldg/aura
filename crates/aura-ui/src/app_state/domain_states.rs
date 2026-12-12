@@ -36,12 +36,27 @@ impl MockEditorMode {
 /// State for the Local & Production Mock Server workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MockDropdownKind {
+    Samples,
     Methods,
     PathType,
     Combinator,
     ResponseMode,
     ConditionTarget(usize),
     ConditionOperator(usize),
+}
+
+/// Built-in mock server examples available in the `Samples` dropdown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MockSampleKind {
+    Template,
+    Faker,
+    DatasetCrud,
+    DatasetCsv,
+    ScriptLogic,
+    BinaryFile,
+    PostmanEcho,
+    StandardEcho,
+    AllExamples,
 }
 
 #[derive(Debug, Clone)]
