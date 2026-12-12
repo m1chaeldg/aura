@@ -147,17 +147,27 @@ impl AuraWorkspaceView {
             role: AiChatRole::User,
             content: prompt.clone(),
             actions: Vec::new(),
+            tool_traces: Vec::new(),
         });
 
         let prefs = self.state.ai_prefs.clone();
         let history = self.state.ai_chat_history.clone();
         let context = self.state.build_ai_context_snapshot();
+        let read_ctx = self.state.build_ai_read_only_context();
         cx.notify();
 
         cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
-                let res = AiService::send_prompt(&prefs, &history, &prompt, &context, cancel).await;
+                let res = AiService::send_prompt_with_tools(
+                    &prefs,
+                    &history,
+                    &prompt,
+                    &context,
+                    &read_ctx,
+                    cancel,
+                )
+                .await;
                 let _ = this.update(&mut cx, |this, cx| {
                     this.state.ai_is_busy = false;
                     this.state.ai_cancel_token = None;
@@ -169,6 +179,7 @@ impl AuraWorkspaceView {
                                 role: AiChatRole::Assistant,
                                 content: ai_resp.display_text,
                                 actions: ai_resp.actions,
+                                tool_traces: ai_resp.tool_traces,
                             });
                             this.state.ai_status_message = if actions.is_empty() {
                                 None
@@ -177,7 +188,7 @@ impl AuraWorkspaceView {
                             };
                             if auto_apply {
                                 for act in &actions {
-                                    if !matches!(act, AuraAgentAction::RunCommand { .. }) {
+                                    if !act.requires_explicit_confirmation() {
                                         this.apply_ai_agent_action(act, cx);
                                     }
                                 }
@@ -197,12 +208,74 @@ impl AuraWorkspaceView {
     pub fn apply_ai_agent_action(&mut self, action: &AuraAgentAction, cx: &mut Context<Self>) {
         match self.state.apply_agent_action(action) {
             Ok(Some(cmd_id)) => {
-                if cmd_id == "cmd:send_request" {
+                if cmd_id == "__ai_start_mock_server__" {
+                    if let AuraAgentAction::StartMockServer {
+                        host_port,
+                        passthrough_url,
+                    } = action
+                    {
+                        if let Some(hp) = host_port {
+                            self.state.mock.host_port = hp.clone();
+                        }
+                        if let Some(pt) = passthrough_url {
+                            self.state.mock.passthrough_url = pt.clone();
+                        }
+                    }
+                    if self.state.mock.server_handle.is_none() {
+                        self.dispatch_toggle_mock_server(cx);
+                    }
+                    self.state.ai_status_message = Some("Mock server start dispatched.".to_string());
+                } else if cmd_id == "__ai_stop_mock_server__" {
+                    if self.state.mock.server_handle.is_some() {
+                        self.dispatch_toggle_mock_server(cx);
+                    }
+                    self.state.ai_status_message = Some("Mock server stopped.".to_string());
+                } else if cmd_id == "__ai_git_commit__" {
+                    if let AuraAgentAction::GitCommit { message, push } = action {
+                        if let Some(root) = self
+                            .state
+                            .workspace_store
+                            .root_path
+                            .clone()
+                            .or_else(|| {
+                                self.state
+                                    .workspace_store
+                                    .collections
+                                    .first()
+                                    .map(|c| c.root_path.clone())
+                            })
+                        {
+                            let res = aura_sync::git_stage(&root, &[".".to_string()])
+                                .and_then(|_| aura_sync::git_commit(&root, message))
+                                .and_then(|_| {
+                                    if *push {
+                                        aura_sync::git_push(&root)
+                                    } else {
+                                        Ok(String::new())
+                                    }
+                                });
+                            match res {
+                                Ok(_) => {
+                                    self.state.ai_status_message =
+                                        Some(format!("Git commit succeeded: {message}"));
+                                }
+                                Err(e) => {
+                                    self.state.ai_status_message =
+                                        Some(format!("Git commit failed: {e}"));
+                                }
+                            }
+                        } else {
+                            self.state.ai_status_message =
+                                Some("No workspace open for Git commit.".to_string());
+                        }
+                    }
+                } else if cmd_id == "cmd:send_request" {
                     self.dispatch_send_request(cx);
+                    self.state.ai_status_message = Some(format!("Executed {cmd_id}"));
                 } else {
                     self.execute_app_command(&cmd_id, cx);
+                    self.state.ai_status_message = Some(format!("Executed {cmd_id}"));
                 }
-                self.state.ai_status_message = Some(format!("Executed {cmd_id}"));
             }
             Ok(None) => {
                 self.schedule_auto_save(cx);

@@ -48,7 +48,7 @@ pub(super) fn render_chat_history<V: 'static>(
                         div()
                             .text_xs()
                             .text_color(muted)
-                            .child("Generate JSON bodies, pre/post/test scripts, .aura specs, or run Aura commands using your local CLIs or API endpoints."),
+                            .child("Create or edit requests, headers, auth, assertions, JS scripts, .aura & env .toml files, mock rules, imports, or run Aura commands."),
                     ),
             )
         })
@@ -92,6 +92,34 @@ pub(super) fn render_chat_history<V: 'static>(
                             )
                         }),
                 )
+                .when(!msg.tool_traces.is_empty(), |el| {
+                    el.child(
+                        v_flex()
+                            .gap_1()
+                            .p_1p5()
+                            .rounded(radius)
+                            .border_1()
+                            .border_color(border)
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(muted)
+                                    .child(format!(
+                                        "Inspected workspace ({} tool call{})",
+                                        msg.tool_traces.len(),
+                                        if msg.tool_traces.len() == 1 { "" } else { "s" }
+                                    )),
+                            )
+                            .children(msg.tool_traces.iter().map(|t| {
+                                let mark = if t.success { "✓" } else { "✗" };
+                                div()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .child(format!("{mark} {}: {}", t.tool, t.summary))
+                            })),
+                    )
+                })
                 .when(!msg.content.trim().is_empty(), |el| {
                     el.child(
                         div()
@@ -123,6 +151,7 @@ pub(super) fn render_chat_history<V: 'static>(
                                     Button::new(SharedString::from(btn_id))
                                         .label(match act {
                                             AuraAgentAction::RunCommand { .. } => "Run",
+                                            a if a.requires_explicit_confirmation() => "Confirm",
                                             _ => "Apply",
                                         })
                                         .xsmall()

@@ -2,6 +2,7 @@
 
 pub mod ai_discovery;
 pub mod ai_service;
+pub mod ai_tools;
 pub mod execution_service;
 pub mod format_service;
 pub mod history_service;
@@ -15,6 +16,11 @@ pub use ai_discovery::{
 };
 pub use ai_service::{
     AiChatMessage, AiChatRole, AiContextSnapshot, AiResponse, AiService, AuraAgentAction,
+    EnvVarDraft,
+};
+pub use ai_tools::{
+    execute_read_tool, parse_tool_calls, AiReadOnlyContext, AiTabSummary, AiToolCall,
+    AiToolTraceEntry, MAX_AI_TOOL_ROUNDS,
 };
 
 pub use execution_service::ExecutionService;
