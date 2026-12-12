@@ -49,6 +49,43 @@ impl AuraWorkspaceView {
                             })),
                     ),
             )
+            .child(
+                h_flex()
+                    .gap_1p5()
+                    .items_center()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child("Sample:"),
+                    )
+                    .child(
+                        Button::new("mock-sample-postman-echo-btn")
+                            .label("+ Postman Echo")
+                            .xsmall()
+                            .outline()
+                            .rounded(ButtonRounded::Small)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.add_sample_mock_rule(
+                                    aura_core::mock::MockRouteRule::sample_postman_echo(),
+                                );
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new("mock-sample-standard-echo-btn")
+                            .label("+ Standard Echo")
+                            .xsmall()
+                            .outline()
+                            .rounded(ButtonRounded::Small)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.add_sample_mock_rule(
+                                    aura_core::mock::MockRouteRule::sample_standard_echo(),
+                                );
+                                cx.notify();
+                            })),
+                    ),
+            )
             .child(div().when_some(
                 self.inputs.get_input(&InputKey::MockSearch),
                 |d, inp| d.child(Input::new(inp).xsmall().w_full()),

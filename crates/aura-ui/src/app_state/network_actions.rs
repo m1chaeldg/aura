@@ -490,6 +490,13 @@ impl AuraAppState {
         self.sync_mock_ui_to_toml();
     }
 
+    pub fn add_sample_mock_rule(&mut self, rule: aura_core::mock::MockRouteRule) {
+        self.mock.config.routes.push(rule);
+        let new_idx = self.mock.config.routes.len() - 1;
+        self.select_mock_rule(Some(new_idx));
+        self.sync_mock_ui_to_toml();
+    }
+
     pub fn duplicate_mock_rule(&mut self, idx: usize) {
         if let Some(orig) = self.mock.config.routes.get(idx).cloned() {
             let mut copy = orig;

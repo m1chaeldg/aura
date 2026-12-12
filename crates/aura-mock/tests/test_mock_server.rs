@@ -382,3 +382,61 @@ async fn test_file_binary_response() {
     handle.stop();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn test_sample_postman_and_standard_echo_rules() {
+    let mut cfg = MockServerConfigFile {
+        port: 0,
+        ..Default::default()
+    };
+    cfg.routes.push(MockRouteRule::sample_postman_echo());
+    cfg.routes.push(MockRouteRule::sample_standard_echo());
+
+    let handle = MockServer::from_config(cfg).start().await.unwrap();
+    let base = format!("http://{}", handle.listen_addr);
+    let client = reqwest::Client::new();
+
+    // 1. Postman-style full JSON echo
+    let echo_resp = client
+        .post(format!("{base}/echo/v1/items?page=2&sort=asc"))
+        .header("Authorization", "Bearer secret-token")
+        .header("X-Custom-Header", "aura-test")
+        .header("Content-Type", "application/json")
+        .body(r#"{"hello":"world"}"#)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(echo_resp.status(), 200);
+    let echo_json: serde_json::Value = echo_resp.json().await.unwrap();
+    assert_eq!(echo_json["method"], "POST");
+    assert_eq!(echo_json["path"], "/echo/v1/items");
+    assert_eq!(echo_json["args"]["page"], "2");
+    assert_eq!(echo_json["args"]["sort"], "asc");
+    assert_eq!(echo_json["headers"]["x-custom-header"], "aura-test");
+    assert_eq!(echo_json["auth"]["scheme"], "Bearer");
+    assert_eq!(echo_json["auth"]["present"], true);
+    assert_eq!(echo_json["json"]["hello"], "world");
+    assert_eq!(echo_json["data"], r#"{"hello":"world"}"#);
+    assert!(echo_json["url"]
+        .as_str()
+        .unwrap()
+        .contains("/echo/v1/items?page=2&sort=asc"));
+
+    // 2. Standard echo (body only, preserving Content-Type)
+    let raw_resp = client
+        .put(format!("{base}/echo-body/ping"))
+        .header("Content-Type", "text/plain")
+        .body("plain-echo-payload")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(raw_resp.status(), 200);
+    assert_eq!(
+        raw_resp.headers().get("content-type").unwrap(),
+        "text/plain"
+    );
+    let raw_text = raw_resp.text().await.unwrap();
+    assert_eq!(raw_text, "plain-echo-payload");
+
+    handle.stop();
+}

@@ -401,3 +401,37 @@ fn test_expanded_agent_actions_and_confirmation_tiers() {
     assert_eq!(state.mock.config.routes.len(), 1);
     assert_eq!(state.cookie_jar.cookies.len(), 1);
 }
+
+#[test]
+fn test_mock_tab_ai_context_and_ui_sync() {
+    use aura_core::mock::MockRouteRule;
+    use aura_ui::app_state::AuraAppState;
+
+    let mut state = AuraAppState::default();
+    state.open_mock_workspace();
+    state.add_sample_mock_rule(MockRouteRule::sample_postman_echo());
+
+    let snap = state.build_ai_context_snapshot();
+    assert!(snap.is_mock_tab_active);
+    assert_eq!(snap.mock_rules_summary.len(), 1);
+    assert!(snap.mock_selected_rule.is_some());
+    assert!(snap.mock_toml.is_some());
+
+    let prompt = build_context_prompt(&snap, true, true, true);
+    assert!(prompt.contains("Active Workspace: Mock Server"));
+    assert!(prompt.contains("Sample: Postman Echo"));
+    assert!(prompt.contains("Selected Mock Rule (JSON)"));
+    assert!(!prompt.contains("### Active Request"));
+
+    // Verify UpsertMockRule selects the rule and updates mock UI state fields
+    let custom_rule = MockRouteRule::simple("POST", "/items", 201, r#"{"created":true}"#);
+    state
+        .apply_agent_action(&AuraAgentAction::UpsertMockRule {
+            rule: custom_rule.clone(),
+        })
+        .unwrap();
+    assert_eq!(state.mock.selected_rule_idx, Some(1));
+    assert_eq!(state.mock.rule_path, "/items");
+    assert_eq!(state.mock.rule_status, "201");
+    assert!(state.mock.toml_text.contains("/items"));
+}

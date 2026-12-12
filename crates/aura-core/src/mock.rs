@@ -387,6 +387,126 @@ impl MockRouteRule {
             },
         }
     }
+
+    /// Sample rule that mirrors Postman Echo by returning a JSON envelope containing
+    /// URL, method, path, query args, route params, headers, parsed auth metadata, and body.
+    pub fn sample_postman_echo() -> Self {
+        let script = r#"const headers = req.headers || {};
+const findHeader = (name) => {
+  const lower = name.toLowerCase();
+  for (const k of Object.keys(headers)) {
+    if (k.toLowerCase() === lower) return headers[k];
+  }
+  return null;
+};
+
+const host = findHeader("host") || "localhost";
+const proto = findHeader("x-forwarded-proto") || "http";
+const url = `${proto}://${host}${req.rawPath || req.path}`;
+
+const rawAuth = findHeader("authorization");
+let auth = null;
+if (rawAuth) {
+  const spaceIdx = rawAuth.indexOf(" ");
+  const scheme = spaceIdx > 0 ? rawAuth.slice(0, spaceIdx) : rawAuth;
+  auth = { scheme, present: true };
+}
+
+let parsedJson = null;
+if (req.body && req.body.trim().length > 0) {
+  try {
+    parsedJson = req.json();
+  } catch (_) {
+    parsedJson = null;
+  }
+}
+
+respond({
+  status: 200,
+  headers: { "Content-Type": "application/json" },
+  body: {
+    url,
+    method: req.method,
+    path: req.path,
+    args: req.query || {},
+    params: req.params || {},
+    headers,
+    auth,
+    data: req.body || "",
+    json: parsedJson,
+    clientIp: req.clientIp || null
+  }
+});"#;
+
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Sample: Postman Echo".to_string(),
+            enabled: true,
+            priority: 0,
+            stop_processing: true,
+            rule: MockRequestRule {
+                methods: Vec::new(),
+                path: MockPathMatcher::Pattern("/echo/**".to_string()),
+                when: Some(MockConditionGroup {
+                    combinator: ConditionCombinator::All,
+                    negate: false,
+                    conditions: Vec::new(),
+                }),
+                ..Default::default()
+            },
+            response: MockResponseSpec {
+                mode: MockResponseMode::Script,
+                status: 200,
+                headers: HashMap::from([("Content-Type".to_string(), "application/json".to_string())]),
+                script: script.to_string(),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// Sample rule that echoes back only the incoming request body as-is,
+    /// preserving the incoming `Content-Type` header when present.
+    pub fn sample_standard_echo() -> Self {
+        let script = r#"const headers = req.headers || {};
+let contentType = "text/plain; charset=utf-8";
+for (const k of Object.keys(headers)) {
+  if (k.toLowerCase() === "content-type" && headers[k]) {
+    contentType = headers[k];
+    break;
+  }
+}
+
+respond({
+  status: 200,
+  headers: { "Content-Type": contentType },
+  body: req.body || ""
+});"#;
+
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: "Sample: Standard Echo".to_string(),
+            enabled: true,
+            priority: 0,
+            stop_processing: true,
+            rule: MockRequestRule {
+                methods: Vec::new(),
+                path: MockPathMatcher::Pattern("/echo-body/**".to_string()),
+                when: Some(MockConditionGroup {
+                    combinator: ConditionCombinator::All,
+                    negate: false,
+                    conditions: Vec::new(),
+                }),
+                ..Default::default()
+            },
+            response: MockResponseSpec {
+                mode: MockResponseMode::Script,
+                status: 200,
+                headers: HashMap::from([("Content-Type".to_string(), "text/plain".to_string())]),
+                script: script.to_string(),
+                ..Default::default()
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

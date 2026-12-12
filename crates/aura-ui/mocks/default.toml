@@ -1,0 +1,109 @@
+version = 1
+host = "127.0.0.1"
+port = 18080
+max_body_bytes = 10485760
+cors_preflight = false
+datasets = []
+
+[unmatched]
+type = "not_found"
+
+[[routes]]
+id = "e9b5eae4-65db-4dd3-b40d-5f25c79ed7e0"
+name = "Sample: Postman Echo"
+enabled = true
+priority = 0
+stop_processing = true
+
+[routes.rule]
+methods = []
+query = []
+headers = []
+
+[routes.rule.path]
+type = "pattern"
+value = "/echo/**"
+
+[routes.rule.when]
+combinator = "all"
+negate = false
+conditions = []
+
+[routes.response]
+mode = "script"
+status = 200
+body = '{"ok": true}'
+script = """
+const headers = req.headers || {};
+const findHeader = (name) => {
+  const lower = name.toLowerCase();
+  for (const k of Object.keys(headers)) {
+    if (k.toLowerCase() === lower) return headers[k];
+  }
+  return null;
+};
+
+const host = findHeader("host") || "localhost";
+const proto = findHeader("x-forwarded-proto") || "http";
+const url = `${proto}://${host}${req.rawPath || req.path}`;
+
+const rawAuth = findHeader("authorization");
+let auth = null;
+if (rawAuth) {
+  const spaceIdx = rawAuth.indexOf(" ");
+  const scheme = spaceIdx > 0 ? rawAuth.slice(0, spaceIdx) : rawAuth;
+  auth = { scheme, present: true };
+}
+
+let parsedJson = null;
+if (req.body && req.body.trim().length > 0) {
+  try {
+    parsedJson = req.json();
+  } catch (_) {
+    parsedJson = null;
+  }
+}
+
+respond({
+  status: 200,
+  headers: { "Content-Type": "application/json" },
+  body: {
+    url,
+    method: req.method,
+    path: req.path,
+    args: req.query || {},
+    params: req.params || {},
+    headers,
+    auth,
+    data: req.body || "",
+    json: parsedJson,
+    clientIp: req.clientIp || null
+  }
+});"""
+
+[routes.response.headers]
+Content-Type = "application/json"
+
+[[routes]]
+id = "a806551e-2ff7-4ec8-a145-468619bcc8e5"
+name = "POST /items"
+enabled = true
+priority = 0
+stop_processing = true
+
+[routes.rule]
+methods = ["POST"]
+query = []
+headers = []
+
+[routes.rule.path]
+type = "exact"
+value = "/items"
+
+[routes.response]
+mode = "static"
+status = 201
+body = '{"created":true}'
+script = ""
+
+[routes.response.headers]

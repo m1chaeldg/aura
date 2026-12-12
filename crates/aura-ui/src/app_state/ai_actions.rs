@@ -37,49 +37,90 @@ impl AuraAppState {
         let mut snap = AiContextSnapshot::default();
 
         if let Some(tab) = self.tabs.get(self.active_tab_index) {
-            let req = &tab.request;
-            snap.request_name = Some(req.name.clone());
-            snap.method = Some(req.method.as_str().to_string());
-            snap.url = Some(req.url.clone());
-            snap.headers = req
-                .headers
-                .iter()
-                .filter(|r| r.enabled && !r.key.trim().is_empty())
-                .map(|r| (r.key.clone(), r.value.clone()))
-                .collect();
-            snap.params = req
-                .params
-                .iter()
-                .filter(|r| r.enabled && !r.key.trim().is_empty())
-                .map(|r| (r.key.clone(), r.value.clone()))
-                .collect();
-            snap.body = body_to_option_string(&req.body);
-            if !req.scripts.pre_request.trim().is_empty() {
-                snap.pre_script = Some(req.scripts.pre_request.clone());
-            }
-            if !req.scripts.post_response.trim().is_empty() {
-                snap.post_script = Some(req.scripts.post_response.clone());
-            }
-            if !req.scripts.tests.trim().is_empty() {
-                snap.test_script = Some(req.scripts.tests.clone());
-            }
-            if let Some(ref buf) = tab.spec_buffer {
-                if !buf.trim().is_empty() {
-                    snap.spec = Some(buf.clone());
+            if tab.is_mock_server_tab() {
+                snap.is_mock_tab_active = true;
+                snap.mock_active_profile = Some(self.mock.active_profile.clone());
+                snap.mock_running = self.mock.server_handle.is_some();
+                snap.mock_host_port = Some(self.mock.host_port.clone());
+                snap.mock_rules_summary = self
+                    .mock
+                    .config
+                    .routes
+                    .iter()
+                    .enumerate()
+                    .map(|(i, r)| {
+                        let methods = if r.rule.methods.is_empty() {
+                            "*".to_string()
+                        } else {
+                            r.rule.methods.join(",")
+                        };
+                        format!(
+                            "[{}] {} ({}) {} {} -> {} ({:?})",
+                            i,
+                            r.name,
+                            if r.enabled { "enabled" } else { "disabled" },
+                            methods,
+                            r.rule.path.display_value(),
+                            r.response.status,
+                            r.response.mode
+                        )
+                    })
+                    .collect();
+                snap.mock_selected_rule = self
+                    .mock
+                    .selected_rule_idx
+                    .and_then(|idx| self.mock.config.routes.get(idx))
+                    .and_then(|r| serde_json::to_string_pretty(r).ok());
+                if !self.mock.toml_text.trim().is_empty() {
+                    snap.mock_toml = Some(self.mock.toml_text.clone());
+                } else if let Ok(toml_str) = self.mock.config.to_toml_pretty() {
+                    snap.mock_toml = Some(toml_str);
                 }
-            }
-            if snap.spec.is_none() {
-                snap.spec = Some(aura_parser::request_to_spec(req));
-            }
-
-            if let Some(ref resp) = tab.response {
-                snap.response_status = Some(resp.status);
-                snap.response_headers = resp
+            } else {
+                let req = &tab.request;
+                snap.request_name = Some(req.name.clone());
+                snap.method = Some(req.method.as_str().to_string());
+                snap.url = Some(req.url.clone());
+                snap.headers = req
                     .headers
                     .iter()
-                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .filter(|r| r.enabled && !r.key.trim().is_empty())
+                    .map(|r| (r.key.clone(), r.value.clone()))
                     .collect();
-                snap.response_body = Some(resp.body.clone());
+                snap.params = req
+                    .params
+                    .iter()
+                    .filter(|r| r.enabled && !r.key.trim().is_empty())
+                    .map(|r| (r.key.clone(), r.value.clone()))
+                    .collect();
+                snap.body = body_to_option_string(&req.body);
+                if !req.scripts.pre_request.trim().is_empty() {
+                    snap.pre_script = Some(req.scripts.pre_request.clone());
+                }
+                if !req.scripts.post_response.trim().is_empty() {
+                    snap.post_script = Some(req.scripts.post_response.clone());
+                }
+                if !req.scripts.tests.trim().is_empty() {
+                    snap.test_script = Some(req.scripts.tests.clone());
+                }
+                if let Some(ref buf) = tab.spec_buffer {
+                    if !buf.trim().is_empty() {
+                        snap.spec = Some(buf.clone());
+                    }
+                }
+                if snap.spec.is_none() {
+                    snap.spec = Some(aura_parser::request_to_spec(req));
+                }
+
+                if let Some(ref resp) = tab.response {
+                    snap.response_status = Some(resp.status);
+                    snap.response_headers = resp
+                        .headers
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect();
+                    snap.response_body = Some(resp.body.clone());
+                }
             }
         }
 
@@ -564,21 +605,21 @@ impl AuraAppState {
                 Ok(None)
             }
             AuraAgentAction::UpsertMockRule { rule } => {
-                if let Some(existing) = self
+                let target_idx = if let Some(pos) = self
                     .mock
                     .config
                     .routes
-                    .iter_mut()
-                    .find(|r| r.name == rule.name)
+                    .iter()
+                    .position(|r| r.name == rule.name)
                 {
-                    *existing = rule.clone();
+                    self.mock.config.routes[pos] = rule.clone();
+                    pos
                 } else {
                     self.mock.config.routes.push(rule.clone());
-                }
-                if let Ok(toml_str) = self.mock.config.to_toml_pretty() {
-                    self.mock.toml_text = toml_str;
-                    self.mock.toml_error = None;
-                }
+                    self.mock.config.routes.len() - 1
+                };
+                self.select_mock_rule(Some(target_idx));
+                self.sync_mock_ui_to_toml();
                 Ok(None)
             }
             AuraAgentAction::DeleteMockRule { name_or_index } => {
@@ -595,10 +636,18 @@ impl AuraAppState {
                         return Err(format!("Mock rule '{name_or_index}' not found"));
                     }
                 }
-                if let Ok(toml_str) = self.mock.config.to_toml_pretty() {
-                    self.mock.toml_text = toml_str;
-                    self.mock.toml_error = None;
-                }
+                let next_idx = if self.mock.config.routes.is_empty() {
+                    None
+                } else {
+                    Some(
+                        self.mock
+                            .selected_rule_idx
+                            .unwrap_or(0)
+                            .min(self.mock.config.routes.len() - 1),
+                    )
+                };
+                self.select_mock_rule(next_idx);
+                self.sync_mock_ui_to_toml();
                 Ok(None)
             }
             AuraAgentAction::WriteMockToml { profile, toml } => {
@@ -613,6 +662,17 @@ impl AuraAppState {
                         self.mock.available_profiles.push(prof_name.clone());
                     }
                 }
+                let next_idx = if self.mock.config.routes.is_empty() {
+                    None
+                } else {
+                    Some(
+                        self.mock
+                            .selected_rule_idx
+                            .unwrap_or(0)
+                            .min(self.mock.config.routes.len() - 1),
+                    )
+                };
+                self.select_mock_rule(next_idx);
                 if let Some(col) = self.workspace_store.linked_collections.first() {
                     let mocks_dir = col.root_path.join("mocks");
                     std::fs::create_dir_all(&mocks_dir)

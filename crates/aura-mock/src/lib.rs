@@ -791,6 +791,7 @@ async fn execute_script_response(
         "query": req.query,
         "headers": req.headers,
         "body": req.body,
+        "clientIp": req.client_ip,
     });
     let dataset_json = dataset_opt
         .map(|ds| ds.rows.read().clone())

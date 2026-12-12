@@ -50,6 +50,20 @@ pub struct AiContextSnapshot {
     pub env_name: Option<String>,
     pub env_vars: BTreeMap<String, String>,
     pub available_commands: Vec<(String, String)>,
+    #[serde(default)]
+    pub is_mock_tab_active: bool,
+    #[serde(default)]
+    pub mock_active_profile: Option<String>,
+    #[serde(default)]
+    pub mock_running: bool,
+    #[serde(default)]
+    pub mock_host_port: Option<String>,
+    #[serde(default)]
+    pub mock_rules_summary: Vec<String>,
+    #[serde(default)]
+    pub mock_selected_rule: Option<String>,
+    #[serde(default)]
+    pub mock_toml: Option<String>,
 }
 
 /// Structured action proposed by an AI agent to modify Aura state or run a command.
@@ -448,6 +462,7 @@ pub fn build_system_prompt(custom_prompt: Option<&str>) -> String {
         - Files/Tabs: `create_request` {name, method, url, headers?, params?, body?, content_type?, pre_script?, post_script?, test_script?, assertions?, extractors?, save_path?}, `save_request_as` {path}, `switch_tab` {tab_index?, path?}, `delete_request_file` {path}\n\
         - Environments `.toml`: `upsert_env_variables` {env_name?, variables:[{key,value,is_secret?,enabled?}]}, `write_environment_toml` {name, toml}, `set_active_environment` {name}\n\
         - Mock Rules & Server: `upsert_mock_rule` {rule}, `delete_mock_rule` {name_or_index}, `write_mock_toml` {profile?, toml}, `start_mock_server` {host_port?, passthrough_url?}, `stop_mock_server`\n\
+          `MockRouteRule` JSON shape for `upsert_mock_rule`: `{\"id\":\"...\",\"name\":\"...\",\"enabled\":true,\"priority\":0,\"stop_processing\":true,\"rule\":{\"methods\":[\"GET\"],\"path\":{\"type\":\"exact|pattern|regex\",\"value\":\"/api/...\"}},\"response\":{\"mode\":\"static|template|dataset|script|file\",\"status\":200,\"headers\":{\"Content-Type\":\"application/json\"},\"body\":\"...\",\"script\":\"...\",\"delay_ms\":0}}` (use empty `methods: []` to match any HTTP method; in `script` mode `req` has `method,path,rawPath,params,query,headers,body,clientIp,req.json()` and `respond({status,headers,body})`). When the Mock Server tab is active, edit mock rules/TOML rather than the HTTP request tab.\n\
         - Tools & Git: `import_content` {format:\"curl|openapi|postman|insomnia\", content, collection_name?}, `set_cookie` {domain, name, value, path?}, `clear_cookies` {domain?}, `git_commit` {message, push?}, `run_command` {command_id:\"cmd:...\", reason?}\n\n\
         Keep explanations concise and always ensure JSON in `aura-tool` and `aura-action` blocks is valid.",
     );
@@ -467,7 +482,35 @@ pub fn build_context_prompt(
 ) -> String {
     let mut out = String::new();
 
-    if include_request {
+    if ctx.is_mock_tab_active {
+        let profile = ctx.mock_active_profile.as_deref().unwrap_or("default");
+        let status = if ctx.mock_running { "RUNNING" } else { "STOPPED" };
+        let host_port = ctx.mock_host_port.as_deref().unwrap_or("127.0.0.1:18080");
+        out.push_str(&format!(
+            "### Active Workspace: Mock Server (profile: {profile}, status: {status}, listen: http://{host_port})\n"
+        ));
+        if ctx.mock_rules_summary.is_empty() {
+            out.push_str("Rules: (none)\n");
+        } else {
+            out.push_str("Rules:\n");
+            for line in &ctx.mock_rules_summary {
+                out.push_str(&format!("  - {line}\n"));
+            }
+        }
+        if let Some(selected) = ctx.mock_selected_rule.as_deref() {
+            out.push_str("Selected Mock Rule (JSON):\n```json\n");
+            out.push_str(&truncate_text(selected, 3000));
+            out.push_str("\n```\n");
+        }
+        if let Some(toml) = ctx.mock_toml.as_deref().filter(|s| !s.trim().is_empty()) {
+            out.push_str("Mock Config (.toml):\n```toml\n");
+            out.push_str(&truncate_text(toml, 4000));
+            out.push_str("\n```\n");
+        }
+        out.push('\n');
+    }
+
+    if include_request && !ctx.is_mock_tab_active {
         if let (Some(method), Some(url)) = (&ctx.method, &ctx.url) {
             out.push_str(&format!(
                 "### Active Request{}\n{} {}\n",
@@ -957,9 +1000,16 @@ fn openai_tool_definitions() -> serde_json::Value {
                         "action": {
                             "type": "string",
                             "enum": [
-                                "update_body", "update_pre_script", "update_post_script",
-                                "update_test_script", "update_spec", "update_headers",
-                                "update_params", "create_request", "run_command"
+                                "update_method_url", "update_body", "update_pre_script",
+                                "update_post_script", "update_test_script", "update_spec",
+                                "update_headers", "update_params", "update_path_params",
+                                "update_auth", "update_assertions", "update_extractors",
+                                "create_request", "save_request_as", "switch_tab",
+                                "delete_request_file", "upsert_env_variables",
+                                "write_environment_toml", "set_active_environment",
+                                "upsert_mock_rule", "delete_mock_rule", "write_mock_toml",
+                                "start_mock_server", "stop_mock_server", "import_content",
+                                "set_cookie", "clear_cookies", "git_commit", "run_command"
                             ]
                         },
                         "content": { "type": "string" },
@@ -970,6 +1020,12 @@ fn openai_tool_definitions() -> serde_json::Value {
                         "method": { "type": "string" },
                         "url": { "type": "string" },
                         "body": { "type": "string" },
+                        "rule": { "type": "object" },
+                        "name_or_index": { "type": "string" },
+                        "profile": { "type": "string" },
+                        "toml": { "type": "string" },
+                        "host_port": { "type": "string" },
+                        "passthrough_url": { "type": "string" },
                         "command_id": { "type": "string" },
                         "reason": { "type": "string" }
                     },
@@ -1011,6 +1067,12 @@ fn anthropic_tool_definitions() -> serde_json::Value {
                     "method": { "type": "string" },
                     "url": { "type": "string" },
                     "body": { "type": "string" },
+                    "rule": { "type": "object" },
+                    "name_or_index": { "type": "string" },
+                    "profile": { "type": "string" },
+                    "toml": { "type": "string" },
+                    "host_port": { "type": "string" },
+                    "passthrough_url": { "type": "string" },
                     "command_id": { "type": "string" },
                     "reason": { "type": "string" }
                 },
