@@ -355,20 +355,51 @@ impl AuraAppState {
             });
         }
 
-        for col in &self.workspace_store.collections {
+        for col in self
+            .collections
+            .iter()
+            .chain(self.workspace_store.collections.iter())
+        {
+            let col_cfg = ParentScopeConfig {
+                auth: (!matches!(col.auth, aura_core::model::AuthConfig::None))
+                    .then(|| col.auth.clone()),
+                variables: col.variables.clone(),
+                ..Default::default()
+            };
+            let base_ancestors = vec![(
+                SettingSource::Collection(col.name.clone()),
+                col_cfg,
+            )];
+
             for r in &col.requests {
                 if seen_ids.insert(r.id.clone()) {
+                    let ancestor_refs: Vec<(SettingSource, &ParentScopeConfig)> = base_ancestors
+                        .iter()
+                        .map(|(src, cfg)| (src.clone(), cfg))
+                        .collect();
+                    let (resolved, _) = AuraRequest::resolve_with_ancestors(
+                        r,
+                        &ancestor_refs,
+                        &self.global_request_settings,
+                    );
+                    let path = if col.name.is_empty() {
+                        resolved.name.clone()
+                    } else {
+                        format!("{}/{}", col.name, resolved.name)
+                    };
                     entries.push(aura_engine::RunnableRequestEntry {
-                        id: r.id.clone(),
-                        name: r.name.clone(),
-                        path: r.name.clone(),
-                        request: r.clone(),
+                        id: resolved.id.clone(),
+                        name: resolved.name.clone(),
+                        path,
+                        request: resolved,
                     });
                 }
             }
             fn push_folder_reqs(
                 folder: &aura_core::model::Folder,
                 prefix: &str,
+                ancestors: &[(SettingSource, ParentScopeConfig)],
+                global_settings: &aura_core::model::GlobalRequestSettings,
                 seen_ids: &mut std::collections::HashSet<String>,
                 entries: &mut Vec<aura_engine::RunnableRequestEntry>,
             ) {
@@ -377,22 +408,51 @@ impl AuraAppState {
                 } else {
                     format!("{prefix}/{}", folder.name)
                 };
+                let mut next_ancestors = ancestors.to_vec();
+                next_ancestors.push((
+                    SettingSource::Folder(folder.name.clone()),
+                    ParentScopeConfig {
+                        auth: (!matches!(folder.auth, aura_core::model::AuthConfig::None))
+                            .then(|| folder.auth.clone()),
+                        ..Default::default()
+                    },
+                ));
+                let ancestor_refs: Vec<(SettingSource, &ParentScopeConfig)> = next_ancestors
+                    .iter()
+                    .map(|(src, cfg)| (src.clone(), cfg))
+                    .collect();
                 for r in &folder.requests {
                     if seen_ids.insert(r.id.clone()) {
+                        let (resolved, _) =
+                            AuraRequest::resolve_with_ancestors(r, &ancestor_refs, global_settings);
                         entries.push(aura_engine::RunnableRequestEntry {
-                            id: r.id.clone(),
-                            name: r.name.clone(),
-                            path: format!("{dir}/{}", r.name),
-                            request: r.clone(),
+                            id: resolved.id.clone(),
+                            name: resolved.name.clone(),
+                            path: format!("{dir}/{}", resolved.name),
+                            request: resolved,
                         });
                     }
                 }
                 for sub in &folder.subfolders {
-                    push_folder_reqs(sub, &dir, seen_ids, entries);
+                    push_folder_reqs(
+                        sub,
+                        &dir,
+                        &next_ancestors,
+                        global_settings,
+                        seen_ids,
+                        entries,
+                    );
                 }
             }
             for folder in &col.folders {
-                push_folder_reqs(folder, "", &mut seen_ids, &mut entries);
+                push_folder_reqs(
+                    folder,
+                    &col.name,
+                    &base_ancestors,
+                    &self.global_request_settings,
+                    &mut seen_ids,
+                    &mut entries,
+                );
             }
         }
 
@@ -423,10 +483,23 @@ impl AuraAppState {
                         ..
                     } => {
                         if !seen_paths.contains(path) {
+                            let clean_name = std::path::Path::new(name)
+                                .extension()
+                                .and_then(|e| e.to_str())
+                                .filter(|e| {
+                                    e.eq_ignore_ascii_case("aura") || e.eq_ignore_ascii_case("toml")
+                                })
+                                .and_then(|_| {
+                                    std::path::Path::new(name)
+                                        .file_stem()
+                                        .and_then(|s| s.to_str())
+                                })
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or(name.as_str());
                             let rel = if prefix.is_empty() {
-                                name.clone()
+                                clean_name.to_string()
                             } else {
-                                format!("{prefix}/{name}")
+                                format!("{prefix}/{clean_name}")
                             };
                             out.push((path.clone(), rel));
                         }

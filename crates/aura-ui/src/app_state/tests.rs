@@ -839,3 +839,81 @@ fn test_file_dialog_single_instance_guard() {
     assert!(state.try_acquire_file_dialog());
     assert!(state.is_file_dialog_open);
 }
+
+#[test]
+fn test_collect_runnable_seed_data_includes_loaded_collections_and_clean_disk_paths() {
+    let mut state = AuraAppState::new();
+
+    let mut top_req = AuraRequest::new("Health", HttpMethod::GET, "https://example.com/health");
+    top_req.settings.inherit_auth = true;
+
+    let mut folder_req = AuraRequest::new("Get Token", HttpMethod::POST, "https://example.com/token");
+    folder_req.settings.inherit_auth = true;
+
+    let mut col_vars = std::collections::HashMap::new();
+    col_vars.insert("base".to_string(), "https://example.com".to_string());
+
+    let col = aura_core::model::Collection {
+        id: "col-demo".to_string(),
+        name: "Demo".to_string(),
+        auth: aura_core::model::AuthConfig::Bearer {
+            token: "col-secret".to_string(),
+        },
+        variables: col_vars,
+        requests: vec![top_req],
+        folders: vec![aura_core::model::Folder {
+            id: "folder-auth".to_string(),
+            name: "Auth".to_string(),
+            auth: aura_core::model::AuthConfig::None,
+            requests: vec![folder_req],
+            subfolders: Vec::new(),
+        }],
+    };
+    state.apply_loaded_collections(vec![col]);
+
+    state.workspace_store.tree = vec![crate::stores::workspace_store::WorkspaceTreeNode::Folder {
+        name: "Auth".to_string(),
+        path: PathBuf::from("Auth"),
+        is_expanded: true,
+        children: vec![crate::stores::workspace_store::WorkspaceTreeNode::Request {
+            name: "Refresh.aura".to_string(),
+            path: PathBuf::from("Auth/Refresh.aura"),
+            method: HttpMethod::POST,
+        }],
+    }];
+
+    let (entries, disk_paths, _, _) = state.collect_runnable_seed_data();
+
+    let health = entries
+        .iter()
+        .find(|e| e.name == "Health")
+        .expect("Health request from loaded collection should be collected");
+    assert_eq!(health.path, "Demo/Health");
+    assert_eq!(
+        health.request.auth,
+        aura_core::model::AuthConfig::Bearer {
+            token: "col-secret".to_string(),
+        }
+    );
+    assert_eq!(
+        health.request.variables.get("base").map(String::as_str),
+        Some("https://example.com")
+    );
+
+    let token = entries
+        .iter()
+        .find(|e| e.name == "Get Token")
+        .expect("Folder request from loaded collection should be collected");
+    assert_eq!(token.path, "Demo/Auth/Get Token");
+    assert_eq!(
+        token.request.auth,
+        aura_core::model::AuthConfig::Bearer {
+            token: "col-secret".to_string(),
+        }
+    );
+
+    assert_eq!(
+        disk_paths,
+        vec![(PathBuf::from("Auth/Refresh.aura"), "Auth/Refresh".to_string())]
+    );
+}

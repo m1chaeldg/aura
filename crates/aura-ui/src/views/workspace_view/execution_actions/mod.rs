@@ -113,7 +113,9 @@ impl AuraWorkspaceView {
                             let mut loaded = Vec::new();
                             for (path, rel_path) in disk_paths {
                                 if let Ok(content) = std::fs::read_to_string(&path) {
-                                    if let Ok(raw_req) = aura_sync::toml_to_request(&content, None) {
+                                    if let Ok(raw_req) = aura_sync::toml_to_request(&content, None)
+                                        .or_else(|_| aura_parser::parse_request(&content))
+                                    {
                                         let resolved = if let Some(ref root) = workspace_root {
                                             aura_engine::runner::resolve_request_with_disk_scopes(
                                                 root,
