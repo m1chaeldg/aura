@@ -18,6 +18,9 @@ impl AuraWorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.state.is_file_dialog_open {
+            return true;
+        }
         let keystroke = &event.keystroke;
         let mods = keystroke.modifiers;
         let ctrl_or_cmd = if cfg!(target_os = "macos") {

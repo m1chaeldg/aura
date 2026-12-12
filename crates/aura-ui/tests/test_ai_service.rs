@@ -256,3 +256,148 @@ fn test_app_state_apply_agent_actions_and_context_snapshot() {
         .unwrap();
     assert_eq!(cmd.as_deref(), Some("cmd:save_request"));
 }
+
+#[test]
+fn test_parse_and_execute_read_tools() {
+    use aura_core::mock::MockRouteRule;
+    use aura_core::model::{AuraRequest, HttpMethod};
+    use aura_ui::services::{
+        execute_read_tool, parse_tool_calls, AiReadOnlyContext, AiTabSummary, AiToolCall,
+    };
+
+    let raw = r#"Let me inspect the mock rules and validate the spec.
+```aura-tool
+{"tool": "list_mock_rules", "args": {}}
+```
+```aura-tool
+[
+  {"tool": "validate_aura_spec", "args": {"spec": "[meta]\nname = \"Ping\"\n[http]\nmethod = \"GET\"\nurl = \"https://example.com/ping\"\n"}},
+  {"tool": "list_commands", "args": {}}
+]
+```"#;
+
+    let (cleaned, calls) = parse_tool_calls(raw);
+    assert!(!cleaned.contains("aura-tool"));
+    assert_eq!(calls.len(), 3);
+
+    let mut ctx = AiReadOnlyContext::default();
+    let req = AuraRequest::new("Ping", HttpMethod::GET, "https://example.com/ping");
+    ctx.active_request = Some(req.clone());
+    ctx.open_tabs.push(AiTabSummary {
+        index: 0,
+        name: "Ping".to_string(),
+        method: "GET".to_string(),
+        url: "https://example.com/ping".to_string(),
+        file_path: None,
+        request: req,
+    });
+    ctx.mock_config
+        .routes
+        .push(MockRouteRule::simple("GET", "/users", 200, "{\"ok\":true}"));
+    ctx.available_commands
+        .push(("cmd:mock_server".to_string(), "Open Mock Server".to_string()));
+
+    let (out, trace) = execute_read_tool(&ctx, &calls[0]);
+    assert!(trace.success);
+    assert!(out.contains("/users"));
+
+    let (out_val, trace_val) = execute_read_tool(&ctx, &calls[1]);
+    assert!(trace_val.success);
+    assert!(out_val.contains("Valid .aura spec"));
+
+    let (out_cmd, trace_cmd) = execute_read_tool(&ctx, &calls[2]);
+    assert!(trace_cmd.success);
+    assert!(out_cmd.contains("cmd:mock_server"));
+
+    let (out_cg, trace_cg) = execute_read_tool(
+        &ctx,
+        &AiToolCall {
+            tool: "generate_codegen".to_string(),
+            args: serde_json::json!({"language": "curl"}),
+        },
+    );
+    assert!(trace_cg.success);
+    assert!(out_cg.contains("curl"));
+}
+
+#[test]
+fn test_expanded_agent_actions_and_confirmation_tiers() {
+    use aura_core::mock::MockRouteRule;
+    use aura_core::model::{AuthConfig, HttpMethod};
+    use aura_ui::app_state::AuraAppState;
+    use aura_ui::services::ai_service::KeyValuePair;
+
+    assert!(!AuraAgentAction::UpdateMethodUrl {
+        method: "PUT".to_string(),
+        url: "https://api.example.com/v1/items".to_string(),
+    }
+    .requires_explicit_confirmation());
+    assert!(AuraAgentAction::DeleteRequestFile {
+        path: "foo.aura".to_string()
+    }
+    .requires_explicit_confirmation());
+    assert!(AuraAgentAction::StartMockServer {
+        host_port: None,
+        passthrough_url: None
+    }
+    .requires_explicit_confirmation());
+    assert!(AuraAgentAction::GitCommit {
+        message: "msg".to_string(),
+        push: false
+    }
+    .requires_explicit_confirmation());
+
+    let mut state = AuraAppState::default();
+    state.new_request();
+    state
+        .apply_agent_action(&AuraAgentAction::UpdateMethodUrl {
+            method: "PATCH".to_string(),
+            url: "https://api.example.com/users/1".to_string(),
+        })
+        .unwrap();
+    state
+        .apply_agent_action(&AuraAgentAction::UpdateAuth {
+            auth: AuthConfig::Bearer {
+                token: "{{TOKEN}}".to_string(),
+            },
+        })
+        .unwrap();
+    state
+        .apply_agent_action(&AuraAgentAction::UpdateAssertions {
+            assertions: vec![KeyValuePair {
+                key: "res.status".to_string(),
+                value: "eq 200".to_string(),
+            }],
+        })
+        .unwrap();
+    state
+        .apply_agent_action(&AuraAgentAction::UpdateExtractors {
+            extractors: vec![KeyValuePair {
+                key: "user_id".to_string(),
+                value: "jsonpath $.id".to_string(),
+            }],
+        })
+        .unwrap();
+    state
+        .apply_agent_action(&AuraAgentAction::UpsertMockRule {
+            rule: MockRouteRule::simple("GET", "/health", 200, "{\"status\":\"ok\"}"),
+        })
+        .unwrap();
+    state
+        .apply_agent_action(&AuraAgentAction::SetCookie {
+            domain: "example.com".to_string(),
+            name: "sid".to_string(),
+            value: "abc".to_string(),
+            path: None,
+        })
+        .unwrap();
+
+    let tab = &state.tabs[state.active_tab_index];
+    assert_eq!(tab.request.method, HttpMethod::PATCH);
+    assert_eq!(tab.request.url, "https://api.example.com/users/1");
+    assert!(matches!(tab.request.auth, AuthConfig::Bearer { .. }));
+    assert_eq!(tab.request.scripts.assertions.len(), 1);
+    assert_eq!(tab.request.extractors.len(), 1);
+    assert_eq!(state.mock.config.routes.len(), 1);
+    assert_eq!(state.cookie_jar.cookies.len(), 1);
+}

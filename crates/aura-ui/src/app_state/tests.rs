@@ -819,3 +819,23 @@ fn test_apply_loaded_collections_deduplicates_by_id() {
     assert_eq!(state.apply_loaded_collections(vec![col.clone(), col]), 1);
     assert_eq!(state.collections.len(), 1);
 }
+
+#[test]
+fn test_file_dialog_single_instance_guard() {
+    let mut state = AuraAppState::new();
+    assert!(!state.is_file_dialog_open);
+
+    // First acquisition succeeds
+    assert!(state.try_acquire_file_dialog());
+    assert!(state.is_file_dialog_open);
+
+    // Second acquisition while open is rejected
+    assert!(!state.try_acquire_file_dialog());
+    assert!(state.is_file_dialog_open);
+
+    // Releasing allows a subsequent dialog to open
+    state.release_file_dialog();
+    assert!(!state.is_file_dialog_open);
+    assert!(state.try_acquire_file_dialog());
+    assert!(state.is_file_dialog_open);
+}

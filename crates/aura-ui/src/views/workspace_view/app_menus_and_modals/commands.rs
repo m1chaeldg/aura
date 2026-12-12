@@ -98,19 +98,19 @@ impl AuraWorkspaceView {
                 }
             },
             "cmd:open_workspace_file" => {
-                Self::spawn_open_workspace_manifest_picker(cx);
+                self.spawn_open_workspace_manifest_picker(cx);
             }
             "cmd:save_workspace_as" => {
-                Self::spawn_save_workspace_as_picker(cx);
+                self.spawn_save_workspace_as_picker(cx);
             }
             "cmd:open_workspace" => {
-                Self::spawn_open_workspace_picker(cx);
+                self.spawn_open_workspace_picker(cx);
             }
             "cmd:add_collection" => {
-                Self::spawn_add_collection_picker(cx);
+                self.spawn_add_collection_picker(cx);
             }
             "cmd:create_collection" => {
-                Self::spawn_create_collection_picker(cx);
+                self.spawn_create_collection_picker(cx);
             }
             "cmd:new_environment" => {
                 self.state.open_new_environment_editor();

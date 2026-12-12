@@ -42,27 +42,86 @@ impl WorkspaceService {
         self.suppression_tokens.lock().remove(path)
     }
 
+    /// Builder for a native folder picker dialog.
+    pub fn folder_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+    }
+
+    /// Builder for a native workspace manifest file picker dialog.
+    pub fn workspace_file_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new().add_filter("Aura Workspace", &["json"])
+    }
+
+    /// Builder for a native save-file picker dialog for saving a workspace manifest.
+    pub fn save_workspace_file_dialog(default_name: &str) -> rfd::AsyncFileDialog {
+        let filename = aura_sync::workspace_manifest_filename(default_name);
+        rfd::AsyncFileDialog::new()
+            .set_file_name(&filename)
+            .add_filter("Aura Workspace", &["json"])
+    }
+
+    /// Builder for a native CSV / JSON data feeder file picker dialog.
+    pub fn data_file_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+            .add_filter("Data Files (CSV, JSON)", &["csv", "tsv", "json", "ndjson"])
+    }
+
+    /// Builder for a native file picker dialog for any file.
+    pub fn any_file_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+    }
+
+    /// Builder for a native save-file picker dialog for exporting load test reports.
+    pub fn save_report_file_dialog(default_name: &str, ext: &str) -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+            .set_file_name(default_name)
+            .add_filter("Report", &[ext])
+    }
+
+    /// Builder for a native WSDL specification file picker dialog.
+    pub fn wsdl_file_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+            .set_title("Open WSDL Specification")
+            .add_filter("WSDL / XML", &["wsdl", "xml"])
+    }
+
+    /// Builder for a native Bruno collection folder picker dialog.
+    pub fn bruno_folder_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new().set_title("Open Bruno Collection Folder")
+    }
+
+    /// Builder for a native API collection/request import file picker dialog.
+    pub fn import_file_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+            .set_title("Open Postman, Insomnia, Bruno, or cURL File")
+            .add_filter(
+                "API Collections & Requests",
+                &["json", "bru", "yml", "yaml", "txt", "sh"],
+            )
+    }
+
+    /// Builder for a native `.proto` schema file picker dialog.
+    pub fn proto_file_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+            .set_title("Load .proto Schema")
+            .add_filter("Protocol Buffers", &["proto"])
+    }
+
     /// Native folder picker dialog.
     pub async fn pick_folder() -> Option<PathBuf> {
-        let handle = rfd::AsyncFileDialog::new().pick_folder().await;
+        let handle = Self::folder_dialog().pick_folder().await;
         handle.map(|h| h.path().to_path_buf())
     }
 
     /// Native workspace manifest file picker dialog.
     pub async fn pick_workspace_file() -> Option<PathBuf> {
-        let handle = rfd::AsyncFileDialog::new()
-            .add_filter("Aura Workspace", &["json"])
-            .pick_file()
-            .await;
+        let handle = Self::workspace_file_dialog().pick_file().await;
         handle.map(|h| h.path().to_path_buf())
     }
 
     /// Native save-file picker dialog for saving a workspace manifest anywhere on disk.
     pub async fn pick_save_workspace_file(default_name: &str) -> Option<PathBuf> {
-        let filename = aura_sync::workspace_manifest_filename(default_name);
-        let handle = rfd::AsyncFileDialog::new()
-            .set_file_name(&filename)
-            .add_filter("Aura Workspace", &["json"])
+        let handle = Self::save_workspace_file_dialog(default_name)
             .save_file()
             .await;
         handle.map(|h| h.path().to_path_buf())
@@ -70,24 +129,19 @@ impl WorkspaceService {
 
     /// Native CSV / JSON data feeder file picker dialog.
     pub async fn pick_data_file() -> Option<PathBuf> {
-        let handle = rfd::AsyncFileDialog::new()
-            .add_filter("Data Files (CSV, JSON)", &["csv", "tsv", "json", "ndjson"])
-            .pick_file()
-            .await;
+        let handle = Self::data_file_dialog().pick_file().await;
         handle.map(|h| h.path().to_path_buf())
     }
 
     /// Native file picker dialog for any file (e.g. mock binary/file responses).
     pub async fn pick_any_file() -> Option<PathBuf> {
-        let handle = rfd::AsyncFileDialog::new().pick_file().await;
+        let handle = Self::any_file_dialog().pick_file().await;
         handle.map(|h| h.path().to_path_buf())
     }
 
     /// Native save-file picker dialog for exporting load test telemetry / HTML reports.
     pub async fn pick_save_report_file(default_name: &str, ext: &str) -> Option<PathBuf> {
-        let handle = rfd::AsyncFileDialog::new()
-            .set_file_name(default_name)
-            .add_filter("Report", &[ext])
+        let handle = Self::save_report_file_dialog(default_name, ext)
             .save_file()
             .await;
         handle.map(|h| h.path().to_path_buf())

@@ -87,44 +87,46 @@ impl AuraWorkspaceView {
                 let Some(tab_id) = self.state.active_tab().map(|t| t.id.clone()) else {
                     return;
                 };
-                cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-                    let mut cx = cx.clone();
-                    async move {
-                        let handle = rfd::AsyncFileDialog::new()
-                            .set_title("Load .proto Schema")
-                            .add_filter("Protocol Buffers", &["proto"])
-                            .pick_file()
-                            .await;
-                        if let Some(file) = handle {
-                            let path = file.path().to_path_buf();
-                            if let Ok(content) = tokio::fs::read_to_string(&path).await {
-                                let parsed = aura_core::grpc::parse_proto_file(&content);
-                                let _ = this.update(&mut cx, |this, cx| {
-                                    match parsed {
-                                        Ok(schema) => {
-                                            let svc_count = schema.services.len();
-                                            this.state.apply_proto_schema(
-                                                &tab_id,
-                                                Some(path.to_string_lossy().to_string()),
-                                                Some(content),
-                                                schema,
-                                            );
-                                            this.state.status_message = Some(format!(
-                                                "Loaded .proto schema ({svc_count} services)"
-                                            ));
+                self.spawn_modal_file_dialog(
+                    crate::services::WorkspaceService::proto_file_dialog(),
+                    cx,
+                    |d| async move { d.pick_file().await.map(|h| h.path().to_path_buf()) },
+                    move |_this, path, cx| {
+                        let Some(path) = path else {
+                            return;
+                        };
+                        cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                            let mut cx = cx.clone();
+                            async move {
+                                if let Ok(content) = tokio::fs::read_to_string(&path).await {
+                                    let parsed = aura_core::grpc::parse_proto_file(&content);
+                                    let _ = this.update(&mut cx, |this, cx| {
+                                        match parsed {
+                                            Ok(schema) => {
+                                                let svc_count = schema.services.len();
+                                                this.state.apply_proto_schema(
+                                                    &tab_id,
+                                                    Some(path.to_string_lossy().to_string()),
+                                                    Some(content),
+                                                    schema,
+                                                );
+                                                this.state.status_message = Some(format!(
+                                                    "Loaded .proto schema ({svc_count} services)"
+                                                ));
+                                            }
+                                            Err(e) => {
+                                                this.state.status_message =
+                                                    Some(format!("Failed to parse .proto: {e}"));
+                                            }
                                         }
-                                        Err(e) => {
-                                            this.state.status_message =
-                                                Some(format!("Failed to parse .proto: {e}"));
-                                        }
-                                    }
-                                    cx.notify();
-                                });
+                                        cx.notify();
+                                    });
+                                }
                             }
-                        }
-                    }
-                })
-                .detach();
+                        })
+                        .detach();
+                    },
+                );
             }
             RequestEditorAction::ReflectGrpcServices => {
                 let Some(tab) = self.state.active_tab().cloned() else {

@@ -142,8 +142,8 @@ impl AuraWorkspaceView {
                             .ghost()
                             .rounded(ButtonRounded::Medium)
                             .tooltip("Open workspace folder")
-                            .on_click(cx.listener(|_this, _, _window, cx| {
-                                Self::spawn_open_workspace_picker(cx);
+                            .on_click(cx.listener(|this, _, _window, cx| {
+                                this.spawn_open_workspace_picker(cx);
                             })),
                     )
                     .child(self.render_git_toolbar_button(cx))

@@ -43,6 +43,7 @@ pub struct AuraWorkspaceView {
     pub state: AuraAppState,
     pub inputs: InputRegistry,
     pub focus_handle: Option<FocusHandle>,
+    pub window_handle: Option<AnyWindowHandle>,
     #[allow(dead_code)]
     watcher_cancel: Option<tokio_util::sync::CancellationToken>,
     pub auto_save_seq: u64,
@@ -71,6 +72,7 @@ impl AuraWorkspaceView {
             state: AuraAppState::new(),
             inputs: InputRegistry::new(),
             focus_handle: Some(cx.focus_handle()),
+            window_handle: None,
             watcher_cancel: None,
             auto_save_seq: 0,
             sidebar_tree_state: cx.new(|cx| TreeState::new(cx)),
@@ -304,6 +306,7 @@ impl Default for AuraWorkspaceView {
             state: AuraAppState::new(),
             inputs: InputRegistry::new(),
             focus_handle: None,
+            window_handle: None,
             watcher_cancel: None,
             auto_save_seq: 0,
             sidebar_tree_state: unreachable!(
@@ -321,6 +324,7 @@ impl Default for AuraWorkspaceView {
 
 impl Render for AuraWorkspaceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.window_handle = Some(window.window_handle());
         self.sync_inputs(window, cx);
         let active_tab = self.state.tabs.get(self.state.active_tab_index);
         let active_title = active_tab
@@ -428,6 +432,9 @@ impl Render for AuraWorkspaceView {
         })
         .when_some(self.state.editor_dialog.clone(), |el, dialog| {
             el.child(Self::render_editor_dialog(&dialog, &self.inputs, cx))
+        })
+        .when(self.state.is_file_dialog_open, |el| {
+            el.child(Self::render_file_dialog_backdrop())
         })
     }
 }

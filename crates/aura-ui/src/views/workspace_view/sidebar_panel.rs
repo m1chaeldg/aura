@@ -34,8 +34,8 @@ impl AuraWorkspaceView {
             |this, _window, cx| {
                 this.spawn_create_new_request(cx);
             },
-            |_this, _window, cx| {
-                Self::spawn_add_collection_picker(cx);
+            |this, _window, cx| {
+                this.spawn_add_collection_picker(cx);
             },
             |this, folder_path, _window, cx| {
                 this.state

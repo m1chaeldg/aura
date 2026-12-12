@@ -227,6 +227,8 @@ pub struct AuraAppState {
     #[serde(skip)]
     pub is_oauth2_in_flight: bool,
     #[serde(skip)]
+    pub is_file_dialog_open: bool,
+    #[serde(skip)]
     pub is_security_vault_modal_open: bool,
     #[serde(skip)]
     pub is_cookie_modal_open: bool,
@@ -569,6 +571,7 @@ impl Default for AuraAppState {
             interceptor_manager: aura_core::interceptor::InterceptorManager::default(),
             capture_proxy_handle: None,
             is_oauth2_in_flight: false,
+            is_file_dialog_open: false,
             is_security_vault_modal_open: false,
             is_cookie_modal_open: false,
             open_top_menu: None,
@@ -964,5 +967,20 @@ impl AuraAppState {
 
     pub fn blur_active_input(&mut self) {
         self.active_input_target = None;
+    }
+
+    /// Acquires the single-instance lock for opening a native file/folder dialog.
+    /// Returns `false` if a dialog is already open.
+    pub fn try_acquire_file_dialog(&mut self) -> bool {
+        if self.is_file_dialog_open {
+            return false;
+        }
+        self.is_file_dialog_open = true;
+        true
+    }
+
+    /// Releases the single-instance file/folder dialog lock.
+    pub fn release_file_dialog(&mut self) {
+        self.is_file_dialog_open = false;
     }
 }

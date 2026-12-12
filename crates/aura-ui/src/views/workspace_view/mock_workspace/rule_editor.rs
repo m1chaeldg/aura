@@ -896,21 +896,20 @@ impl AuraWorkspaceView {
                             .small()
                             .outline()
                             .rounded(ButtonRounded::Small)
-                            .on_click(cx.listener(move |_this, _, _, cx| {
-                                cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-                                    let mut cx = cx.clone();
-                                    async move {
-                                        if let Some(path) = WorkspaceService::pick_any_file().await {
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.spawn_modal_file_dialog(
+                                    WorkspaceService::any_file_dialog(),
+                                    cx,
+                                    |d| async move {
+                                        d.pick_file().await.map(|h| h.path().to_path_buf())
+                                    },
+                                    move |this, path, _cx| {
+                                        if let Some(path) = path {
                                             let path_str = path.to_string_lossy().to_string();
-                                            let _ = this.update(&mut cx, |this, cx| {
-                                                this.state
-                                                    .set_mock_rule_file_path(rule_idx, path_str);
-                                                cx.notify();
-                                            });
+                                            this.state.set_mock_rule_file_path(rule_idx, path_str);
                                         }
-                                    }
-                                })
-                                .detach();
+                                    },
+                                );
                             })),
                     ),
             )
@@ -1069,29 +1068,26 @@ impl AuraWorkspaceView {
                                         .small()
                                         .outline()
                                         .rounded(ButtonRounded::Small)
-                                        .on_click(cx.listener(move |_this, _, _, cx| {
-                                            cx.spawn(
-                                                move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-                                                    let mut cx = cx.clone();
-                                                    async move {
-                                                        if let Some(path) =
-                                                            WorkspaceService::pick_any_file().await
-                                                        {
-                                                            let path_str =
-                                                                path.to_string_lossy().to_string();
-                                                            let _ = this.update(&mut cx, |this, cx| {
-                                                                this.state
-                                                                    .set_mock_rule_dataset_file_path(
-                                                                        rule_idx,
-                                                                        path_str,
-                                                                    );
-                                                                cx.notify();
-                                                            });
-                                                        }
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.spawn_modal_file_dialog(
+                                                WorkspaceService::any_file_dialog(),
+                                                cx,
+                                                |d| async move {
+                                                    d.pick_file()
+                                                        .await
+                                                        .map(|h| h.path().to_path_buf())
+                                                },
+                                                move |this, path, _cx| {
+                                                    if let Some(path) = path {
+                                                        let path_str =
+                                                            path.to_string_lossy().to_string();
+                                                        this.state
+                                                            .set_mock_rule_dataset_file_path(
+                                                                rule_idx, path_str,
+                                                            );
                                                     }
                                                 },
-                                            )
-                                            .detach();
+                                            );
                                         })),
                                 ),
                         )
