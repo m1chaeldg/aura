@@ -175,6 +175,12 @@ impl AuraWorkspaceView {
             InputKey::SettingsSearch => {
                 self.state.settings_search_query = val;
             }
+            InputKey::GlobalProxyHost => {
+                self.state.set_global_proxy_host(val);
+            }
+            InputKey::GlobalProxyPort => {
+                self.state.set_global_proxy_port(val);
+            }
             InputKey::GlobalProxyHttpUrl => {
                 self.state.set_global_proxy_http_url(val);
             }

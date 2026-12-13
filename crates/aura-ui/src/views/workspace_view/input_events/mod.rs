@@ -99,6 +99,9 @@ impl AuraWorkspaceView {
                 } else if matches!(key, InputKey::EnvCode) {
                     self.state.update_environment_code_buffer(val);
                     cx.notify();
+                } else if matches!(key, InputKey::GlobalProxyBypass) {
+                    self.state.set_global_proxy_bypass_rules(&val);
+                    cx.notify();
                 }
             }
             InputEvent::Focus => {

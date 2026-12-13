@@ -3,7 +3,7 @@ use crate::input_registry::InputKey;
 use crate::keybindings::KeybindingPreset;
 use crate::preferences::UpdateCheckFrequency;
 use crate::services::{CURRENT_VERSION, GITHUB_REPO};
-use crate::theme::icon;
+use crate::theme::{icon, subtle_surface};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::assets::IconName;
@@ -153,6 +153,7 @@ impl AuraWorkspaceView {
         cx: &mut Context<Self>,
     ) -> Div {
         let active_preset = self.state.keybinding_preset;
+        let surface = subtle_surface(cx);
         let mut row = h_flex().flex_wrap().gap_1p5();
         for (idx, preset) in KeybindingPreset::ALL.iter().copied().enumerate() {
             let is_sel = active_preset == preset;
@@ -171,8 +172,13 @@ impl AuraWorkspaceView {
             row = row.child(if is_sel { btn.primary() } else { btn.outline() });
         }
 
-        el.child(
+        let categories = ["Request & Tabs", "Layout & Views", "Sidebar & Items"];
+        let all_actions = active_preset.all_shortcuts();
+
+        let mut container = el.child(
             v_flex()
+                .w_full()
+                .min_w_0()
                 .gap_2()
                 .p_3()
                 .rounded(radius)
@@ -192,7 +198,92 @@ impl AuraWorkspaceView {
                         .child("Choose a keyboard shortcut preset matching your preferred editor or API client."),
                 )
                 .child(row),
-        )
+        );
+
+        for cat_name in categories {
+            let cat_actions: Vec<_> = all_actions
+                .iter()
+                .filter(|(action, _)| action.category() == cat_name)
+                .map(|(action, _)| *action)
+                .collect();
+
+            if cat_actions.is_empty() {
+                continue;
+            }
+
+            container = container.child(
+                v_flex()
+                    .w_full()
+                    .min_w_0()
+                    .gap_2()
+                    .p_3()
+                    .rounded(radius)
+                    .border_1()
+                    .border_color(border)
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(fg)
+                            .child(cat_name),
+                    )
+                    .children(cat_actions.into_iter().map(|action| {
+                        let shortcut = active_preset.display_shortcut(action);
+                        let keys: Vec<String> =
+                            shortcut.split('+').map(|k| k.trim().to_string()).collect();
+
+                        h_flex()
+                            .w_full()
+                            .justify_between()
+                            .items_center()
+                            .gap_3()
+                            .px_2p5()
+                            .py_1p5()
+                            .rounded(radius)
+                            .bg(surface)
+                            .border_1()
+                            .border_color(border)
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap_0p5()
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(fg)
+                                            .child(action.title()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(action.description()),
+                                    ),
+                            )
+                            .child(
+                                h_flex().flex_shrink_0().gap_1().items_center().children(
+                                    keys.into_iter().map(|k| {
+                                        div()
+                                            .px_1p5()
+                                            .py_0p5()
+                                            .rounded(px(4.0))
+                                            .bg(cx.theme().background)
+                                            .border_1()
+                                            .border_color(border)
+                                            .font_family("monospace")
+                                            .text_xs()
+                                            .text_color(fg)
+                                            .child(k)
+                                    }),
+                                ),
+                            )
+                    })),
+            );
+        }
+
+        container
     }
 
     pub(super) fn render_updates_settings_section(

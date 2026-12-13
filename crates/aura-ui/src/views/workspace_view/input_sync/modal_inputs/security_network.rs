@@ -189,11 +189,30 @@ impl AuraWorkspaceView {
                 && (self.state.settings_category == crate::app_state::SettingsCategory::Proxy
                     || settings_searching))
         {
-            let gproxy_bypass = self.state.global_proxy.bypass_list.join(", ");
+            let gproxy_bypass = self.state.global_proxy.bypass_list.join("\n");
+            let gproxy_port = self.state.global_proxy.port.to_string();
+            inputs.ensure_input(
+                InputKey::GlobalProxyHost,
+                &self.state.global_proxy.host,
+                "127.0.0.1 or proxy.company.com",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
+            inputs.ensure_input(
+                InputKey::GlobalProxyPort,
+                &gproxy_port,
+                "8080",
+                false,
+                window,
+                cx,
+                Self::handle_input_event,
+            );
             inputs.ensure_input(
                 InputKey::GlobalProxyHttpUrl,
                 &self.state.global_proxy.http_proxy,
-                "http://localhost:9090 or localhost:9090",
+                "http://localhost:8080 or socks5://localhost:1080",
                 false,
                 window,
                 cx,
@@ -202,7 +221,7 @@ impl AuraWorkspaceView {
             inputs.ensure_input(
                 InputKey::GlobalProxyHttpsUrl,
                 &self.state.global_proxy.https_proxy,
-                "http://localhost:9090 or socks5://localhost:1080",
+                "http://localhost:8080 or socks5://localhost:1080",
                 false,
                 window,
                 cx,
@@ -226,14 +245,13 @@ impl AuraWorkspaceView {
                 cx,
                 Self::handle_input_event,
             );
-            inputs.ensure_input(
+            inputs.ensure_textarea(
                 InputKey::GlobalProxyBypass,
                 &gproxy_bypass,
-                "127.0.0.1, localhost, *.internal.company.com",
-                false,
+                "localhost\n127.0.0.1\n*.internal.company.com",
                 window,
                 cx,
-                Self::handle_input_event,
+                Self::handle_textarea_event,
             );
         }
 

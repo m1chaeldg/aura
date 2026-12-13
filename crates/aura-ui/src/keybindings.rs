@@ -80,6 +80,60 @@ impl Action {
         }
     }
 
+    /// Short description of what the action does
+    pub fn description(&self) -> &'static str {
+        match self {
+            Self::SendRequest => "Execute the currently active HTTP/gRPC/WebSocket request.",
+            Self::OpenCommandPalette => "Search and run commands, requests, or settings quickly.",
+            Self::CloseCommandPalette => "Dismiss the command palette or active modal overlay.",
+            Self::ToggleLogViewer => "Show or hide the application and network log viewer.",
+            Self::NewRequest => "Create a new untitled request tab.",
+            Self::CloseActiveTab => "Close the currently focused request tab.",
+            Self::ToggleLayout => "Switch request and response panes between horizontal and vertical.",
+            Self::ResetDivider => "Reset the split pane divider back to an even 50/50 ratio.",
+            Self::SaveRequest => "Save changes in the active request tab to disk.",
+            Self::NextTab => "Switch focus to the next open request tab.",
+            Self::PrevTab => "Switch focus to the previous open request tab.",
+            Self::TreeUp => "Move selection up in the sidebar collection tree.",
+            Self::TreeDown => "Move selection down in the sidebar collection tree.",
+            Self::TreeExpand => "Expand the selected folder in the collection tree.",
+            Self::TreeCollapse => "Collapse the selected folder in the collection tree.",
+            Self::TreeOpen => "Open the selected request from the sidebar into a tab.",
+            Self::DuplicateItem => "Duplicate the selected request or folder in the sidebar.",
+            Self::CopyItem => "Copy the selected sidebar request or folder.",
+            Self::PasteItem => "Paste the copied sidebar item into the selected folder.",
+            Self::DeleteItem => "Delete the selected request or folder from disk.",
+            Self::RenameItem => "Rename the selected request or folder inline.",
+        }
+    }
+
+    /// Logical group for displaying shortcuts in Settings
+    pub fn category(&self) -> &'static str {
+        match self {
+            Self::SendRequest
+            | Self::SaveRequest
+            | Self::NewRequest
+            | Self::CloseActiveTab
+            | Self::NextTab
+            | Self::PrevTab => "Request & Tabs",
+            Self::OpenCommandPalette
+            | Self::CloseCommandPalette
+            | Self::ToggleLogViewer
+            | Self::ToggleLayout
+            | Self::ResetDivider => "Layout & Views",
+            Self::TreeUp
+            | Self::TreeDown
+            | Self::TreeExpand
+            | Self::TreeCollapse
+            | Self::TreeOpen
+            | Self::DuplicateItem
+            | Self::CopyItem
+            | Self::PasteItem
+            | Self::DeleteItem
+            | Self::RenameItem => "Sidebar & Items",
+        }
+    }
+
     /// Returns `true` if this shortcut should trigger even when a text input or editor is focused.
     pub fn is_global(self) -> bool {
         matches!(
@@ -283,6 +337,16 @@ impl KeybindingPreset {
                     None
                 }
             }
+        }
+    }
+
+    /// OS-aware human-readable shortcut string for display in Settings
+    pub fn display_shortcut(&self, action: Action) -> String {
+        let raw = self.primary_shortcut(action);
+        if cfg!(target_os = "macos") {
+            raw.replace("Ctrl+", "Cmd+")
+        } else {
+            raw.to_string()
         }
     }
 

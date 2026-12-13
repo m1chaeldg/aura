@@ -103,6 +103,8 @@ pub enum InputKey {
     DomainCertPath,
     DomainCertKeyPath,
     DomainCertPassphrase,
+    GlobalProxyHost,
+    GlobalProxyPort,
     GlobalProxyHttpUrl,
     GlobalProxyHttpsUrl,
     GlobalProxyUsername,
@@ -268,6 +270,8 @@ impl InputKey {
             | InputKey::DomainCertPath
             | InputKey::DomainCertKeyPath
             | InputKey::DomainCertPassphrase
+            | InputKey::GlobalProxyHost
+            | InputKey::GlobalProxyPort
             | InputKey::GlobalProxyHttpUrl
             | InputKey::GlobalProxyHttpsUrl
             | InputKey::GlobalProxyUsername

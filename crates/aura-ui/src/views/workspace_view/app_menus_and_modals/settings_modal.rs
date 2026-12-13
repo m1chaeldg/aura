@@ -76,7 +76,7 @@ impl AuraWorkspaceView {
 
         el.child(
             Dialog::new(cx)
-                .w(px(820.0))
+                .w(px(900.0))
                 .title("Application Settings")
                 .on_close(move |_, _window, app| {
                     view_close.update(app, |this, cx| {
@@ -120,12 +120,14 @@ impl AuraWorkspaceView {
                         )
                         .child(
                             h_flex()
+                                .w_full()
                                 .gap_3()
-                                .h(px(470.0))
+                                .h(px(500.0))
                                 .items_start()
                                 .child(
                                     v_flex()
                                         .w(px(190.0))
+                                        .flex_shrink_0()
                                         .h_full()
                                         .gap_1()
                                         .p_2()
@@ -196,9 +198,11 @@ impl AuraWorkspaceView {
                                     let mut pane = v_flex()
                                         .id("settings-content-scroll")
                                         .flex_1()
+                                        .min_w_0()
+                                        .w_full()
                                         .h_full()
                                         .gap_3()
-                                        .pr_1()
+                                        .pr_3()
                                         .overflow_y_scroll();
 
                                     if is_searching {
@@ -220,7 +224,7 @@ impl AuraWorkspaceView {
                                             );
                                         } else {
                                             for cat in matching_categories {
-                                                let mut group = v_flex().gap_2().child(
+                                                let mut group = v_flex().w_full().min_w_0().gap_2().child(
                                                     h_flex()
                                                         .gap_2()
                                                         .items_center()
@@ -235,7 +239,7 @@ impl AuraWorkspaceView {
                                     } else {
                                         let body = self.render_settings_category_body(
                                             self.state.settings_category,
-                                            v_flex().gap_3(),
+                                            v_flex().w_full().min_w_0().gap_3(),
                                             fg,
                                             muted,
                                             border,

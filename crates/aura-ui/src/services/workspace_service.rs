@@ -107,6 +107,27 @@ impl WorkspaceService {
             .add_filter("Protocol Buffers", &["proto"])
     }
 
+    /// Builder for a native KeePass `.kdbx` database file picker dialog.
+    pub fn keepass_db_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+            .set_title("Select KeePass Database")
+            .add_filter("KeePass Database", &["kdbx"])
+    }
+
+    /// Builder for a native KeePass keyfile picker dialog.
+    pub fn keepass_keyfile_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+            .set_title("Select KeePass Keyfile")
+            .add_filter("Keyfiles", &["key", "keyx", "xml", "bin"])
+    }
+
+    /// Builder for a native mTLS client certificate or private key file picker dialog.
+    pub fn client_cert_dialog() -> rfd::AsyncFileDialog {
+        rfd::AsyncFileDialog::new()
+            .set_title("Select Certificate or Private Key")
+            .add_filter("Certificates & Keys", &["pem", "crt", "cer", "pfx", "p12", "key"])
+    }
+
     /// Native folder picker dialog.
     pub async fn pick_folder() -> Option<PathBuf> {
         let handle = Self::folder_dialog().pick_folder().await;

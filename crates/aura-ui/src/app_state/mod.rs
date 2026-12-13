@@ -307,6 +307,10 @@ pub struct AuraAppState {
     #[serde(skip)]
     pub proxy_https_url_error: Option<String>,
     #[serde(skip)]
+    pub proxy_port_error: Option<String>,
+    #[serde(skip)]
+    pub proxy_per_protocol: bool,
+    #[serde(skip)]
     pub detected_system_proxy: Option<aura_engine::proxy::DetectedSystemProxy>,
     #[serde(skip)]
     pub cookie_domain_filter: String,
@@ -613,6 +617,8 @@ impl Default for AuraAppState {
             sidebar_mode: SidebarMode::Collections,
             proxy_http_url_error: None,
             proxy_https_url_error: None,
+            proxy_port_error: None,
+            proxy_per_protocol: false,
             detected_system_proxy: None,
             cookie_domain_filter: String::new(),
             draft_cookie_domain: String::new(),

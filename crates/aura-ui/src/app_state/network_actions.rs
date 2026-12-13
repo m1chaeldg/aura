@@ -93,6 +93,7 @@ impl AuraAppState {
         self.global_proxy.mode = mode;
         if matches!(mode, aura_core::model::ProxyMode::Custom)
             && !self.global_proxy.enabled
+            && self.global_proxy.host.trim().is_empty()
             && self.global_proxy.http_proxy.trim().is_empty()
             && self.global_proxy.https_proxy.trim().is_empty()
         {
@@ -100,6 +101,79 @@ impl AuraAppState {
         }
         if matches!(mode, aura_core::model::ProxyMode::Automatic) {
             self.refresh_detected_system_proxy();
+        }
+        self.persist_network_preferences();
+    }
+
+    pub fn set_global_proxy_host(&mut self, host: String) {
+        self.global_proxy.host = host;
+        if !self.proxy_per_protocol {
+            self.global_proxy.http_proxy.clear();
+            self.global_proxy.https_proxy.clear();
+        }
+        self.persist_network_preferences();
+    }
+
+    pub fn set_global_proxy_port(&mut self, raw: String) {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            self.proxy_port_error = None;
+            self.global_proxy.port = match self.global_proxy.protocol {
+                ProxyProtocol::Http => 8080,
+                ProxyProtocol::Https => 8443,
+                ProxyProtocol::Socks5 | ProxyProtocol::Socks5h => 1080,
+            };
+        } else {
+            match trimmed.parse::<u16>() {
+                Ok(p) if p > 0 => {
+                    self.proxy_port_error = None;
+                    self.global_proxy.port = p;
+                }
+                _ => {
+                    self.proxy_port_error = Some("Port must be between 1 and 65535".to_string());
+                }
+            }
+        }
+        if !self.proxy_per_protocol {
+            self.global_proxy.http_proxy.clear();
+            self.global_proxy.https_proxy.clear();
+        }
+        self.persist_network_preferences();
+    }
+
+    pub fn toggle_global_proxy_per_protocol(&mut self) {
+        self.proxy_per_protocol = !self.proxy_per_protocol;
+        if self.proxy_per_protocol {
+            if self.global_proxy.http_proxy.trim().is_empty()
+                && self.global_proxy.https_proxy.trim().is_empty()
+                && !self.global_proxy.host.trim().is_empty()
+            {
+                let url = format!(
+                    "{}://{}:{}",
+                    self.global_proxy.protocol.scheme(),
+                    self.global_proxy.host.trim(),
+                    self.global_proxy.port
+                );
+                self.global_proxy.http_proxy = url.clone();
+                self.global_proxy.https_proxy = url;
+            }
+        } else {
+            if self.global_proxy.host.trim().is_empty() {
+                let candidate = if !self.global_proxy.https_proxy.trim().is_empty() {
+                    self.global_proxy.https_proxy.trim()
+                } else {
+                    self.global_proxy.http_proxy.trim()
+                };
+                if let Ok((proto, host, port)) = ProxyConfig::parse_proxy_url(candidate) {
+                    self.global_proxy.protocol = proto;
+                    self.global_proxy.host = host;
+                    self.global_proxy.port = port;
+                }
+            }
+            self.global_proxy.http_proxy.clear();
+            self.global_proxy.https_proxy.clear();
+            self.proxy_http_url_error = None;
+            self.proxy_https_url_error = None;
         }
         self.persist_network_preferences();
     }
@@ -142,8 +216,12 @@ impl AuraAppState {
     }
 
     pub fn set_global_proxy_bypass_csv(&mut self, csv: &str) {
-        self.global_proxy.bypass_list = csv
-            .split(',')
+        self.set_global_proxy_bypass_rules(csv);
+    }
+
+    pub fn set_global_proxy_bypass_rules(&mut self, raw: &str) {
+        self.global_proxy.bypass_list = raw
+            .split(|c| c == '\n' || c == ',')
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .collect();
